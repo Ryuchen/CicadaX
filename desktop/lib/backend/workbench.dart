@@ -1,14 +1,38 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
+import '../language.dart';
+
 part 'study_graph.dart';
 
 typedef Json = Map<String, dynamic>;
 
 class Passage {
-  const Passage(this.title, this.text);
+  const Passage(this.title, this.text, [this.url]);
+  final String? url;
+  Json toJson() => {"title": title, "text": text, if (url != null) "url": url};
+  factory Passage.fromJson(Json data) =>
+      Passage(data["title"], data["text"], data["url"]);
   final String title;
   final String text;
+}
+
+class EvidenceStudy {
+  EvidenceStudy(this.id, this.title, this.passages);
+  final String id, title;
+  final List<Passage> passages;
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'passages': [for (final p in passages) p.toJson()],
+  };
+  factory EvidenceStudy.fromJson(Json data) => EvidenceStudy(
+    data['id'],
+    data['title'],
+    [for (final p in data['passages']) Passage.fromJson(p)],
+  );
 }
 
 class Lesson {
@@ -27,12 +51,27 @@ class Lesson {
       sections = [
         for (final row in data['sections']) Passage(row['title'], row['text']),
       ];
+  Lesson.evidence(EvidenceStudy study)
+    : id = study.id,
+      title = study.title,
+      track = 'Weekly research',
+      lead = '',
+      source = 'GitHub Wiki',
+      scenario = '',
+      question = '',
+      correct = 0,
+      reason = '',
+      flow = const [],
+      options = const [],
+      sections = study.passages;
+  bool get isResearch => id.startsWith('wiki|');
   final String id, track, title, lead, source, scenario, question, reason;
   final int correct;
   final List<String> flow, options;
   final List<Passage> sections;
 
   List<Passage> retrieve(String question) {
+    if (isResearch) return sections.take(2).toList();
     final words = RegExp(r'[a-z]{3,}')
         .allMatches(question.toLowerCase())
         .map((m) => m[0]!)
@@ -51,7 +90,15 @@ class Lesson {
           }.contains(w),
         )
         .toSet();
-    final passages = [...sections, Passage('Field example', scenario)];
+    final han = RegExp(r'[\u3400-\u9fff]+');
+    for (final match in han.allMatches(question)) {
+      final chunk = match[0]!;
+      if (chunk.length == 1) words.add(chunk);
+      for (var i = 0; i + 1 < chunk.length; i++) {
+        words.add(chunk.substring(i, i + 2));
+      }
+    }
+    final passages = [...sections, Passage(tr.fieldExample, scenario)];
     int score(Passage p) => words.fold(
       0,
       (n, w) =>
@@ -75,6 +122,7 @@ class StudyStore {
   final Set<String> completed = {};
   final Map<String, String> notes = {};
   final graphs = <String, StudyGraph>{};
+  final researchStudies = <String, EvidenceStudy>{};
   String? lastLesson;
   Future<void> _pending = Future.value();
   File get _file => File('${directory.path}/study.json');
@@ -89,6 +137,10 @@ class StudyStore {
     for (final entry in (data['graphs'] as Json? ?? {}).entries) {
       graphs[entry.key] = StudyGraph.fromJson(entry.value);
     }
+    for (final item in data["researchStudies"] ?? []) {
+      final study = EvidenceStudy.fromJson(item);
+      researchStudies[study.id] = study;
+    }
     completed.addAll(List<String>.from(data['completed'] ?? []));
     notes.addAll(Map<String, String>.from(data['notes'] ?? {}));
     lastLesson = data['lastLesson'] as String?;
@@ -100,6 +152,9 @@ class StudyStore {
       'graphs': {
         for (final entry in graphs.entries) entry.key: entry.value.toJson(),
       },
+      'researchStudies': [
+        for (final study in researchStudies.values) study.toJson(),
+      ],
       'lastLesson': lastLesson,
       'completed': completed.toList(),
       'notes': notes,
@@ -123,18 +178,16 @@ class TutorReply {
 
 /// The model receives curriculum text and a learner question. It has no tools.
 class LocalTutor {
-  LocalTutor(this.contents);
-  final Directory contents;
-  Process? _active;
-  int _request = 0;
-  File get runner => File('${contents.path}/Helpers/llama-cli');
-  File get model => File('${contents.path}/Resources/Tutor/model.gguf');
-  bool get installed => runner.existsSync() && model.existsSync();
+  static const channel = MethodChannel('cicadax/workspace');
+  bool installed = false;
 
-  void cancel() {
-    _request++;
-    _active?.kill(ProcessSignal.sigkill);
-    _active = null;
+  Future<void> initialize() async {
+    installed =
+        await channel.invokeMethod<bool>(
+          'tutorAvailable',
+          language.value.languageCode,
+        ) ??
+        false;
   }
 
   Future<TutorReply> ask(
@@ -143,95 +196,30 @@ class LocalTutor {
     List<StudyTurn> history = const [],
     Passage? focus,
   }) async {
-    cancel();
-    final request = _request;
     final sources = [
       ?focus,
       ...lesson.retrieve(question).where((p) => p.title != focus?.title),
     ].take(2).toList();
-    final excerpts = sources.map((p) => '${p.title}: ${p.text}').join('\n');
-    String clean(String input) =>
-        input.replaceAll('<|', '').replaceAll('|>', '');
-    const instruction =
-        'You teach defensive AI security in English. Use only the supplied lesson. Answer the study question in two or three short sentences. Explain how to check a claim. If the lesson lacks the answer, say so. Do not invent observations or provide attack procedures.';
-    if (!installed) {
-      return TutorReply(
-        'The model is unavailable. Read the matched lesson passages below.',
-        sources,
-        false,
-      );
-    }
-    String clip(String s, int limit) =>
-        clean(String.fromCharCodes(s.runes.take(limit)));
-    final route = history.reversed
+    final passages = sources.map((p) => '${p.title}\n${p.text}').join('\n');
+    final ancestors = history.reversed
         .take(2)
         .toList()
         .reversed
         .map(
-          (turn) =>
-              'Earlier question: ${clip(turn.question, 140)}\nEarlier reply: ${clip(turn.reply.text, 240)}',
+          (t) =>
+              '${t.question}\n${String.fromCharCodes(t.reply.text.runes.take(300))}',
         )
         .join('\n');
-    final prompt =
-        '<|im_start|>system\n$instruction<|im_end|>\n<|im_start|>user\nLesson: ${lesson.title}\n$excerpts\n'
-        '${route.isEmpty ? "" : "$route\n"}Question: ${clean(question)}<|im_end|>\n<|im_start|>assistant\n';
-    final proc = await Process.start(runner.path, [
-      '-m',
-      model.path,
-      '-no-cnv',
-      '--no-display-prompt',
-      '--no-warmup',
-      '--simple-io',
-      '--no-perf',
-      '-ngl',
-      '99',
-      '-t',
-      '4',
-      '-c',
-      '2048',
-      '-n',
-      '142',
-      '--temp',
-      '0.2',
-      '-p',
-      prompt,
-    ]);
-    if (request != _request) {
-      proc.kill(ProcessSignal.sigkill);
-      throw StateError('Cancelled');
-    }
-    _active = proc;
-    try {
-      await proc.stdin.close();
-      final output = proc.stdout
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join();
-      final errors = proc.stderr.drain<void>();
-      final code = await proc.exitCode.timeout(
-        const Duration(seconds: 90),
-        onTimeout: () {
-          proc.kill(ProcessSignal.sigkill);
-          return -1;
-        },
-      );
-      final answer = (await output)
-          .split('<|im_end|>')
-          .first
-          .split('[end of text]')
-          .first
-          .trim();
-      await errors;
-      if (request != _request) throw StateError('Cancelled');
-      if (code != 0 || answer.isEmpty) {
-        return TutorReply(
-          'The model could not finish. You can retry or use the matched lesson passages.',
-          sources,
-          false,
-        );
-      }
-      return TutorReply(answer, sources, true);
-    } finally {
-      if (identical(_active, proc)) _active = null;
-    }
+    final answer = installed
+        ? await channel
+              .invokeMethod<String>('askTutor', {
+                'locale': language.value.languageCode,
+                'question': question,
+                'history': ancestors,
+                'sources': passages,
+              })
+              .timeout(const Duration(seconds: 90), onTimeout: () => null)
+        : null;
+    return TutorReply(answer ?? tr.lookupFallback, sources, answer != null);
   }
 }

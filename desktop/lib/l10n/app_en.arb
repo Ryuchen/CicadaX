@@ -1,0 +1,320 @@
+{
+  "@@locale": "en",
+  "clearPrompt": "Clear this lesson’s threads?",
+  "clearDetail": "This removes the saved questions, replies and pins for this lesson. Your written notes and progress are kept.",
+  "cancel": "Cancel",
+  "clearThreads": "Clear threads",
+  "pleaseWait": "Wait for the current reply before asking another question.",
+  "courseReader": "Course reader",
+  "learningMap": "Learning map",
+  "notebook": "Notebook",
+  "syllabus": "Syllabus",
+  "weeklyResearch": "Weekly research",
+  "emptyNotebook": "Write a lesson note or pin a tutor answer to keep its evidence here.",
+  "returnLesson": "Return to lesson",
+  "openAnswer": "Open answer and evidence",
+  "unpin": "Unpin",
+  "openLesson": "Open lesson",
+  "notebookPath": "Workspace   /   Notebook",
+  "mapPath": "Workspace   /   Learning map",
+  "readerPath": "Workspace   /   Course reader",
+  "hideTutor": "Hide tutor",
+  "lessonTutor": "Lesson tutor",
+  "lessonNote": "Lesson note",
+  "noteHint": "Record an observation or a question…",
+  "saveNote": "Save note",
+  "editNote": "Edit lesson note",
+  "discussPassage": "Discuss this passage",
+  "fieldExample": "Field example",
+  "checkUnderstanding": "Check your understanding",
+  "tryAgain": "Try again. Revisit the field example and compare the observations.",
+  "knowledgeCheck": "Knowledge check",
+  "discussReason": "Discuss my reasoning",
+  "undoComplete": "Completed · undo",
+  "markComplete": "Mark complete",
+  "nextLesson": "Next lesson",
+  "newThread": "New thread",
+  "currentPath": "Current path",
+  "restoreLayout": "Restore automatic layout",
+  "clearLesson": "Clear lesson threads",
+  "emptyMap": "Ask a lesson question to start this map. Select an earlier answer to explore a different direction.",
+  "moveCard": "Move card",
+  "openOriginal": "Open original",
+  "close": "Close",
+  "evidenceTutor": "Evidence tutor",
+  "viewMap": "View learning map",
+  "startThread": "Start a new thread",
+  "askPrompt": "What would you like to unpack?",
+  "supportQuestion": "What does this evidence support?",
+  "verifyQuestion": "What would I need to verify?",
+  "mainIdea": "Explain the main idea",
+  "walkThrough": "Walk me through the field example",
+  "suppliedPassages": "Passages supplied to the tutor",
+  "matchedReading": "Matched reading",
+  "continueHere": "Continue here",
+  "branchHere": "Branch here",
+  "removePin": "Remove from notebook",
+  "pinAnswer": "Pin answer to notebook",
+  "reading": "Reading the lesson…",
+  "threadHint": "Start a study thread…",
+  "sendQuestion": "Send question",
+  "systemModel": "On-device model · Apple Intelligence",
+  "offlineLookup": "Offline passage lookup",
+  "sourceFailed": "Could not open the source in your browser.",
+  "indexUnavailable": "Week refreshed. The archive index is temporarily unavailable.",
+  "synced": "Synced with GitHub Wiki.",
+  "archiveFailed": "Could not load the archive. Try refreshing.",
+  "findId": "Find question ID",
+  "exampleId": "e.g. 2-4",
+  "noQuestion": "No matching question in this split.",
+  "paperEvidence": "Open paper at evidence",
+  "discussEvidence": "Discuss evidence",
+  "latestWeek": "Check for the latest week",
+  "weeklyChanges": "Full Wiki report and weekly changes",
+  "coverageWarning": "The publisher flagged coverage gaps. See the full report for details.",
+  "digestCheck": "Checking the cited paragraph against the archived digest…",
+  "openVersion": "Open versioned paper",
+  "emptyDiscussions": "Choose Discuss evidence on a question to save its sources and start a discussion.",
+  "discussion": "Evidence discussion",
+  "viewDiscussionSources": "View sources for this discussion",
+  "discussionSources": "Discussion sources",
+  "returnTutor": "Return to evidence tutor",
+  "storageFailed": "Changes are in memory. Retry saving to this Mac.",
+  "inferenceFailed": "Inference stopped. Review the supplied passages or ask again.",
+  "lookupFallback": "Review the matching passages below.",
+  "courseUnavailable": "Cannot load the curriculum or local study record. Check your connection and storage, then retry.",
+  "retry": "Retry",
+  "cachedCourse": "Cached curriculum",
+  "questions": "Questions",
+  "methods": "Methods",
+  "papers": "Papers",
+  "savedDiscussions": "Saved discussions",
+  "validation": "Validation",
+  "publicTest": "Public test",
+  "abstractLabel": "Abstract",
+  "finding": "Finding",
+  "methodLabel": "Method",
+  "researchQuestion": "Research question",
+  "limitation": "Limitation",
+  "unverified": "The original passage has not been verified locally.",
+  "progress": "{done} of {total} lessons complete",
+  "@progress": {
+    "placeholders": {
+      "done": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "explainExample": "Explain “{title}” using the field example.",
+  "@explainExample": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "lessonNumber": "Lesson {number}",
+  "@lessonNumber": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "correctAnswer": "Correct. {reason}",
+  "@correctAnswer": {
+    "placeholders": {
+      "reason": {
+        "type": "Object"
+      }
+    }
+  },
+  "quizRecord": "{question} Selected answer: {chosen}. Expected answer: {expected}. {reason}",
+  "@quizRecord": {
+    "placeholders": {
+      "question": {
+        "type": "Object"
+      },
+      "chosen": {
+        "type": "Object"
+      },
+      "expected": {
+        "type": "Object"
+      },
+      "reason": {
+        "type": "Object"
+      }
+    }
+  },
+  "turn": "Turn {number}",
+  "@turn": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "studyIntro": "Discuss “{title}” using the supplied reading.",
+  "@studyIntro": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "followup": "Follow up on turn {number}…",
+  "@followup": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "caseNumber": "Question {id}",
+  "@caseNumber": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "caseTotals": "{methods} methods · {papers} supporting papers",
+  "@caseTotals": {
+    "placeholders": {
+      "methods": {
+        "type": "Object"
+      },
+      "papers": {
+        "type": "Object"
+      }
+    }
+  },
+  "citation": "{paper} · {location} · Matched phrase “{signal}”",
+  "@citation": {
+    "placeholders": {
+      "paper": {
+        "type": "Object"
+      },
+      "location": {
+        "type": "Object"
+      },
+      "signal": {
+        "type": "Object"
+      }
+    }
+  },
+  "snapshot": "Snapshot {date} · {cases} questions · {methods} methods · {papers} papers",
+  "@snapshot": {
+    "placeholders": {
+      "date": {
+        "type": "Object"
+      },
+      "cases": {
+        "type": "Object"
+      },
+      "methods": {
+        "type": "Object"
+      },
+      "papers": {
+        "type": "Object"
+      }
+    }
+  },
+  "savedTurns": "{count} saved turns",
+  "@savedTurns": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "weekUnavailable": "Unable to load {week}.",
+  "@weekUnavailable": {
+    "placeholders": {
+      "week": {
+        "type": "Object"
+      }
+    }
+  },
+  "showingCache": "Unable to refresh {week}. Showing {cached}.",
+  "@showingCache": {
+    "placeholders": {
+      "week": {
+        "type": "Object"
+      },
+      "cached": {
+        "type": "Object"
+      }
+    }
+  },
+  "paragraph": "HTML paragraph {number}",
+  "@paragraph": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "verified": "Verified excerpt: “{quote}”",
+  "@verified": {
+    "placeholders": {
+      "quote": {
+        "type": "Object"
+      }
+    }
+  },
+  "archivePassage": "Weekly snapshot: {stamp}. Question: {split} / {id}. Paper: {paper} ({version}). Assessment criterion: {criterion}. Location: {section}, {locator}. Matched phrase: “{signal}”. {verification}",
+  "@archivePassage": {
+    "placeholders": {
+      "stamp": {
+        "type": "Object"
+      },
+      "split": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      },
+      "paper": {
+        "type": "Object"
+      },
+      "version": {
+        "type": "Object"
+      },
+      "criterion": {
+        "type": "Object"
+      },
+      "section": {
+        "type": "Object"
+      },
+      "locator": {
+        "type": "Object"
+      },
+      "signal": {
+        "type": "Object"
+      },
+      "verification": {
+        "type": "Object"
+      }
+    }
+  },
+  "paperNote": "Paper reading note · {id}",
+  "@paperNote": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "noteExcerpt": "Separately indexed report excerpt: “{quote}”",
+  "@noteExcerpt": {
+    "placeholders": {
+      "quote": {
+        "type": "Object"
+      }
+    }
+  }
+}

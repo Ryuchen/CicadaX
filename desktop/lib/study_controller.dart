@@ -1,3 +1,5 @@
+import 'language.dart';
+
 import 'package:flutter/foundation.dart';
 
 import 'backend/workbench.dart';
@@ -22,7 +24,7 @@ class StudyController extends ChangeNotifier {
       }
     } catch (_) {
       if (!_closed) {
-        storageError = 'Changes are in memory. Retry saving to this Mac.';
+        storageError = tr.storageFailed;
         notifyListeners();
       }
     }
@@ -61,11 +63,7 @@ class StudyController extends ChangeNotifier {
         focus: focus,
       );
     } catch (_) {
-      reply = TutorReply(
-        'Inference stopped. Review the supplied passages or ask again.',
-        lesson.retrieve(q),
-        false,
-      );
+      reply = TutorReply(tr.inferenceFailed, lesson.retrieve(q), false);
     }
     if (_closed) return;
     g.append(anchor, q, reply);
@@ -79,7 +77,7 @@ class StudyController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    engine.cancel();
+
     super.dispose();
   }
 }

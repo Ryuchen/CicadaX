@@ -1,3 +1,5 @@
+import 'language.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
@@ -44,7 +46,7 @@ class _ReaderState extends State<Reader> {
               Row(
                 children: [
                   Text(
-                    'Lesson ${widget.index + 1}',
+                    tr.lessonNumber(widget.index + 1),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       color: teal,
@@ -60,7 +62,7 @@ class _ReaderState extends State<Reader> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Edit lesson note',
+                    tooltip: tr.editNote,
                     icon: const Icon(Icons.edit_note, size: 22),
                     onPressed: widget.onNote,
                   ),
@@ -89,7 +91,7 @@ class _ReaderState extends State<Reader> {
                   child: TextButton.icon(
                     onPressed: () => widget.discuss(p),
                     icon: const Icon(Icons.forum_outlined, size: 15),
-                    label: const Text('Discuss this passage'),
+                    label: Text(tr.discussPassage),
                   ),
                 ),
               ],
@@ -104,8 +106,8 @@ class _ReaderState extends State<Reader> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Field example',
+                    Text(
+                      tr.fieldExample,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: teal,
@@ -117,7 +119,7 @@ class _ReaderState extends State<Reader> {
                 ),
               ),
               const SizedBox(height: 24),
-              Text('Check your understanding', style: heading(24)),
+              Text(tr.checkUnderstanding, style: heading(24)),
               const SizedBox(height: 9),
               Text(lesson.question, style: prose),
               const SizedBox(height: 8),
@@ -142,7 +144,9 @@ class _ReaderState extends State<Reader> {
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    answer == lesson.correct ? 'Correct. ${lesson.reason}' : 'Try again. Revisit the field example and compare the observations.',
+                    answer == lesson.correct
+                        ? tr.correctAnswer(lesson.reason)
+                        : tr.tryAgain,
                     style: const TextStyle(
                       color: teal,
                       fontWeight: FontWeight.w600,
@@ -153,12 +157,17 @@ class _ReaderState extends State<Reader> {
                 TextButton.icon(
                   onPressed: () => widget.discuss(
                     Passage(
-                      'Knowledge check',
-                      '${lesson.question} Selected answer: ${lesson.options[answer!]}. Expected answer: ${lesson.options[lesson.correct]}. ${lesson.reason}',
+                      tr.knowledgeCheck,
+                      tr.quizRecord(
+                        lesson.question,
+                        lesson.options[answer!],
+                        lesson.options[lesson.correct],
+                        lesson.reason,
+                      ),
                     ),
                   ),
                   icon: const Icon(Icons.forum_outlined, size: 15),
-                  label: const Text('Discuss my reasoning'),
+                  label: Text(tr.discussReason),
                 ),
               const Divider(height: 38, color: line),
               Text(
@@ -174,14 +183,14 @@ class _ReaderState extends State<Reader> {
                     onPressed: widget.onComplete,
                     icon: Icon(widget.done ? Icons.check_circle : Icons.check),
                     label: Text(
-                      widget.done ? 'Completed · undo' : 'Mark complete',
+                      widget.done ? tr.undoComplete : tr.markComplete,
                     ),
                   ),
                   if (widget.onNext != null)
                     TextButton.icon(
                       onPressed: widget.onNext,
                       icon: const Icon(Icons.arrow_forward, size: 16),
-                      label: const Text('Next lesson'),
+                      label: Text(tr.nextLesson),
                     ),
                 ],
               ),

@@ -4,13 +4,9 @@
 
 ## CicadaX（蝉知）桌面版
 
-在 Mac 上阅读 9 节英文 AI 安全课程，用随课导师讨论证据，并把笔记和学习进度保存在本机。从课文或答题记录发问，在学习地图上回到任一回答继续分支，并将回答及其依据收藏到笔记。安装包已包含推理引擎和模型，离线学习无需 API 密钥。[会话架构与 dsh-synapse 分析](desktop/docs/session-architecture.md)
+CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI（保护 AI 系统）** 和 **AI for Security（用 AI 做安全分析）** 两个方向，各 6 课。界面默认简体中文，可切换英文。首次使用时从 GitHub 读取所选语言的课程，之后可使用本机缓存继续学习。[双语课程目录](docs/learn/README.md) · [桌面源码与构建指南](desktop/README.md)
 
-**[下载 macOS 版 1.1.0（Apple 芯片，ZIP，约 487 MiB）](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.1.0/CicadaX-1.1.0-macOS-arm64.zip)** · [发布说明与校验文件](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.1.0) · [桌面源码与构建指南](desktop/README.md)
-
-适用于 Apple 芯片 Mac，完整导师功能要求 macOS 14 或更高版本。解压后将 `CicadaX.app` 拖入「应用程序」。此版本采用临时签名，尚未经过 Apple 公证，首次打开时 macOS 可能提示无法验证开发者。
-
-The English desktop workbench pairs each lesson with a private, on-device tutor. Its three tracks cover agent runtime, security operations and evaluation practice.
+在“每周研究”选择周次和题号，可直接打开论文证据、向导师提问，并从已有回答创建学习分支。学习记录保存在本机。支持 Apple 智能且系统模型就绪的 Mac 可在设备上生成回答，其余设备使用本地段落检索。[周报与题号证据](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [学习地图架构](desktop/docs/session-architecture.md)
 
 ## Security for AI 研究工具集
 

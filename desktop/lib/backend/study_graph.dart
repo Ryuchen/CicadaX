@@ -21,16 +21,14 @@ class StudyTurn {
     'answer': reply.text,
     'generated': reply.generated,
     'pinned': pinned,
-    'passages': [
-      for (final p in reply.passages) {'title': p.title, 'text': p.text},
-    ],
+    'passages': [for (final p in reply.passages) p.toJson()],
   };
   factory StudyTurn.fromJson(Json data) => StudyTurn(
     data['id'],
     data['parent'],
     data['question'],
     TutorReply(data['answer'], [
-      for (final p in data['passages']) Passage(p['title'], p['text']),
+      for (final p in data['passages']) Passage.fromJson(p),
     ], data['generated']),
     pinned: data['pinned'] ?? false,
   );

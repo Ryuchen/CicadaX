@@ -1,48 +1,43 @@
-# CicadaX for macOS
+# 蝉知 CicadaX · macOS 学习工作台
 
-CicadaX pairs an English AI-security curriculum with a tutor that runs on the learner's Mac. Open a lesson, ask a question beside the reading, and inspect the passages supplied with the answer. Each lesson includes a short field example, a knowledge check and space for a private note.
+在“课程阅读”选择一个学习方向，阅读案例、完成练习，或选中一段材料向导师提问。回到学习地图中的任一回答可以创建分支；收藏的回答和证据可从笔记本重新打开。首次启动默认为简体中文，侧栏底部可切换 English。课程 ID 在两种语言间通用。[课程目录](../docs/learn/README.md)
 
-## Download for macOS
+## 从源码构建
 
-[Download CicadaX 1.1.0 for Apple silicon](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.1.0/CicadaX-1.1.0-macOS-arm64.zip) · [Release notes](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.1.0) · [SHA-256 checksums](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.1.0/SHA256SUMS.txt)
-
-Use an Apple silicon Mac with macOS 14 or later for the bundled tutor. Download the ZIP and checksum file into the same folder. From that folder, verify the archive before opening it:
-
-```bash
-shasum -a 256 -c SHA256SUMS.txt
-```
-
-Expand the ZIP in Finder, move `CicadaX.app` to Applications and open it. This build uses ad hoc signing and has not been notarized by Apple. Gatekeeper may ask you to review the app on first launch.
-
-## Study
-
-Choose a lesson in the syllabus. The three tracks cover agent runtime, security operations and evaluation practice. Course material adapts the technical sections of the supplied knowledge map and study handbook into nine original English lessons. Source labels identify the corresponding topic or handbook section.
-
-Select **Lesson tutor** to open the tutor on smaller windows. Each answer includes buttons for its retrieved passages. The compact model can make mistakes, so compare its explanation with the course text. Questions, replies and their source passages are saved per lesson on this Mac. **Notebook**, completion status and the last lesson persist in the app's sandboxed Application Support directory. **Research archive** opens the project's public Wiki in the default browser.
-
-## Explore a question from more than one angle
-
-Choose **Discuss this passage** in a reading, or **Discuss my reasoning** after a knowledge check. The tutor receives that material and records the passages used in its answer. In **Learning map**, select an earlier card and ask another question to branch from it. **Current path** isolates its ancestry. Drag a card by its handle to organize the map.
-
-Pin a reply to keep it in **Notebook**. **Open answer and evidence** returns to its original location. **New thread** starts a separate line of inquiry in the same lesson. **Clear lesson threads** removes its saved conversations and pins after confirmation. [Upstream analysis and workspace architecture](docs/session-architecture.md)
-
-## Build the offline app
-
-Use an Apple silicon Mac with Xcode and Flutter. This edition was built with Flutter 3.50.1. From the repository root, run:
+在装有 Xcode 和 Flutter 的 Mac 上，从仓库根目录执行以下命令。本次构建使用 Flutter 3.50.1。使用版本管理器时，可通过环境变量 `FLUTTER_BIN` 指定 Flutter 可执行文件。
 
 ```bash
 cd desktop
 bash tool/build_macos.sh
-open build/local/CicadaX.app
+open build/macos/Build/Products/Release/CicadaX.app
 ```
 
-Set `FLUTTER_BIN` to the absolute Flutter executable if using a version manager. The first build downloads a hash-pinned model and inference runtime. Cached assets under `build/tutor/` are verified on each build. The final bundle includes both components, is signed locally and requires no model service, network connection or API key to study. A plain `flutter build macos` builds the reader with passage lookup; the packaging script adds local generation. Distribution outside the development Mac requires an appropriate signing and notarization process.
+脚本仅构建 Flutter macOS 客户端，检查签名和包内容，并显示体积。可以将生成的应用复制到自己的“应用程序”目录。旧版 GitHub 安装包已下架。
 
-## Implementation
+## 两条学习路径
 
-- Flutter renders the reader, quiz, notebook and tutor panel.
-- The Dart backend ranks lesson passages, prepares model context, manages the inference subprocess and serializes learning records to disk. The model receives the current question, up to two earlier question-and-answer turns from the selected path, and two passages from the selected lesson. It has no tools.
-- The macOS bridge supplies the sandbox storage directory and opens the fixed research archive URL.
-- `assets/course.json` contains the complete English course. No private source documents are packaged.
+| 方向 | 学习重点 | 练习示例 |
+| --- | --- | --- |
+| Security for AI | 身份与授权、会话证据、诱饵归因、人工审批、良性对照、检索权限 | 撤销资料权限后，验证共享缓存能否继续返回受限段落 |
+| AI for Security | 检索分诊、终端遥测、制品复核、事件交接、告警排序、分析员反馈 | 用已复核告警计算精确率，再说明估计漏报还缺哪一组样本 |
 
-The tutor uses Qwen2.5-0.5B-Instruct, Q4_K_M, with llama.cpp build b6238. The packaging script verifies both downloads and includes their licenses in `Contents/Resources/Tutor/licenses`. [Model card](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) · [Inference runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b6238)
+## 从题号读论文、建立学习分支
+
+1. 打开**每周研究**，选择周次，再切换到**题号**。例如，选择 **2026-W48 → 验证集 → 2-4**。
+2. 查看各方法的验收条件和支持论文。**跳到论文证据**会在浏览器打开带版本的论文及归档段落。论文名称、匹配短语和引文保留原文。
+3. 点击**围绕证据提问**。应用在取得原始段落后核对归档 SHA-256；取不到原文或校验不符时，显示归档定位信息和核验状态。**查看本次讨论的来源**可以检查出处。
+4. 选择**从这里创建分支**继续追问。每次讨论保留周次、快照、数据分割、题号、方法及论文版本。**已存讨论**与**笔记本**可重新打开本机保存的记录。
+
+## 内容更新与本地数据
+
+| 数据 | 来源与更新方式 |
+| --- | --- |
+| 中英文课程 | 每次进入工作台时读取 GitHub 默认分支上的语言目录，完整校验后按语言缓存。首次读取需要联网。[简体中文](../docs/learn/zh.json) · [English](../docs/learn/en.json) |
+| 论文、方法和题号证据 | 打开研究页或点击刷新时，从原生 Wiki 获取周索引。选中某周后下载对应的 JSON 快照。之后离线可查看已缓存的周。[研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) |
+| 导师、笔记与学习地图 | macOS 26 或更高版本且系统模型与所选语言可用时，调用设备端 Apple Foundation Models。其余情况下返回本地材料供查证。学习记录保存在应用沙箱的 Application Support 目录。[Apple 系统语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) |
+
+桌面包包含 Flutter 界面、Dart 逻辑、本地化资源和 macOS 桥接代码。仓库中的 Python 研究任务在原有环境或 GitHub Actions 上运行。阅读和提问无需配置 API 密钥。
+
+## 维护课程与译文
+
+在 `docs/learn/zh.json` 和 `en.json` 同步维护课程，使用相同的稳定 ID。界面文案维护在 `lib/l10n/app_zh.arb` 和 `app_en.arb`，保留成对的消息键及插值参数。Flutter 在构建时生成本地化类。macOS 菜单使用 Xcode 的本地化资源，跟随系统为应用指定的语言。已有讨论保留记录当时的文字与证据。[会话与学习地图架构](docs/session-architecture.md)

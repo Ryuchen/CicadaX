@@ -1,7 +1,10 @@
+import 'language.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
 import 'visuals.dart';
+import 'source_links.dart';
 import 'study_controller.dart';
 
 class TutorPane extends StatefulWidget {
@@ -58,16 +61,19 @@ class _TutorPaneState extends State<TutorPane> {
   void passage(Passage p) => showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(p.title),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: SelectableText(p.text, style: prose),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Back to lesson'),
-        ),
+        if (p.url != null)
+          TextButton(
+            onPressed: () => openStudySource(context, p.url!),
+            child: Text(tr.openOriginal),
+          ),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr.close)),
       ],
     ),
   );
@@ -86,9 +92,11 @@ class _TutorPaneState extends State<TutorPane> {
               children: [
                 const WingMark(size: 26, color: teal),
                 const SizedBox(width: 9),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Lesson tutor',
+                    widget.lesson.isResearch
+                        ? tr.evidenceTutor
+                        : tr.lessonTutor,
                     style: TextStyle(
                       color: ink,
                       fontWeight: FontWeight.w700,
@@ -97,12 +105,12 @@ class _TutorPaneState extends State<TutorPane> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'View learning map',
+                  tooltip: tr.viewMap,
                   icon: const Icon(Icons.account_tree_outlined, size: 18),
                   onPressed: widget.openMap,
                 ),
                 IconButton(
-                  tooltip: 'Start a new thread',
+                  tooltip: tr.startThread,
                   icon: const Icon(Icons.add, size: 18),
                   onPressed: () =>
                       widget.controller.select(widget.lesson.id, null),
@@ -117,17 +125,17 @@ class _TutorPaneState extends State<TutorPane> {
               padding: const EdgeInsets.all(19),
               children: [
                 if (history.isEmpty && pending == null) ...[
-                  Text('What would you like to unpack?', style: heading(27)),
+                  Text(tr.askPrompt, style: heading(27)),
                   const SizedBox(height: 10),
                   Text(
-                    'Study “${widget.lesson.title}” with an explanation grounded in its reading.',
+                    tr.studyIntro(widget.lesson.title),
                     style: const TextStyle(color: muted, height: 1.5),
                   ),
                   const SizedBox(height: 21),
-                  for (final q in [
-                    'Explain the main idea',
-                    'Walk me through the field example',
-                  ])
+                  for (final q
+                      in widget.lesson.isResearch
+                          ? [tr.supportQuestion, tr.verifyQuestion]
+                          : [tr.mainIdea, tr.walkThrough])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: OutlinedButton(
@@ -176,8 +184,8 @@ class _TutorPaneState extends State<TutorPane> {
                   const SizedBox(height: 12),
                   Text(
                     turn.reply.generated
-                        ? 'Passages supplied to the tutor'
-                        : 'Matched reading',
+                        ? tr.suppliedPassages
+                        : tr.matchedReading,
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
@@ -199,8 +207,8 @@ class _TutorPaneState extends State<TutorPane> {
                         icon: const Icon(Icons.call_split, size: 15),
                         label: Text(
                           graph.cursor == turn.id
-                              ? 'Continue here'
-                              : 'Branch here',
+                              ? tr.continueHere
+                              : tr.branchHere,
                         ),
                         onPressed: () {
                           widget.controller.select(widget.lesson.id, turn.id);
@@ -208,9 +216,7 @@ class _TutorPaneState extends State<TutorPane> {
                         },
                       ),
                       IconButton(
-                        tooltip: turn.pinned
-                            ? 'Remove from notebook'
-                            : 'Pin answer to notebook',
+                        tooltip: turn.pinned ? tr.removePin : tr.pinAnswer,
                         icon: Icon(
                           turn.pinned ? Icons.bookmark : Icons.bookmark_border,
                           size: 17,
@@ -233,10 +239,7 @@ class _TutorPaneState extends State<TutorPane> {
                   const SizedBox(height: 12),
                   const LinearProgressIndicator(minHeight: 2),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Reading the lesson…',
-                    style: TextStyle(color: muted),
-                  ),
+                  Text(tr.reading, style: TextStyle(color: muted)),
                 ],
               ],
             ),
@@ -260,15 +263,15 @@ class _TutorPaneState extends State<TutorPane> {
                     filled: true,
                     fillColor: paper,
                     hintText: graph.cursor == null
-                        ? 'Start a study thread…'
-                        : 'Follow up on turn ${graph.cursor}…',
+                        ? tr.threadHint
+                        : tr.followup(graph.cursor!),
                     contentPadding: const EdgeInsets.all(12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(9),
                       borderSide: const BorderSide(color: line),
                     ),
                     suffixIcon: IconButton(
-                      tooltip: 'Send question',
+                      tooltip: tr.sendQuestion,
                       icon: const Icon(Icons.arrow_upward, size: 19),
                       onPressed: widget.controller.workingLesson == null
                           ? () => ask(input.text)
@@ -279,8 +282,8 @@ class _TutorPaneState extends State<TutorPane> {
                 const SizedBox(height: 8),
                 Text(
                   widget.controller.engine.installed
-                      ? 'On-device model · Qwen2.5 0.5B'
-                      : 'Offline passage lookup',
+                      ? tr.systemModel
+                      : tr.offlineLookup,
                   style: const TextStyle(color: muted, fontSize: 11),
                 ),
               ],

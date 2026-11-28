@@ -1,0 +1,536 @@
+import 'language.dart';
+
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'backend/weekly_research.dart';
+import 'backend/workbench.dart';
+import 'learning_map.dart';
+import 'source_links.dart';
+import 'study_controller.dart';
+import 'tutor_pane.dart';
+import 'visuals.dart';
+
+class ResearchLibrary extends StatefulWidget {
+  const ResearchLibrary(this.session, {super.key});
+  final StudyController session;
+  @override
+  State<ResearchLibrary> createState() => _ResearchLibraryState();
+}
+
+class _ResearchLibraryState extends State<ResearchLibrary> {
+  late final shelf = ResearchShelf(
+    Directory('${widget.session.store.directory.path}/weekly-research'),
+  );
+  WeeklyReport? report;
+  List<String> weeks = [];
+  String tab = 'Questions', split = 'validation', query = '', notice = '';
+  String? questionId;
+  bool loading = true, retrieving = false;
+  final search = TextEditingController();
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  @override
+  void dispose() {
+    shelf.close();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh([String? selected]) async {
+    setState(() => loading = true);
+    try {
+      final cached = await shelf.cachedWeeks();
+      final available = {...weeks, ...cached};
+      if (report == null) {
+        for (final week in cached) {
+          try {
+            final local = await shelf.report(week, online: false);
+            if (!mounted) return;
+            setState(() {
+              weeks = cached;
+              report = local;
+            });
+            break;
+          } catch (_) {
+            continue;
+          }
+        }
+      }
+      bool indexFresh = false;
+      if (selected == null) {
+        try {
+          available.addAll(await shelf.weeks());
+          indexFresh = true;
+        } catch (_) {
+          /* Keep the local index. */
+        }
+      }
+      if (!mounted) return;
+      final sorted = available.toList()..sort((a, b) => b.compareTo(a));
+      setState(() => weeks = sorted);
+      if (sorted.isEmpty) {
+        setState(() => notice = tr.archiveFailed);
+        return;
+      }
+      final week = selected ?? sorted.first;
+      try {
+        final local = await shelf.report(week, online: false);
+        if (!mounted) return;
+        setState(() => report = local);
+      } catch (_) {
+        /* Week may only exist in the remote archive. */
+      }
+      try {
+        final remote = await shelf.report(week, online: true);
+        if (!mounted) return;
+        setState(() {
+          report = remote;
+          notice = (selected == null && !indexFresh)
+              ? tr.indexUnavailable
+              : tr.synced;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(
+          () => notice = report == null
+              ? tr.weekUnavailable(week)
+              : tr.showingCache(week, report!.week),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => notice = tr.archiveFailed);
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> discuss(CaseEvidence evidence) async {
+    if (retrieving) return;
+    setState(() => retrieving = true);
+    String? excerpt;
+    try {
+      excerpt = await shelf
+          .excerpt(evidence)
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      /* The archived locator remains available. */
+    }
+    if (!mounted) return;
+    final study = evidence.study(excerpt);
+    final stored = widget.session.store.researchStudies;
+    if (excerpt != null || !stored.containsKey(study.id)) {
+      stored[study.id] = study;
+    }
+    await widget.session.save();
+    if (!mounted) return;
+    setState(() => retrieving = false);
+    await openResearchDiscussion(context, widget.session, stored[study.id]!);
+    if (mounted) setState(() {});
+  }
+
+  Widget questions(WeeklyReport r) {
+    final rows = r.cases
+        .where(
+          (c) => c['split'] == split && (c['id'] as String).contains(query),
+        )
+        .toList();
+    final chosen =
+        rows.where((c) => c['id'] == questionId).firstOrNull ??
+        rows.where((c) => c['id'] == query).firstOrNull ??
+        rows.firstOrNull;
+    final items = chosen == null ? <CaseEvidence>[] : r.evidence(chosen);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            DropdownButton<String>(
+              value: split,
+              items: [
+                for (final s in ['validation', 'test_public'])
+                  DropdownMenuItem(value: s, child: Text(splitName(s))),
+              ],
+              onChanged: (s) => setState(() {
+                split = s!;
+                questionId = null;
+              }),
+            ),
+            SizedBox(
+              width: 210,
+              child: TextField(
+                controller: search,
+                decoration: InputDecoration(
+                  labelText: tr.findId,
+                  hintText: tr.exampleId,
+                ),
+                onChanged: (v) => setState(() {
+                  query = v.trim();
+                  questionId = null;
+                }),
+              ),
+            ),
+            if (chosen != null)
+              DropdownButton<String>(
+                value: chosen['id'],
+                items: [
+                  for (final c in rows)
+                    DropdownMenuItem<String>(
+                      value: c['id'],
+                      child: Text(tr.caseNumber(c['id'])),
+                    ),
+                ],
+                onChanged: (v) => setState(() => questionId = v),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        if (chosen == null)
+          Text(tr.noQuestion)
+        else ...[
+          Text(
+            "${splitName(chosen['split'])} / ${chosen['id']}",
+            style: heading(27),
+          ),
+          Text(
+            tr.caseTotals(
+              items.map((i) => i.method).toSet().length,
+              items.map((i) => i.paperId).toSet().length,
+            ),
+          ),
+          for (final item in items)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: teal,
+                        ),
+                      ),
+                      Text(item.criterion),
+                      const SizedBox(height: 8),
+                      Text(item.paper['title'], style: heading(20)),
+                      SelectableText(
+                        tr.citation(
+                          item.paperId,
+                          item.locator,
+                          item.record['signal'],
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 10,
+                        children: [
+                          TextButton.icon(
+                            onPressed: () => openStudySource(context, item.url),
+                            icon: const Icon(Icons.north_east, size: 16),
+                            label: Text(tr.paperEvidence),
+                          ),
+                          TextButton.icon(
+                            onPressed: retrieving ? null : () => discuss(item),
+                            icon: const Icon(Icons.call_split, size: 16),
+                            label: Text(tr.discussEvidence),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = report;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr.weeklyResearch),
+        actions: [
+          IconButton(
+            tooltip: tr.latestWeek,
+            onPressed: loading ? null : refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (loading || retrieving)
+            const LinearProgressIndicator(minHeight: 2),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+              children: [
+                if (r != null) ...[
+                  Wrap(
+                    spacing: 18,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      DropdownButton<String>(
+                        value: r.week,
+                        items: [
+                          for (final w in weeks)
+                            DropdownMenuItem(value: w, child: Text(w)),
+                        ],
+                        onChanged: loading ? null : (w) => refresh(w),
+                      ),
+                      TextButton.icon(
+                        onPressed: () =>
+                            openStudySource(context, '$wikiRoot-${r.week}'),
+                        icon: const Icon(Icons.north_east, size: 16),
+                        label: Text(tr.weeklyChanges),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    tr.snapshot(
+                      r.stamp,
+                      r.cases.length,
+                      r.skills.length,
+                      r.papers.length,
+                    ),
+                    style: const TextStyle(color: muted),
+                  ),
+                  if ((r.data['warnings'] as List? ?? []).isNotEmpty)
+                    Text(tr.coverageWarning),
+                ],
+                if (notice.isNotEmpty)
+                  Text(notice, style: const TextStyle(color: muted)),
+                if (retrieving) Text(tr.digestCheck),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final t in [
+                      'Questions',
+                      'Methods',
+                      'Papers',
+                      'Saved discussions',
+                    ])
+                      ChoiceChip(
+                        label: Text(
+                          {
+                            'Questions': tr.questions,
+                            'Methods': tr.methods,
+                            'Papers': tr.papers,
+                            'Saved discussions': tr.savedDiscussions,
+                          }[t]!,
+                        ),
+                        selected: tab == t,
+                        onSelected: (_) => setState(() => tab = t),
+                      ),
+                  ],
+                ),
+                const Divider(height: 26),
+                if (tab == 'Questions' && r != null) questions(r),
+                if (tab == 'Methods' && r != null)
+                  for (final e in r.skills.entries)
+                    ExpansionTile(
+                      title: Text(archiveText(e.value['name'])),
+                      subtitle: Text(archiveText(e.value['acceptance'])),
+                      children: [
+                        for (final record
+                            in (e.value['evidence'] as Json).entries)
+                          ListTile(
+                            title: Text(r.papers[record.key]['title']),
+                            subtitle: Text(
+                              "${record.key} · ${record.value['signal']}",
+                            ),
+                            trailing: const Icon(Icons.north_east),
+                            onTap: () => openStudySource(
+                              context,
+                              record.value['source'],
+                            ),
+                          ),
+                      ],
+                    ),
+                if (tab == 'Papers' && r != null)
+                  for (final e in r.papers.entries)
+                    ExpansionTile(
+                      title: Text(e.value['title']),
+                      subtitle: Text(e.key),
+                      children: [
+                        ListTile(
+                          title: Text(tr.openVersion),
+                          trailing: const Icon(Icons.north_east),
+                          onTap: () => openStudySource(context, e.value['url']),
+                        ),
+                        for (final note in (e.value['core'] as Json).entries)
+                          ListTile(
+                            title: Text(
+                              {
+                                    'method': tr.methodLabel,
+                                    'finding': tr.finding,
+                                    'question': tr.researchQuestion,
+                                    'limitation': tr.limitation,
+                                    'limitations': tr.limitation,
+                                  }[note.key] ??
+                                  note.key,
+                            ),
+                            subtitle: Text(note.value['excerpt']),
+                            trailing: const Icon(Icons.north_east),
+                            onTap: () =>
+                                openStudySource(context, note.value['source']),
+                          ),
+                      ],
+                    ),
+                if (tab == 'Saved discussions') ...[
+                  if (widget.session.store.researchStudies.isEmpty)
+                    Text(tr.emptyDiscussions),
+                  for (final study
+                      in widget.session.store.researchStudies.values
+                          .toList()
+                          .reversed)
+                    ListTile(
+                      title: Text(study.title),
+                      subtitle: Text(
+                        tr.savedTurns(
+                          widget.session.graph(study.id).turns.length,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        await openResearchDiscussion(
+                          context,
+                          widget.session,
+                          study,
+                        );
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> openResearchDiscussion(
+  BuildContext context,
+  StudyController session,
+  EvidenceStudy study,
+) => Navigator.of(context)
+    .push<void>(MaterialPageRoute(builder: (_) => _Discussion(session, study)));
+
+class _Discussion extends StatefulWidget {
+  const _Discussion(this.session, this.study);
+  final StudyController session;
+  final EvidenceStudy study;
+  @override
+  State<_Discussion> createState() => _DiscussionState();
+}
+
+class _DiscussionState extends State<_Discussion> {
+  bool map = false;
+  @override
+  Widget build(BuildContext context) {
+    final study = widget.study,
+        session = widget.session,
+        lesson = Lesson.evidence(study);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr.discussion)),
+      body: ListenableBuilder(
+        listenable: session,
+        builder: (_, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(study.title, style: heading(18)),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.menu_book_outlined, size: 16),
+                label: Text(tr.viewDiscussionSources),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(tr.discussionSources),
+                    scrollable: true,
+                    content: SizedBox(
+                      width: 540,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final p in study.passages)
+                            ListTile(
+                              title: Text(p.title),
+                              subtitle: SelectableText(p.text),
+                              trailing: IconButton(
+                                tooltip: tr.openOriginal,
+                                icon: const Icon(Icons.north_east),
+                                onPressed: () =>
+                                    openStudySource(context, p.url!),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(tr.close),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (session.storageError != null)
+              TextButton(
+                onPressed: session.save,
+                child: Text(session.storageError!),
+              ),
+            Expanded(
+              child: map
+                  ? LearningMap(
+                      lesson: lesson,
+                      graph: session.graph(study.id),
+                      open: (id) {
+                        session.select(study.id, id);
+                        setState(() => map = false);
+                      },
+                      save: session.save,
+                      clear: null,
+                    )
+                  : TutorPane(
+                      lesson: lesson,
+                      controller: session,
+                      openMap: () => setState(() => map = true),
+                    ),
+            ),
+            if (map)
+              TextButton(
+                onPressed: () => setState(() => map = false),
+                child: Text(tr.returnTutor),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

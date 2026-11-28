@@ -1,3 +1,5 @@
+import 'language.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -62,7 +64,7 @@ class _LearningMapState extends State<LearningMap> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Learning map', style: heading(28)),
+              Text(tr.learningMap, style: heading(28)),
               const SizedBox(height: 5),
               Text(widget.lesson.title, style: const TextStyle(color: muted)),
               const SizedBox(height: 8),
@@ -72,11 +74,11 @@ class _LearningMapState extends State<LearningMap> {
                   TextButton.icon(
                     onPressed: () => widget.open(null),
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('New thread'),
+                    label: Text(tr.newThread),
                   ),
                   if (nodes.isNotEmpty || focused)
                     FilterChip(
-                      label: const Text('Current path'),
+                      label: Text(tr.currentPath),
                       selected: focused,
                       onSelected: graph.cursor == null
                           ? null
@@ -87,7 +89,7 @@ class _LearningMapState extends State<LearningMap> {
                     ),
                   if (graph.turns.isNotEmpty)
                     IconButton(
-                      tooltip: 'Restore automatic layout',
+                      tooltip: tr.restoreLayout,
                       icon: const Icon(Icons.center_focus_strong, size: 17),
                       onPressed: () {
                         setState(() {
@@ -99,7 +101,7 @@ class _LearningMapState extends State<LearningMap> {
                     ),
                   if (graph.turns.isNotEmpty)
                     IconButton(
-                      tooltip: 'Clear lesson threads',
+                      tooltip: tr.clearLesson,
                       icon: const Icon(Icons.delete_outline, size: 17),
                       onPressed: widget.clear,
                     ),
@@ -114,10 +116,7 @@ class _LearningMapState extends State<LearningMap> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'Ask a lesson question to start this map. Select an earlier answer to explore a different direction.',
-                      style: prose,
-                    ),
+                    child: Text(tr.emptyMap, style: prose),
                   ),
                 )
               : LayoutBuilder(
@@ -172,7 +171,7 @@ class _LearningMapState extends State<LearningMap> {
                                               children: [
                                                 Expanded(
                                                   child: Text(
-                                                    'Turn ${t.id}',
+                                                    tr.turn(t.id),
                                                     style: TextStyle(
                                                       fontSize: 11,
                                                       color:
@@ -209,7 +208,7 @@ class _LearningMapState extends State<LearningMap> {
                                                   onPanEnd: (_) =>
                                                       widget.save(),
                                                   child: Tooltip(
-                                                    message: 'Move card',
+                                                    message: tr.moveCard,
                                                     child: Padding(
                                                       padding:
                                                           const EdgeInsets.symmetric(

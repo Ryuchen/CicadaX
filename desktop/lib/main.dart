@@ -1,5 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
+
+import 'backend/curriculum.dart';
+import 'language.dart';
+import 'l10n/generated/strings.dart';
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
 import 'reader.dart';
+import 'research_library.dart';
 import 'study_controller.dart';
 import 'learning_map.dart';
 import 'tutor_pane.dart';
@@ -14,28 +19,47 @@ import 'visuals.dart';
 
 const platform = MethodChannel('cicadax/workspace');
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final path = await platform.invokeMethod<String>('storage');
+    if (await File('$path/language').readAsString() == 'en') {
+      language.value = const Locale('en');
+    }
+  } on PlatformException {
+    // The workspace displays a retry action when storage is unavailable.
+  } on FileSystemException {
+    /* Chinese on first launch. */
+  }
   runApp(const WorkbenchApp());
 }
 
 class WorkbenchApp extends StatelessWidget {
   const WorkbenchApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'CicadaX',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: teal,
-        primary: teal,
-        surface: paper,
+  Widget build(BuildContext context) => ValueListenableBuilder<Locale>(
+    valueListenable: language,
+    builder: (_, locale, _) => MaterialApp(
+      locale: locale,
+      supportedLocales: Strings.supportedLocales,
+      localizationsDelegates: [
+        Strings.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      title: 'CicadaX',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: teal,
+          primary: teal,
+          surface: paper,
+        ),
+        scaffoldBackgroundColor: paper,
+        dividerColor: line,
       ),
-      scaffoldBackgroundColor: paper,
-      dividerColor: line,
+      home: Workspace(key: ValueKey(locale)),
     ),
-    home: const Workspace(),
   );
 }
 
@@ -48,9 +72,10 @@ class Workspace extends StatefulWidget {
 enum DeskView { reader, map, notebook }
 
 class _WorkspaceState extends State<Workspace> {
-  late final Future<void> ready;
+  late Future<void> ready;
+  bool cached = false;
   late final List<Lesson> lessons;
-  late final StudyStore store;
+  late StudyStore store;
   StudyController? _controller;
   StudyController get session => _controller!;
   int index = 0;
@@ -67,19 +92,22 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> load() async {
-    final data =
-        jsonDecode(await rootBundle.loadString('assets/course.json')) as List;
-    lessons = data.map((x) => Lesson(x as Json)).toList();
     final path = await platform.invokeMethod<String>('storage');
     store = StudyStore(Directory(path!));
     await store.load();
+    final tutor = LocalTutor();
+    await tutor.initialize();
+    if (!mounted) return;
+    _controller ??= StudyController(store, tutor);
+    final (catalog, online) = await Curriculum(
+      Directory('${store.directory.path}/curriculum'),
+    ).load(language.value.languageCode);
+    if (!mounted) return;
+    lessons = catalog;
+    cached = !online;
     final saved = lessons.indexWhere((l) => l.id == store.lastLesson);
     index = saved < 0 ? 0 : saved;
     track = lesson.track;
-    _controller = StudyController(
-      store,
-      LocalTutor(File(Platform.resolvedExecutable).parent.parent),
-    );
   }
 
   @override
@@ -129,18 +157,16 @@ class _WorkspaceState extends State<Workspace> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear this lesson’s threads?'),
-        content: const Text(
-          'This removes the saved questions, replies and pins for this lesson. Your written notes and progress are kept.',
-        ),
+        title: Text(tr.clearPrompt),
+        content: Text(tr.clearDetail),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(tr.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Clear threads'),
+            child: Text(tr.clearThreads),
           ),
         ],
       ),
@@ -157,22 +183,13 @@ class _WorkspaceState extends State<Workspace> {
 
   void discuss(Passage passage) {
     if (session.workingLesson != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Wait for the current reply before asking another question.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.pleaseWait)));
       return;
     }
     displayTutor();
     unawaited(
-      session.ask(
-        lesson,
-        'Explain “${passage.title}” using the field example.',
-        focus: passage,
-      ),
+      session.ask(lesson, tr.explainExample(passage.title), focus: passage),
     );
   }
 
@@ -204,17 +221,30 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> research() async {
-    final ok = await platform.invokeMethod<bool>('research');
-    if (ok != true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The research archive could not be opened.'),
-        ),
-      );
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => ResearchLibrary(session)));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> switchLanguage() async {
+    if (session.workingLesson != null) return;
+    await session.save();
+    if (!mounted || session.storageError != null) return;
+    try {
+      await changeLanguage(store.directory, Locale(chinese ? 'en' : 'zh'));
+    } on FileSystemException {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(tr.storageFailed)));
+      }
     }
   }
 
   Widget rail(double width) {
+    final completed = lessons
+        .where((l) => store.completed.contains(l.id))
+        .length;
     final tracks = lessons.map((l) => l.track).toSet();
     const faint = Color(0xffbad1cc);
     return Container(
@@ -247,27 +277,27 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 _RailAction(
                   icon: Icons.menu_book_outlined,
-                  label: 'Course reader',
+                  label: tr.courseReader,
                   active: view == DeskView.reader,
                   onTap: () => setState(() => view = DeskView.reader),
                 ),
                 _RailAction(
                   icon: Icons.account_tree_outlined,
-                  label: 'Learning map',
+                  label: tr.learningMap,
                   active: view == DeskView.map,
                   onTap: () => setState(() => view = DeskView.map),
                 ),
                 _RailAction(
                   icon: Icons.edit_note,
-                  label: 'Notebook',
+                  label: tr.notebook,
                   active: notebook,
                   onTap: () => setState(() => view = DeskView.notebook),
                 ),
                 const Divider(color: Color(0xff386162), height: 29),
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(left: 9, bottom: 7),
                   child: Text(
-                    'Syllabus',
+                    tr.syllabus,
                     style: TextStyle(
                       color: faint,
                       fontSize: 12,
@@ -308,30 +338,40 @@ class _WorkspaceState extends State<Workspace> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${store.completed.length} of ${lessons.length} lessons complete',
+                  tr.progress(completed, lessons.length),
                   style: const TextStyle(color: faint, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
-                  value: store.completed.length / lessons.length,
+                  value: completed / lessons.length,
                   minHeight: 3,
                   color: const Color(0xffaee3bb),
                   backgroundColor: const Color(0xff386162),
                 ),
-                const SizedBox(height: 12),
+                if (cached)
+                  Text(tr.cachedCourse, style: const TextStyle(color: faint)),
+                TextButton(
+                  onPressed: session.workingLesson != null
+                      ? null
+                      : switchLanguage,
+                  child: Text(
+                    chinese ? 'English' : '简体中文',
+                    style: const TextStyle(color: faint),
+                  ),
+                ),
                 InkWell(
                   onTap: research,
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.symmetric(vertical: 6),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
-                            'Research archive',
+                            tr.weeklyResearch,
                             style: TextStyle(color: Colors.white, fontSize: 13),
                           ),
                         ),
-                        Icon(Icons.north_east, color: faint, size: 14),
+                        Icon(Icons.chevron_right, color: faint, size: 14),
                       ],
                     ),
                   ),
@@ -349,26 +389,26 @@ class _WorkspaceState extends State<Workspace> {
         .where((l) => store.notes.containsKey(l.id))
         .toList();
     final pins = [
-      for (final l in lessons)
+      for (final l in [
+        ...lessons,
+        ...store.researchStudies.values.map(Lesson.evidence),
+      ])
         for (final turn in session.graph(l.id).turns.values)
           if (turn.pinned) (l, turn),
     ];
     return ListView(
       padding: const EdgeInsets.all(32),
       children: [
-        Text('Notebook', style: heading(38)),
+        Text(tr.notebook, style: heading(38)),
         const SizedBox(height: 12),
         if (entries.isEmpty && pins.isEmpty) ...[
-          const Text(
-            'Write a lesson note or pin a tutor answer to keep its evidence here.',
-            style: prose,
-          ),
+          Text(tr.emptyNotebook, style: prose),
           const SizedBox(height: 15),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: () => setState(() => view = DeskView.reader),
-              child: const Text('Return to lesson'),
+              child: Text(tr.returnLesson),
             ),
           ),
         ],
@@ -382,15 +422,24 @@ class _WorkspaceState extends State<Workspace> {
             children: [
               TextButton(
                 onPressed: () {
+                  if (l.isResearch) {
+                    session.select(l.id, t.id);
+                    openResearchDiscussion(
+                      context,
+                      session,
+                      store.researchStudies[l.id]!,
+                    );
+                    return;
+                  }
                   select(lessons.indexOf(l));
                   setState(() => view = DeskView.map);
                   inspectTurn(t.id);
                 },
-                child: const Text('Open answer and evidence'),
+                child: Text(tr.openAnswer),
               ),
               TextButton(
                 onPressed: () => session.pin(l.id, t.id),
-                child: const Text('Unpin'),
+                child: Text(tr.unpin),
               ),
             ],
           ),
@@ -404,7 +453,7 @@ class _WorkspaceState extends State<Workspace> {
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: () => select(lessons.indexOf(l)),
-              child: const Text('Open lesson'),
+              child: Text(tr.openLesson),
             ),
           ),
         ],
@@ -417,15 +466,36 @@ class _WorkspaceState extends State<Workspace> {
     body: FutureBuilder<void>(
       future: ready,
       builder: (ctx, snap) {
-        if (snap.hasError) {
-          return const Center(
-            child: Text(
-              'Could not open the course or local learning record. Check the installation and storage permissions.',
-            ),
-          );
-        }
         if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr.courseUnavailable),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _controller?.dispose();
+                    _controller = null;
+                    ready = load();
+                  }),
+                  child: Text(tr.retry),
+                ),
+                if (_controller != null)
+                  TextButton(
+                    onPressed: switchLanguage,
+                    child: Text(chinese ? 'English' : '简体中文'),
+                  ),
+                if (_controller != null)
+                  TextButton(
+                    onPressed: research,
+                    child: Text(tr.weeklyResearch),
+                  ),
+              ],
+            ),
+          );
         }
         return ListenableBuilder(
           listenable: session,
@@ -456,10 +526,10 @@ class _WorkspaceState extends State<Workspace> {
                               Expanded(
                                 child: Text(
                                   notebook
-                                      ? 'Workspace   /   Notebook'
+                                      ? tr.notebookPath
                                       : view == DeskView.map
-                                      ? 'Workspace   /   Learning map'
-                                      : 'Workspace   /   Course reader',
+                                      ? tr.mapPath
+                                      : tr.readerPath,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: muted,
@@ -474,7 +544,7 @@ class _WorkspaceState extends State<Workspace> {
                                     size: 16,
                                   ),
                                   label: Text(
-                                    showTutor ? 'Hide tutor' : 'Lesson tutor',
+                                    showTutor ? tr.hideTutor : tr.lessonTutor,
                                   ),
                                   onPressed: () {
                                     if (wide && showTutor) {
@@ -634,7 +704,7 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Lesson note'),
+    title: Text(tr.lessonNote),
     content: SizedBox(
       width: 440,
       child: TextField(
@@ -642,19 +712,17 @@ class _NoteEditorState extends State<_NoteEditor> {
         autofocus: true,
         maxLines: 6,
         maxLength: 4000,
-        decoration: const InputDecoration(
-          hintText: 'Record an observation or a question…',
-        ),
+        decoration: InputDecoration(hintText: tr.noteHint),
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(tr.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, input.text),
-        child: const Text('Save note'),
+        child: Text(tr.saveNote),
       ),
     ],
   );
