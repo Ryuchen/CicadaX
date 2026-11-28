@@ -38,7 +38,7 @@ The [study graph](../lib/backend/study_graph.dart) checks parent references when
 
 ## Web knowledge records and lazy loading
 
-CicadaX projects the original curriculum, repository files, weekly snapshots and saved turns into stable node IDs. The reader's structured record names the canonical parent path, additional relationships, original source and available evidence. Each passage retains its own title and source. Its Markdown is projected into typed blocks on request, including table rows, links and fenced diagrams. Selecting a passage for the tutor uses the same source text. Moving a card changes only its coordinates.
+CicadaX projects the original curriculum, repository files, weekly snapshots and saved turns into stable node IDs. The reader's knowledge card groups source metadata, graph relationships and evidence into three tabs. A relationship opens its target through the canvas's existing node lookup. Evidence entries retain the original Markdown, passage title, source URL when available, and originating node ID. Selecting an entry attaches that excerpt to the Agent composer. Sending a question stores the excerpt and node ID with the turn. Moving a card changes only its coordinates.
 
 The loopback Dart service publishes a document outline with section IDs, GitHub-style heading anchors and relative links. The Web client requests one document body when it is opened, shares simultaneous requests for that file, and keeps up to twelve opened documents in memory. Eviction keeps the outline and node IDs. A debounced query searches section text on the data service, including unopened documents. Archived week details load when a week, a topic, a saved selection or search needs them.
 

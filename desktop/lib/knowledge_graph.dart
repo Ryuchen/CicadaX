@@ -1,12 +1,12 @@
 import 'backend/document_outline.dart';
 
-import 'package:markdown/markdown.dart' as md;
-
 import 'backend/topic_week.dart';
 import 'backend/repository_docs.dart';
 import 'backend/weekly_research.dart';
 import 'backend/workbench.dart';
 import 'language.dart';
+
+part 'knowledge_record.dart';
 
 enum NodeKind {
   hub,
@@ -89,115 +89,6 @@ class KnowledgeGraph {
         _targets[('$path/README.md', anchor)] ??
         _targets[(path, '')] ??
         _targets[('$path/README.md', '')];
-  }
-
-  /// Resolve IDs and recorded sources before projecting Markdown blocks for the inspector.
-  Map<String, Object?> record(String id) {
-    final n = nodes[id]!;
-    final lineage = <KnowledgeNode>[];
-    for (String? key = id; key != null; key = owners[key]) {
-      lineage.add(nodes[key]!);
-    }
-    final l = n.lesson ?? lineage.map((e) => e.lesson).nonNulls.firstOrNull;
-    final doc = documentPaths[id];
-    final week = lineage.map((e) => e.week).nonNulls.firstOrNull;
-    final topic = lineage.map((node) => node.topic).nonNulls.firstOrNull;
-    final private =
-        n.kind == NodeKind.personal ||
-        id.contains('/turn/') ||
-        id.startsWith('study/');
-    final parser = md.Document(
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-      encodeHtml: false,
-    );
-    return {
-      'id': id,
-      'kind': n.kind.name,
-      'title': n.label,
-      'lineage': lineage.reversed.map((n) => n.id).toList(),
-      if (topic != null) 'topic': {'track': topic.$1, 'name': topic.$2},
-      'source': {
-        'type': doc != null || id.startsWith('reference/')
-            ? 'repository'
-            : private
-            ? 'study'
-            : week != null || id.startsWith('case/') || id.startsWith('x/')
-            ? 'weekly-archive'
-            : l != null || id.startsWith('lesson/')
-            ? 'curriculum'
-            : 'collection',
-        'path': ?doc,
-        if (doc != null) 'revision': documentRevisions[doc],
-        if (id.startsWith('lesson/') || (l != null && !l.isResearch))
-          'catalog': 'docs/learn/en.json',
-        if (n.url != null || n.focus?.url != null) 'url': n.url ?? n.focus!.url,
-        'week': ?week,
-        if (l != null) 'studyId': l.id,
-        if (n.turn != null) 'turn': n.turn,
-      },
-      'relations': {
-        'parents': [...?incoming[id]],
-        'children': n.children.toList(),
-        'contains': [
-          for (final key in n.children)
-            if (owners[key] == id) key,
-        ],
-        'references': [
-          for (final key in n.children)
-            if (owners[key] != id) key,
-        ],
-      },
-      'evidence': [
-        for (final p in n.evidence)
-          {
-            'title': p.title,
-            if (p.url != null) 'url': p.url,
-            'blocks': [
-              for (final b
-                  in parser
-                      .parseLines(p.text.split('\n'))
-                      .whereType<md.Element>())
-                blockRecord(b),
-            ],
-          },
-      ],
-    };
-  }
-
-  Map<String, Object?> blockRecord(md.Element b) {
-    final children =
-        b.children?.whereType<md.Element>() ?? const <md.Element>[];
-    if (b.tag == 'pre') {
-      final language = children.firstOrNull?.attributes['class']?.replaceFirst(
-        'language-',
-        '',
-      );
-      return {
-        'type': language == 'mermaid' ? 'diagram' : 'code',
-        'language': ?language,
-        'text': b.textContent.trimRight(),
-      };
-    }
-    return {
-      'type': switch (b.tag) {
-        'p' => 'paragraph',
-        'ul' || 'ol' => 'list',
-        'li' => 'item',
-        'a' => 'link',
-        'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6' => 'heading',
-        _ => b.tag,
-      },
-      if (b.tag.startsWith('h') && int.tryParse(b.tag.substring(1)) != null)
-        'level': int.parse(b.tag.substring(1)),
-      if (b.tag == 'a') 'url': b.attributes['href'],
-      if (['ul', 'ol', 'table', 'thead', 'tbody', 'tr'].contains(b.tag))
-        'items': children.map(blockRecord).toList()
-      else
-        'text': b.textContent.trimRight(),
-      if (['p', 'li', 'td', 'th', 'blockquote'].contains(b.tag) &&
-          children.isNotEmpty)
-        'elements': children.map(blockRecord).toList(),
-    };
   }
 
   KnowledgeNode sectionNode(RepositoryDoc doc, DocSection s, String id) {

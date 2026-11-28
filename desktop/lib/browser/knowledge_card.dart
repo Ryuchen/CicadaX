@@ -1,0 +1,193 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../document_text.dart';
+import '../knowledge_graph.dart';
+import '../language.dart';
+import '../source_links.dart';
+import '../visuals.dart';
+
+class KnowledgeCard extends StatefulWidget {
+  const KnowledgeCard({
+    super.key,
+    required this.graph,
+    required this.node,
+    required this.links,
+    required this.onLocate,
+    required this.onAsk,
+  });
+
+  final KnowledgeGraph graph;
+  final KnowledgeNode node;
+  final Map<String, Set<String>> links;
+  final ValueChanged<String> onLocate;
+  final ValueChanged<CardEvidence> onAsk;
+
+  @override
+  State<KnowledgeCard> createState() => _KnowledgeCardState();
+}
+
+class _KnowledgeCardState extends State<KnowledgeCard> {
+  late KnowledgeRecord record;
+
+  @override
+  void initState() {
+    super.initState();
+    record = KnowledgeRecord(widget.graph, widget.node, widget.links);
+  }
+
+  @override
+  void didUpdateWidget(KnowledgeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.graph != oldWidget.graph ||
+        widget.node != oldWidget.node ||
+        widget.links != oldWidget.links) {
+      record = KnowledgeRecord(widget.graph, widget.node, widget.links);
+    }
+  }
+
+  Widget field(String label, String value) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+        const SizedBox(height: 3),
+        SelectableText(value, style: const TextStyle(color: ink)),
+      ],
+    ),
+  );
+
+  Widget source() => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      Text(
+        '${tr.cardOrigin(record.source.name)} · ${tr.cardKind(record.node.kind.name)}',
+        style: const TextStyle(color: teal, fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: 6),
+      SelectableText(record.node.label, style: heading(21)),
+      if (record.url case final url?)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => openStudySource(context, url),
+            icon: const Icon(Icons.open_in_new, size: 15),
+            label: Text(tr.openOriginal),
+          ),
+        ),
+      if (record.path case final path?)
+        field(tr.cardFile, path)
+      else if (record.source == RecordSource.curriculum)
+        field(tr.cardFile, 'docs/learn/en.json'),
+      if (record.week case final week?) field(tr.cardWeek, week),
+      if (record.topic case final topic?) field(tr.cardTopic, topic.$2),
+      field(tr.cardPath, record.lineage.map((n) => n.label).join(' › ')),
+      if (record.revision case final sha?) field(tr.cardVersion, sha),
+      field(tr.cardId, record.node.id),
+    ],
+  );
+
+  Widget empty(String text) => Padding(
+    padding: const EdgeInsets.all(18),
+    child: Text(text, style: const TextStyle(color: muted)),
+  );
+
+  Widget related() {
+    final items = record.relations;
+    if (items.isEmpty) return empty(tr.cardNoRelated);
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (_, i) {
+        final item = items[i];
+        return ListTile(
+          title: Text(item.title),
+          subtitle: Text(tr.cardRelation(item.relation.name)),
+          trailing: const Icon(Icons.my_location, size: 16, color: teal),
+          onTap: () => widget.onLocate(item.id),
+        );
+      },
+    );
+  }
+
+  Widget evidence() {
+    final items = record.evidence;
+    if (items.isEmpty) return empty(tr.cardNoEvidence);
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, i) {
+        final e = items[i];
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: paper,
+            border: Border.all(color: line),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  e.passage.title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: teal,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DocumentText(e.passage.text, baseUrl: e.passage.url),
+                const Divider(height: 20),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => widget.onAsk(e),
+                      icon: const Icon(Icons.forum_outlined, size: 16),
+                      label: Text(tr.cardAsk),
+                    ),
+                    if (e.passage.url case final url?)
+                      IconButton(
+                        tooltip: tr.openOriginal,
+                        onPressed: () => openStudySource(context, url),
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    child: Column(
+      children: [
+        TabBar(
+          labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+          tabs: [
+            Tab(text: tr.cardSource),
+            Tab(text: tr.cardRelated),
+            Tab(text: tr.cardEvidence),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            children: [
+              Builder(builder: (_) => source()),
+              Builder(builder: (_) => related()),
+              Builder(builder: (_) => evidence()),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}

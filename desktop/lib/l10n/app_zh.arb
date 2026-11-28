@@ -228,5 +228,22 @@
   "diagramSource": "Mermaid 源码",
   "diagramUnavailable": "图表暂时无法显示，可阅读下方源码。",
   "expandDiagram": "全屏查看",
-  "knowledgeRecord": "结构化知识记录"
+  "knowledgeRecord": "知识卡片",
+  "cardRead": "回到正文",
+  "cardSource": "来源",
+  "cardRelated": "关联节点",
+  "cardEvidence": "证据",
+  "cardFile": "来源文件",
+  "cardVersion": "Git 版本",
+  "cardWeek": "归档周次",
+  "cardPath": "画布路径",
+  "cardTopic": "研究主题",
+  "cardId": "节点 ID",
+  "cardAsk": "带到 Agent 追问",
+  "cardNoEvidence": "此节点没有独立的原文片段。可在「关联节点」中继续查找资料。",
+  "cardNoRelated": "暂无关联节点。",
+  "cardMissing": "暂时无法载入这个关联节点。",
+  "cardOrigin": "{kind, select, repository{仓库文档} study{个人学习记录} weekly{每周研究归档} curriculum{课程资料} other{知识集合}}",
+  "cardRelation": "{kind, select, parent{上级节点} contains{下级节点} reference{指向此资料} incoming{引用本节点} other{手动关联}}",
+  "cardKind": "{kind, select, hub{工作台} track{研究方向} topic{主题} lesson{读物} passage{片段} archive{归档} paper{论文} summary{总结} social{社交动态} other{学习记录}}"
 }

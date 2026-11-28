@@ -442,5 +442,43 @@
   "diagramSource": "Mermaid source",
   "diagramUnavailable": "Diagram unavailable. Read its source below.",
   "expandDiagram": "Full screen",
-  "knowledgeRecord": "Structured knowledge record"
+  "knowledgeRecord": "Knowledge card",
+  "cardRead": "Read source text",
+  "cardSource": "Source",
+  "cardRelated": "Related",
+  "cardEvidence": "Evidence",
+  "cardFile": "Source file",
+  "cardVersion": "Git revision",
+  "cardWeek": "Archive week",
+  "cardPath": "Canvas path",
+  "cardTopic": "Topic",
+  "cardId": "Node ID",
+  "cardAsk": "Ask Agent about this",
+  "cardNoEvidence": "This node has no excerpt of its own. Explore its related nodes to find source material.",
+  "cardNoRelated": "No linked nodes are available.",
+  "cardMissing": "This linked node is currently unavailable.",
+  "cardOrigin": "{kind, select, repository{Repository document} study{Personal study record} weekly{Weekly research archive} curriculum{Course material} other{Knowledge collection}}",
+  "@cardOrigin": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "cardRelation": "{kind, select, parent{Parent node} contains{Child node} reference{Links to} incoming{Linked from} other{Personal link}}",
+  "@cardRelation": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "cardKind": "{kind, select, hub{Workspace} track{Research track} topic{Topic} lesson{Reading} passage{Passage} archive{Archive} paper{Paper} summary{Synthesis} social{Social post or feed} other{Study record}}",
+  "@cardKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -29,7 +29,9 @@ bash desktop/tool/run_web.sh
 
 拖动浮窗标题栏可移动窗口，拖动任一角可调整大小，点减号或双击标题栏可收起。刷新后会恢复位置、大小和收起状态。左上角语言按钮可切换简体中文和 English，两种界面都使用 MiSans，课程与引文保留原文。
 
-要核对一个节点的出处，可点击阅读窗标题栏的 `{}`，查看节点 ID、来源、关联节点和证据块。画布先载入文档目录和章节索引，打开节点时再读取正文。未打开的文档也能按正文搜索。平移和缩放时，画布会复用布局并按可见区域绘制节点与连线。[知识记录与懒加载设计](desktop/docs/session-architecture.md#web-knowledge-records-and-lazy-loading)
+点击阅读窗标题栏的「知识卡片」图标可查看来源、关联节点和证据。在「关联节点」中点击条目，画布会展开并定位到目标，同时打开正文。在「证据」中找到要讨论的原文，点击「带到 Agent 追问」，底部对话框会引用这段文字，等待你输入并发送问题。
+
+画布先载入文档目录和章节索引，打开节点时再读取正文。未打开的文档也能按正文搜索。平移和缩放时，画布会复用布局并按可见区域绘制节点与连线。[知识记录与懒加载设计](desktop/docs/session-architecture.md#web-knowledge-records-and-lazy-loading)
 
 课程和知识文档来自当前 Git 工作副本，按周归档的研究证据来自原生 Wiki。默认可用本地段落检索，连接模型后可生成回答。Web 版将学习记录和布局保存在当前浏览器中，API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
 

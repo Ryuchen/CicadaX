@@ -351,6 +351,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       expanded.add(from);
       reveal(target);
     });
+    widget.onSourcesChanged?.call();
     remember();
   }
 
@@ -593,7 +594,10 @@ class KnowledgeMapState extends State<KnowledgeMap> {
 
   void locate(String id) {
     if (!graph.nodes.containsKey(id)) return;
-    setState(() => reveal(id));
+    setState(() {
+      linkFrom = null;
+      reveal(id);
+    });
     remember();
     selectCard(graph.nodes[id]!);
   }

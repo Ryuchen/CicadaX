@@ -14,6 +14,7 @@ import 'backend/workbench.dart';
 import 'browser/data.dart';
 import 'browser/document_navigation.dart';
 import 'browser/floating_window.dart';
+import 'browser/knowledge_card.dart';
 import 'browser/platform.dart';
 import 'browser/study_coach.dart';
 import 'knowledge_graph.dart';
@@ -103,6 +104,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   List<KnowledgeNode> neighbors = [];
   int revision = 0;
   bool readingWeek = false;
+  bool cardOpen = false;
   @override
   void initState() {
     super.initState();
@@ -243,6 +245,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   void inspect(KnowledgeNode n, List<KnowledgeNode> related) {
     setState(() {
       selected = n;
+      cardOpen = false;
       restoreNode = null;
       readingWeek = false;
       neighbors = related;
@@ -275,6 +278,13 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   void source(Passage p, [int? turnId, int? index]) {
     final map = canvas.currentState;
+    if (turnId == null &&
+        identical(p, focus) &&
+        map != null &&
+        map.graph.nodes.containsKey(agentNode)) {
+      map.locate(agentNode!);
+      return;
+    }
     final archived =
         '${conversation.isResearch ? 'study' : 'lesson'}/${conversation.id}/turn/$turnId/source/$index';
     final id = turnId != null && map?.graph.nodes.containsKey(archived) == true
@@ -298,19 +308,21 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     );
   }
 
-  Future<void> fromNode(KnowledgeNode n) async {
+  Future<void> fromNode(KnowledgeNode n, {CardEvidence? evidence}) async {
     if (n.turn case final id?) {
       await session.select(n.lesson!.id, id);
     }
     if (!mounted) return;
-    final reading = canvas.currentState?.graph.reading(n);
-    final passage = reading?.$2;
+    final origin = evidence?.node ?? n;
+    final passage =
+        evidence?.passage ?? canvas.currentState?.graph.reading(n)?.$2;
     final lesson =
         n.lesson ??
+        origin.lesson ??
         Lesson.evidence(
           EvidenceStudy('wiki|canvas|${n.id}', n.label, [?passage]),
         );
-    await discuss(lesson, passage, n.id);
+    await discuss(lesson, passage, origin.id);
   }
 
   Future<void> jumpToTurn(
@@ -400,38 +412,22 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     await session.save();
   }
 
-  Future<void> showRecord(String id) async {
+  Future<void> locateRelated(String id) async {
     final map = canvas.currentState;
     if (map == null) return;
-    await map.hydrate(id);
-    if (!mounted || selected?.id != id || !map.graph.nodes.containsKey(id)) {
-      return;
+    if (!map.graph.nodes.containsKey(id)) {
+      final week = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
+          .firstMatch(id)?[1];
+      final from = selected?.id;
+      if (week != null) await map.loadWeek(week);
+      if (!mounted || selected?.id != from) return;
     }
-    final value = map.graph.record(id);
-    final manual = store.canvasLinks[id];
-    if (manual != null) {
-      (value['relations'] as Map)['personal'] = manual.toList();
+    if (map.graph.nodes.containsKey(id)) {
+      map.locate(id);
+    } else {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.cardMissing)));
     }
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr.knowledgeRecord),
-        content: SizedBox(
-          width: 620,
-          child: SingleChildScrollView(
-            child: SelectableText(
-              const JsonEncoder.withIndent('  ').convert(value),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr.close),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget content() {
@@ -468,6 +464,16 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                 child: Text(tr.retry),
               )
             : const CircularProgressIndicator(),
+      );
+    }
+    if (cardOpen && map != null && map.graph.nodes.containsKey(n.id)) {
+      return KnowledgeCard(
+        key: ValueKey(n.id),
+        graph: map.graph,
+        node: map.graph.nodes[n.id]!,
+        links: store.canvasLinks,
+        onLocate: locateRelated,
+        onAsk: (e) => fromNode(n, evidence: e),
       );
     }
     final l = n.lesson;
@@ -890,11 +896,26 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                       FloatingWindow(
                         key: ValueKey(p),
                         title: title(p),
-                        headerAction: p == _Panel.content && selected != null
+                        headerAction:
+                            p == _Panel.content &&
+                                canvas.currentState?.graph.nodes.containsKey(
+                                      selected?.id,
+                                    ) ==
+                                    true
                             ? IconButton(
-                                tooltip: tr.knowledgeRecord,
-                                icon: const Icon(Icons.data_object, size: 18),
-                                onPressed: () => showRecord(selected!.id),
+                                tooltip: cardOpen
+                                    ? tr.cardRead
+                                    : tr.knowledgeRecord,
+                                icon: Icon(
+                                  cardOpen
+                                      ? Icons.menu_book_outlined
+                                      : Icons.style_outlined,
+                                  size: 18,
+                                ),
+                                onPressed: () {
+                                  setState(() => cardOpen = !cardOpen);
+                                  raise(_Panel.content, expand: true);
+                                },
                               )
                             : null,
                         viewport: box.biggest,
