@@ -281,9 +281,7 @@ class _TutorPaneState extends State<TutorPane> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  widget.controller.engine.installed
-                      ? tr.systemModel
-                      : tr.offlineLookup,
+                  widget.controller.engine.providerLabel,
                   style: const TextStyle(color: muted, fontSize: 11),
                 ),
               ],

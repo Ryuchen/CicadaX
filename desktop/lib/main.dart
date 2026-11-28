@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'backend/curriculum.dart';
+import 'backend/model_api.dart';
+import 'settings_page.dart';
 import 'language.dart';
 import 'l10n/generated/strings.dart';
 
@@ -73,7 +75,7 @@ enum DeskView { reader, map, notebook }
 
 class _WorkspaceState extends State<Workspace> {
   late Future<void> ready;
-  bool cached = false;
+  bool cached = false, settingsOpen = false;
   late final List<Lesson> lessons;
   late StudyStore store;
   StudyController? _controller;
@@ -89,6 +91,18 @@ class _WorkspaceState extends State<Workspace> {
   void initState() {
     super.initState();
     ready = load();
+    platform.setMethodCallHandler((call) async {
+      if (call.method == 'openSettings') {
+        if (_controller == null) {
+          try {
+            await ready;
+          } catch (_) {
+            /* Storage may be unavailable. */
+          }
+        }
+        if (mounted && _controller != null) await openSettings();
+      }
+    });
   }
 
   Future<void> load() async {
@@ -97,6 +111,11 @@ class _WorkspaceState extends State<Workspace> {
     await store.load();
     final tutor = LocalTutor();
     await tutor.initialize();
+    try {
+      tutor.profile = await ModelProfile.read();
+    } on PlatformException {
+      /* Settings can retry a locked keychain. */
+    }
     if (!mounted) return;
     _controller ??= StudyController(store, tutor);
     final (catalog, online) = await Curriculum(
@@ -112,6 +131,7 @@ class _WorkspaceState extends State<Workspace> {
 
   @override
   void dispose() {
+    platform.setMethodCallHandler(null);
     _controller?.dispose();
     super.dispose();
   }
@@ -227,18 +247,26 @@ class _WorkspaceState extends State<Workspace> {
     if (mounted) setState(() {});
   }
 
-  Future<void> switchLanguage() async {
-    if (session.workingLesson != null) return;
-    await session.save();
-    if (!mounted || session.storageError != null) return;
+  Future<void> openSettings() async {
+    if (settingsOpen) return;
+    if (session.workingLesson != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.pleaseWait)));
+      return;
+    }
+    settingsOpen = true;
     try {
-      await changeLanguage(store.directory, Locale(chinese ? 'en' : 'zh'));
-      await session.engine.initialize();
-      if (mounted) setState(() {});
-    } on FileSystemException {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              SettingsPage(engine: session.engine, directory: store.directory),
+        ),
+      );
+    } finally {
+      settingsOpen = false;
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(tr.storageFailed)));
+        setState(() {});
+        session.refreshViews();
       }
     }
   }
@@ -352,12 +380,17 @@ class _WorkspaceState extends State<Workspace> {
                 ),
                 if (cached)
                   Text(tr.cachedCourse, style: const TextStyle(color: faint)),
-                TextButton(
+                TextButton.icon(
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    color: faint,
+                    size: 17,
+                  ),
                   onPressed: session.workingLesson != null
                       ? null
-                      : switchLanguage,
-                  child: Text(
-                    chinese ? 'English' : '简体中文',
+                      : openSettings,
+                  label: Text(
+                    tr.settings,
                     style: const TextStyle(color: faint),
                   ),
                 ),
@@ -486,10 +519,7 @@ class _WorkspaceState extends State<Workspace> {
                   child: Text(tr.retry),
                 ),
                 if (_controller != null)
-                  TextButton(
-                    onPressed: switchLanguage,
-                    child: Text(chinese ? 'English' : '简体中文'),
-                  ),
+                  TextButton(onPressed: openSettings, child: Text(tr.settings)),
                 if (_controller != null)
                   TextButton(
                     onPressed: research,

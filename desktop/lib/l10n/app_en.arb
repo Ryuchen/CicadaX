@@ -316,5 +316,50 @@
         "type": "Object"
       }
     }
+  },
+  "settings": "Settings",
+  "interfaceLanguage": "Interface language",
+  "tutorProvider": "Tutor model",
+  "onDevice": "On this Mac",
+  "modelApi": "Model API",
+  "apiScope": "When you ask the tutor, the selected service receives your question, up to two earlier turns in this branch and up to two source passages. Quotes keep their original language.",
+  "apiBase": "API base URL (Chat Completions compatible)",
+  "modelId": "Model ID",
+  "modelHint": "Enter the model ID supplied by your service",
+  "apiKey": "API key",
+  "savedKey": "A key is stored for this address. Leave blank to keep it.",
+  "optionalKey": "Stored in macOS Keychain. Leave blank for a service without authentication.",
+  "probeDetail": "Testing sends a short sample request to the entered model and may count toward your usage.",
+  "saveSettings": "Save model settings",
+  "settingsSaved": "Model settings saved.",
+  "testConnection": "Test connection",
+  "probeSuccess": "The model returned a chat response.",
+  "forgetProfile": "Remove API configuration",
+  "forgetDetail": "Delete the saved endpoint, model and key from Keychain and use the tutor on this Mac?",
+  "invalidBase": "Enter an HTTPS API base URL without credentials, a query or a fragment. HTTP is supported on localhost.",
+  "invalidKey": "Enter a single-line API key.",
+  "modelRequired": "Enter the model ID from your provider.",
+  "apiUnauthorized": "Authentication or access failed. Check the API key and model permissions.",
+  "apiNotFound": "Endpoint or model not found. Check the API base URL and model ID.",
+  "apiRateLimited": "The provider rate limit or quota was reached.",
+  "apiStatus": "The model API returned HTTP {code}.",
+  "apiBadReply": "The provider did not return a supported text chat response.",
+  "apiNetwork": "Could not reach the model API. Check the address, connection and TLS certificate.",
+  "apiTimeout": "The model request timed out.",
+  "keychainFailed": "Could not access macOS Keychain. Unlock or allow access, then retry.",
+  "apiActive": "API model · {model}",
+  "@apiActive": {
+    "placeholders": {
+      "model": {
+        "type": "Object"
+      }
+    }
+  },
+  "@apiStatus": {
+    "placeholders": {
+      "code": {
+        "type": "Object"
+      }
+    }
   }
 }

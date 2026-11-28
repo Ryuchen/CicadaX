@@ -3,6 +3,7 @@ import 'language.dart';
 import 'package:flutter/foundation.dart';
 
 import 'backend/workbench.dart';
+import 'backend/model_api.dart';
 
 /// Coordinates every view with the same graph, including the narrow-window dialog.
 class StudyController extends ChangeNotifier {
@@ -14,6 +15,8 @@ class StudyController extends ChangeNotifier {
   String? workingQuestion;
   bool _closed = false;
   StudyGraph graph(String id) => store.graphs.putIfAbsent(id, StudyGraph.new);
+
+  void refreshViews() => notifyListeners();
 
   Future<void> save() async {
     try {
@@ -61,6 +64,12 @@ class StudyController extends ChangeNotifier {
         q,
         history: g.path(anchor),
         focus: focus,
+      );
+    } on ApiFailure catch (error) {
+      reply = TutorReply(
+        error.message,
+        focus == null ? lesson.retrieve(q) : [focus],
+        false,
       );
     } catch (_) {
       reply = TutorReply(tr.inferenceFailed, lesson.retrieve(q), false);

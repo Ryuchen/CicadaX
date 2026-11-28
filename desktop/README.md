@@ -1,6 +1,6 @@
 # 蝉知 CicadaX · macOS 学习工作台
 
-在“课程阅读”选择一个学习方向，阅读案例、完成练习，或选中一段材料向导师提问。回到学习地图中的任一回答可以创建分支；收藏的回答和证据可从笔记本重新打开。首次启动默认为简体中文，侧栏底部可切换 English。两种界面共用同一份英文课程和学习记录。[课程目录](../docs/learn/README.md)
+在“课程阅读”选择一个学习方向，阅读案例、完成练习，或选中一段材料向导师提问。回到学习地图中的任一回答可以创建分支；收藏的回答和证据可从笔记本重新打开。首次启动默认为简体中文，在侧栏的“设置”中可切换 English。两种界面共用同一份英文课程和学习记录。[课程目录](../docs/learn/README.md)
 
 ## 从源码构建
 
@@ -13,6 +13,17 @@ open build/macos/Build/Products/Release/CicadaX.app
 ```
 
 脚本仅构建 Flutter macOS 客户端，检查签名和包内容，并显示体积。可以将生成的应用复制到自己的“应用程序”目录。旧版 GitHub 安装包已下架。
+
+## 配置语言和导师
+
+从侧栏打开**设置**，或使用 macOS 的 **⌘,**。界面语言的选择立即生效，课程与论文引文保持原文。导师默认使用本机模式。
+
+1. 要接入大模型，选择**大模型 API**，填写兼容 Chat Completions 的基础地址、模型标识和服务商提供的 API 密钥。OpenAI 的基础地址为 `https://api.openai.com/v1`。本机 Ollama 可填 `http://127.0.0.1:11434/v1` 和该实例已安装的模型名称。仅回环地址支持 HTTP。
+2. 点击**测试连接**会向所填模型发送一条固定的简短请求，可能计入服务商用量。点击**保存模型设置**后，课程和每周研究中的导师均使用该配置。
+3. 提问时，所选服务会收到当前问题、该分支最近两轮问答的节选及最多两段相关材料。应用在本机保存学习记录。密钥保存在 macOS 钥匙串。对同一地址，密钥框留空可沿用已保存的密钥；更换地址后需要单独填写。
+4. 选择**本机**并保存即可恢复设备端导师。**移除 API 配置**会一并删除钥匙串中的配置和密钥。
+
+支持的接口使用 `POST /chat/completions` 和非流式文本响应。[Chat Completions 接口](https://developers.openai.com/api/reference/resources/chat) · [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility)
 
 ## 两条学习路径
 
@@ -36,7 +47,7 @@ open build/macos/Build/Products/Release/CicadaX.app
 | 论文、方法和题号证据 | 打开研究页或点击刷新时，从原生 Wiki 获取周索引。选中某周后下载对应的 JSON 快照。之后离线可查看已缓存的周。[研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) |
 | 导师、笔记与学习地图 | macOS 26 或更高版本且系统模型与所选语言可用时，调用设备端 Apple Foundation Models。其余情况下返回本地材料供查证。学习记录保存在应用沙箱的 Application Support 目录。[Apple 系统语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) |
 
-桌面包包含 Flutter 界面、Dart 逻辑、本地化资源和 macOS 桥接代码。仓库中的 Python 研究任务在原有环境或 GitHub Actions 上运行。阅读和提问无需配置 API 密钥。
+桌面包包含 Flutter 界面、Dart 逻辑、本地化资源和 macOS 桥接代码。仓库中的 Python 研究任务在原有环境或 GitHub Actions 上运行。阅读与本机导师无需配置 API 密钥。
 
 ## 维护课程与译文
 

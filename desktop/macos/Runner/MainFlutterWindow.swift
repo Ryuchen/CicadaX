@@ -1,10 +1,16 @@
 import Cocoa
+import Security
 import FlutterMacOS
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
 class MainFlutterWindow: NSWindow {
+  private var workspaceChannel: FlutterMethodChannel?
+  @IBAction func openSettings(_ sender: Any?) {
+    workspaceChannel?.invokeMethod("openSettings", arguments: nil)
+  }
+
   override func awakeFromNib() {
     let controller = FlutterViewController()
     contentViewController = controller
@@ -15,8 +21,11 @@ class MainFlutterWindow: NSWindow {
     center()
     RegisterGeneratedPlugins(registry: controller)
     let channel = FlutterMethodChannel(name: "cicadax/workspace", binaryMessenger: controller.engine.binaryMessenger)
+    workspaceChannel = channel
     channel.setMethodCallHandler { call, result in
       switch call.method {
+      case "modelProfile", "keyForModelBase", "saveModelProfile", "forgetModelProfile":
+        ModelProfile.handle(call, result)
       case "storage":
         do {
           let url = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -74,5 +83,92 @@ class MainFlutterWindow: NSWindow {
       }
     }
     super.awakeFromNib()
+  }
+}
+
+private struct ModelProfile: Codable {
+  var enabled = false
+  var base = ""
+  var model = ""
+  var key = ""
+
+  var metadata: [String: Any] {
+    ["enabled": enabled, "base": base, "model": model, "hasKey": !key.isEmpty]
+  }
+
+  static var query: [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword,
+     kSecAttrService as String: "io.github.ryuchen.cicadax.tutor",
+     kSecAttrAccount as String: "model-api"]
+  }
+
+  static func read() throws -> ModelProfile {
+    var q = query
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(q as CFDictionary, &item)
+    if status == errSecItemNotFound { return ModelProfile() }
+    guard status == errSecSuccess, let data = item as? Data else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+    return try JSONDecoder().decode(ModelProfile.self, from: data)
+  }
+
+  func store() throws {
+    let data = try JSONEncoder().encode(self)
+    let attributes = [kSecValueData as String: data]
+    var status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
+    if status == errSecItemNotFound {
+      var item = Self.query
+      item[kSecValueData as String] = data
+      item[kSecAttrLabel as String] = "CicadaX Tutor API"
+      status = SecItemAdd(item as CFDictionary, nil)
+    }
+    guard status == errSecSuccess else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+  }
+
+  static func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
+    do {
+      if call.method == "forgetModelProfile" {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+          throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        result(nil)
+        return
+      }
+      var p = try read()
+      switch call.method {
+      case "modelProfile":
+        result(p.metadata)
+      case "keyForModelBase":
+        result(call.arguments as? String == p.base ? p.key : nil)
+      case "saveModelProfile":
+        guard let args = call.arguments as? [String: Any], let enabled = args["enabled"] as? Bool else {
+          result(FlutterError(code: "arguments", message: nil, details: nil))
+          return
+        }
+        if enabled {
+          guard let base = args["base"] as? String, let model = args["model"] as? String else {
+            result(FlutterError(code: "arguments", message: nil, details: nil))
+            return
+          }
+          p.key = (args["key"] as? String) ?? (base == p.base ? p.key : "")
+          p.base = base
+          p.model = model
+        }
+        if enabled || p.enabled {
+          p.enabled = enabled
+          try p.store()
+        }
+        result(p.metadata)
+      default: result(FlutterMethodNotImplemented)
+      }
+    } catch {
+      result(FlutterError(code: "keychain", message: "Keychain access failed.", details: nil))
+    }
   }
 }
