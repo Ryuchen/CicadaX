@@ -6,9 +6,11 @@ CicadaX 是一个基于 Python 和 Celery 的大语言模型内容安全研究�
 
 CicadaX is a Python research toolkit for LLM safety evaluation and prompt auditing. It includes paired research notes and a Celery workflow for archiving arXiv papers as Markdown, images, and searchable metadata.
 
-从[Security for AI 知识库](docs/security/README.md)可以按安全问题找到代码、观测指标和外部证据。要跟进近期进展，请从[研究追踪](docs/research/README.md)进入按月更新的选读；查阅既有实验资料可使用[历史论文导读](docs/research/archive.md)。
+[项目 Wiki](https://github.com/Ryuchen/CicadaX/wiki) · [Security for AI 知识库](https://github.com/Ryuchen/CicadaX/wiki/Security-for-AI) · [研究追踪](https://github.com/Ryuchen/CicadaX/wiki/Research-Watch)
 
-[项目 Wiki](docs/README.md) · [论文资料](#从论文资料开始) · [系统架构](#系统架构) · [数据设计](#数据设计) · [全部运行入口](#全部运行入口) · [论文归档](#运行论文归档) · [善意样本](#运行善意样本任务) · [审核代理](#运行审核代理) · [端到端示例](#从一条善意样本到一次审核) · [配置与凭据](#配置与凭据) · [全功能关系图](#全功能关系图)
+知识库按安全问题索引代码、观测指标和研究证据。研究追踪按月整理近期论文，既有实验资料可从[历史论文导读](docs/research/archive.md)查阅。
+
+[论文资料](#从论文资料开始) · [系统架构](#系统架构) · [数据设计](#数据设计) · [全部运行入口](#全部运行入口) · [论文归档](#运行论文归档) · [善意样本](#运行善意样本任务) · [审核代理](#运行审核代理) · [端到端示例](#从一条善意样本到一次审核) · [配置与凭据](#配置与凭据) · [全功能关系图](#全功能关系图)
 
 项目 Wiki 按日常工作组织专题，记录服务依赖、字段来源和故障的判断依据。[架构](docs/Architecture.md) · [数据参考](docs/Data-Reference.md) · [运行与排障](docs/Operations.md) · [开发与贡献](docs/Development.md)
 
