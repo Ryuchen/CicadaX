@@ -69,7 +69,7 @@ CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI�
 
 ## 用 AgentHarm 良性对照题研究评估方法
 
-在 GitHub Actions 选择公开良性分割或单道题，工作流会根据题目结构检索 arXiv，将评估技能关联到论文原文段落，并生成逐题索引。每周一北京时间 07:17 计划运行。结果可用来设计安全评估中的正常任务对照。[按周查论文、方法和题号证据变化](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [按一道题阅读示例](docs/research/2026-11-AgentHarm.md) · [运行与下载报告](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
+在 GitHub Actions 选择公开良性分割或单道题，工作流会根据题目结构检索 arXiv，将评估技能关联到论文原文段落，并生成逐题索引。每周一北京时间 07:17 计划运行，也可手动更新论文、评估方法和题号证据。X 帖子由独立工作流按需归档。[X 归档工作流](https://github.com/Ryuchen/CicadaX/actions/workflows/weekly-x.yml)[按周查论文、方法和题号证据变化](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [按一道题阅读示例](docs/research/2026-11-AgentHarm.md) · [运行与下载报告](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
 
 每周采集、段落抽取、证据提炼和模型总结均按桌面知识脑图的 **Security for AI** 与 **AI for Security** 两大方向组织。同名主题分别使用各自的研究问题，每份模型总结都附有实际输入的论文来源。[每周主题目录与工作流程](docs/research/README.md#每周主题目录)
 

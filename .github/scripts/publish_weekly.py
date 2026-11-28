@@ -6,6 +6,7 @@ import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from weekly_changes import case_methods, comparison, position
@@ -94,6 +95,88 @@ def refresh_comparison(wiki, snapshots, day, report):
                    + case_page(rows, report, navigation(slug), slug, targets))
 
 
+def data_path(wiki, filename):
+    directory = wiki / "weekly-data"
+    path = directory / filename
+    if directory.is_symlink() or path.is_symlink():
+        raise ValueError("Unexpected symlink in weekly data")
+    directory.mkdir(exist_ok=True)
+    return path
+
+
+def save_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+
+
+def social_archive(wiki, slug, previous):
+    path = data_path(wiki, f"{slug}-X.json")
+    if path.exists():
+        return json.loads(path.read_text())
+    # Before X had its own workflow, the weekly snapshot owned these records.
+    if previous:
+        topics = {track: {name: group["x_recent"] for name, group in groups.items() if "x_recent" in group}
+                  for track, groups in previous.get("knowledge_topics", {}).items()}
+        if any(topics.values()):
+            return {"generated_at": previous["generated_at"], "topics": topics}
+    return None
+
+
+def attach_social(report, social):
+    report["social_generated_at"] = social["generated_at"]
+    for track, groups in report["knowledge_topics"].items():
+        for name, group in groups.items():
+            record = social["topics"].get(track, {}).get(name)
+            if record is not None:
+                group["x_recent"] = record
+
+
+def write_social(wiki, slug, social):
+    save_json(data_path(wiki, f"{slug}-X.json"), social)
+    lines = [f"# {slug.removeprefix(ARCHIVE + '-')} · X 主题归档", "", social["generated_at"], ""]
+    for track, groups in social["topics"].items():
+        lines.extend([f"## {track}", ""])
+        for name, record in groups.items():
+            query = urlencode({"q": record["query"] + " -filter:retweets", "f": "live"})
+            lines.extend([f"### {name}", "", f"[Latest on X](https://x.com/search?{query}) · {record['status']}", ""])
+            if "last_attempt_status" in record:
+                lines.append(f"Latest attempt: {record['last_attempt_status']}. Showing the archive from {record['as_of']}.")
+            for post in record["ids"]:
+                if not isinstance(post, str) or not re.fullmatch(r"[0-9]{1,20}", post):
+                    raise ValueError("Invalid archived post ID")
+                lines.append(f"- [Post {post}](https://x.com/i/web/status/{post})")
+            lines.append("")
+    write_page(wiki, slug + "-X", "\n".join(lines))
+
+
+def publish_x(artifact, wiki):
+    social = json.loads(artifact.read_text())
+    timestamp = datetime.fromisoformat(social["generated_at"])
+    if timestamp.utcoffset() is None:
+        raise ValueError("X timestamp needs a timezone")
+    slug = week_slug(timestamp.astimezone(ZoneInfo("Asia/Shanghai")).date())
+    path = data_path(wiki, f"{slug}.json")
+    paper = json.loads(path.read_text()) if path.exists() else None
+    earlier = social_archive(wiki, slug, paper)
+    if earlier and datetime.fromisoformat(earlier["generated_at"]) > timestamp:
+        print("Keeping newer X archive")
+        return
+    for track, groups in social["topics"].items():
+        for name, record in groups.items():
+            old = earlier and earlier["topics"].get(track, {}).get(name)
+            if record["status"] != "ok" and old and old["status"] == "ok":
+                groups[name] = {**old, "as_of": old.get("as_of", earlier["generated_at"]),
+                                "last_attempt_status": record["status"]}
+    write_social(wiki, slug, social)
+    if paper is not None:
+        attach_social(paper, social)
+        save_json(path, paper)
+        page = wiki / f"{slug}.md"
+        body = page.read_text().removeprefix(MARKER + "\n")
+        archive_link = link(slug + "-X", "本周 X 主题归档")
+        if archive_link not in body:
+            write_page(wiki, slug, body.rstrip() + "\n\n" + archive_link)
+
+
 def publish(artifact, wiki):
     report = json.loads((artifact / "research.json").read_text())
     if report["schema_version"] != 2 or set(report["splits"]) != SPLITS.keys():
@@ -131,6 +214,13 @@ def publish(artifact, wiki):
     title, _, body = (artifact / "research.md").read_text().partition("\n")
     if not title.startswith("# "):
         raise ValueError("Expected a Markdown report title")
+    snapshot = data_path(wiki, f"{slug}.json")
+    earlier = json.loads(snapshot.read_text()) if snapshot.exists() else None
+    social = social_archive(wiki, slug, earlier)
+    if social:
+        attach_social(report, social)
+        write_social(wiki, slug, social)
+        nav += " · " + link(slug + "-X", "本周 X 主题归档")
     heading = f"{period} · {title.removeprefix('# ')}"
     write_page(wiki, slug, f"<!-- generated: {generated.isoformat()} -->\n# {heading}\n\n"
                f"{nav}\n\n北京时间 {local:%Y-%m-%d %H:%M} 生成。{source}\n\n{DIFF_START}\n{DIFF_END}\n\n{body}")
@@ -144,12 +234,8 @@ def publish(artifact, wiki):
     if not report["skills"]:
         lines.append("本周未识别到有证据支持的评估方法。")
     write_page(wiki, slug + "-Skills", "\n".join(lines))
-    snapshots = wiki / "weekly-data"
-    snapshot = snapshots / f"{slug}.json"
-    if snapshots.is_symlink() or snapshot.is_symlink():
-        raise ValueError("Unexpected symlink in weekly snapshots")
-    snapshots.mkdir(exist_ok=True)
-    snapshot.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    snapshots = snapshot.parent
+    save_json(snapshot, report)
     day = local.date()
     refresh_comparison(wiki, snapshots, day, report)
     # A delayed archive or rerun can change the following week's baseline.
@@ -172,4 +258,7 @@ def publish(artifact, wiki):
 
 
 if __name__ == "__main__":
-    publish(Path(sys.argv[1]), Path(sys.argv[2]))
+    if sys.argv[1] == "--x":
+        publish_x(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        publish(Path(sys.argv[1]), Path(sys.argv[2]))

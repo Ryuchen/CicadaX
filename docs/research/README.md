@@ -23,7 +23,9 @@ GitHub Actions 于北京时间每周一 07:17 运行。每个分支按方向词�
 
 ### 按主题追踪 X（Twitter）
 
-主题周报和桌面主题页都提供 X 实时搜索。需要自动收录时，在仓库 **Settings → Secrets and variables → Actions** 添加仓库密钥 `X_BEARER_TOKEN`，使用有 Recent Search 读取权限的 X 开发者应用签发的 Bearer Token。每次采集按近期排序，每个方向与主题组合最多归档 10 条过去七天的帖子 ID，点击链接在 X 查看原帖。未配置、权限不足、限流和成功但无匹配分别记录。论文的证据抽取和模型综合使用论文原文。[X Recent Search](https://docs.x.com/x-api/posts/search-recent-posts)
+论文工作流只更新论文、方法和题号证据，保留同周已归档的帖子。需要更新 X 时，在 GitHub Actions 手动运行 **Archive weekly X posts**。这项任务可以先于论文周报运行，按北京时间的 ISO 周独立归档，再由桌面主题页读取。单个主题采集失败时，保留该周上次成功的记录和时间。[X 归档工作流](../../.github/workflows/weekly-x.yml)
+
+桌面主题页提供 X 实时搜索。需要自动收录时，在仓库 **Settings → Secrets and variables → Actions** 添加仓库密钥 `X_BEARER_TOKEN`，使用有 Recent Search 读取权限的 X 开发者应用签发的 Bearer Token。每次采集按近期排序，每个方向与主题组合最多归档 10 条过去七天的帖子 ID，点击链接在 X 查看原帖。未配置、权限不足、限流和成功但无匹配分别记录。论文的证据抽取和模型综合使用论文原文。[X Recent Search](https://docs.x.com/x-api/posts/search-recent-posts)
 
 ## 研究简报
 

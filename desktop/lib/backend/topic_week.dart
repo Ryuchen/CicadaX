@@ -41,9 +41,13 @@ class TopicWeek {
               ?.replaceAll('abs:', '')
               .replaceAll(' AND ', ' '),
       xStatus = group['x_recent']?['status'],
-      postIds = List<String>.from(group['x_recent']?['ids'] ?? [])
-          .where((id) => RegExp(r'^[0-9]{1,20}$').hasMatch(id))
-          .toList();
+      postIds = group['x_recent']?['status'] == 'ok'
+          ? (group['x_recent']['ids'] as List? ?? const [])
+                .whereType<String>()
+                .where((id) => RegExp(r'^[0-9]{1,20}$').hasMatch(id))
+                .toSet()
+                .toList()
+          : [];
   final WeeklyReport report;
   final String track, name, question;
   final List<TopicPaper> papers;

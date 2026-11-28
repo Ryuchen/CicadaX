@@ -1,0 +1,42 @@
+name: Archive weekly X posts
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Collect public post IDs for the curriculum topics
+        env:
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+        run: python3 -m apps.research.social --output "$RUNNER_TEMP/weekly-x.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: weekly-x
+          path: ${{ runner.temp }}/weekly-x.json
+          if-no-files-found: error
+  publish:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: weekly-x
+          path: ${{ runner.temp }}
+      - name: Publish only the X archive for this week
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish_wiki.sh .github/scripts/publish_weekly.py --x "$RUNNER_TEMP/weekly-x.json"

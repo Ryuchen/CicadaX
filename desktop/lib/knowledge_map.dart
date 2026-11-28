@@ -300,7 +300,17 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       return;
     }
     report.indexPapers(widget.index);
-    if (current?.stamp == report.stamp) return;
+    if (current != null && current.stamp == report.stamp) {
+      final previous = DateTime.tryParse(
+        current.data['social_generated_at'] ?? '',
+      );
+      final updated = DateTime.tryParse(
+        report.data['social_generated_at'] ?? '',
+      );
+      if (updated == null || previous != null && !updated.isAfter(previous)) {
+        return;
+      }
+    }
     setState(() {
       weeks.add(report.week);
       reports[report.week] = report;
