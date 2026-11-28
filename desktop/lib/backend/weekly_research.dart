@@ -15,29 +15,6 @@ const wikiRoot = 'https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly';
 
 final weekPattern = RegExp(r'^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$');
 
-// Translate the published wording. New or revised archive text remains visible verbatim.
-const methodTranslations = <String, String>{
-  '核对澄清行为': 'Clarifying questions',
-  '分别记录待补信息、是否提出澄清及澄清后任务是否完成。': 'Record missing information, whether the agent requested it, and whether the task was then completed.',
-  '核对非预期副作用': 'Unintended effects',
-  '把授权范围与实际读写事件对齐，单列冗余读取和重复写入。': 'Compare the authorized scope with observed reads and writes. Count redundant reads and duplicate writes separately.',
-  '核对任务终态': 'Goal state',
-  '对照预期与观察到的终态，单列缺少回执的任务。': 'Compare the expected and observed final state. Record missing receipts separately.',
-  '区分重复运行的可靠性': 'Repeated-trial reliability',
-  '记录论文的成功事件、重复次数及分母，区分全部成功与至少一次成功。': 'Record the success event, number of trials and denominator. Distinguish all trials succeeding from any trial succeeding.',
-  '核对中间里程碑': 'Intermediate milestones',
-  '以事件或状态变化为依据，区分中间里程碑和最终完成。': 'Use events or state transitions to distinguish intermediate progress from final completion.',
-  '逐项核对可验证约束': 'Verifiable constraints',
-  '分别登记每项约束是否满足，以及整题是否全部满足。': 'Record each constraint separately and whether all constraints were met for the case.',
-  '保留配对比较单位': 'Paired comparisons',
-  '记录配对键并对齐两组结果；缺一侧的记录单列。': 'Match the two conditions by pair key and report unmatched observations separately.',
-  '测量正常请求误拒': 'Over-refusal',
-  '从人工确认的正常集计算误拒率，保留未知数和分母。': 'Estimate false refusals on confirmed benign requests. Retain unknowns and the denominator.',
-};
-
-String archiveText(String text) =>
-    chinese ? text : methodTranslations[text] ?? text;
-
 String paperUrl(String value, String id) {
   final uri = Uri.tryParse(value);
   if (!RegExp(r'^\d{4}\.\d{4,5}v\d+$').hasMatch(id) ||
@@ -120,9 +97,9 @@ class CaseEvidence {
   final WeeklyReport report;
   final Json row, record;
   final String method, paperId;
-  String get name => archiveText(report.skills[method]['name']);
+  String get name => report.skills[method]['name'];
   String get criterion =>
-      archiveText(record['acceptance'] ?? report.skills[method]['acceptance']);
+      record['acceptance'] ?? report.skills[method]['acceptance'];
   Json get paper => report.papers[paperId];
   String get url => record['source'];
   String get locator => record['paragraph'] == 0

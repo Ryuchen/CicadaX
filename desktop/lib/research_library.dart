@@ -346,8 +346,8 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                 if (tab == 'Methods' && r != null)
                   for (final e in r.skills.entries)
                     ExpansionTile(
-                      title: Text(archiveText(e.value['name'])),
-                      subtitle: Text(archiveText(e.value['acceptance'])),
+                      title: Text(e.value['name']),
+                      subtitle: Text(e.value['acceptance']),
                       children: [
                         for (final record
                             in (e.value['evidence'] as Json).entries)

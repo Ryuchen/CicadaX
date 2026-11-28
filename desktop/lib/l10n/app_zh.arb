@@ -82,7 +82,7 @@
   "storageFailed": "改动暂存在内存中，点击重试保存到本机。",
   "inferenceFailed": "推理已中断。可以阅读所列段落或重新提问。",
   "lookupFallback": "请查阅下方匹配的原文段落。",
-  "courseUnavailable": "无法读取课程或本地学习记录。首次加载该语言的课程需要联网，请检查网络及存储后重试。",
+  "courseUnavailable": "无法读取课程或本地学习记录。首次加载英文课程需要联网，请检查网络及存储后重试。",
   "retry": "重试",
   "cachedCourse": "正在阅读缓存课程",
   "questions": "题号",

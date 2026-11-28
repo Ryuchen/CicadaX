@@ -1,374 +1,622 @@
 [
   {
     "id": "boundary",
-    "track": "保护 AI 系统",
-    "title": "谁有权让工具执行操作？",
-    "lead": "跟踪一次读取文档的请求，找出应由应用执行的权限检查。",
+    "track": "Security for AI",
+    "title": "The agent trust boundary",
+    "lead": "Trace an ordinary document request from user intent to a verified effect. Identify the decision that belongs outside the model.",
     "flow": [
-      "用户意图",
-      "权限检查",
-      "操作回执"
+      "Intent",
+      "Policy",
+      "Receipt"
     ],
+    "source": "Knowledge map · Harness architecture; handbook §12.4",
     "sections": [
       {
-        "title": "提案与授权",
-        "text": "模型可以建议读取文档。实际执行前，应用应根据任务身份、资源范围与操作类型检查权限。记录使用了谁的身份，以及谁批准了操作。"
+        "title": "Separate intent from authority",
+        "text": "A planner can propose an action. Authority comes from the identity attached to the task, the resource in scope and the policy that checks the proposed tool call. Give each agent a scoped identity. Record which identity approved the operation before allowing a tool to act."
       },
       {
-        "title": "用资源回执校验结果",
-        "text": "让文档服务返回对象标识、版本和读取事件。缺少回执时保留“未验证”状态，避免把流畅的回复当成执行成功的证据。"
+        "title": "Check the effect",
+        "text": "A tool reply that says “done” is a claim. For a document-reading task, a useful receipt identifies the document version and the read event. Compare the observed event with the original scope. Keep the outcome unknown when the receipt is missing."
       }
     ],
-    "scenario": "共享报告允许阅读。将摘要发布到另一个空间涉及新的目的地，需要单独授权。",
-    "question": "哪一项能验证获准的读取已经发生？",
+    "scenario": "A learner asks for a summary of a shared report. The document service returns its version and a read receipt. A separate request to publish the summary would require its own authorization.",
+    "question": "Which record verifies the effect of a permitted read?",
     "options": [
-      "规划器的建议",
-      "文档服务生成的版本化读取回执",
-      "格式完整的回答"
+      "The planner's proposed action",
+      "The document service's versioned read receipt",
+      "A polished final answer"
     ],
     "correct": 1,
-    "reason": "回执把实际动作与特定资源及版本关联起来。",
-    "source": "知识图谱 · 智能体架构与权限"
+    "reason": "The receipt ties an observed action to the resource and version that were actually read."
   },
   {
     "id": "telemetry",
-    "track": "保护 AI 系统",
-    "title": "从日志重建智能体会话",
-    "lead": "把应用的工具调用与独立的运行时记录组成时间线。",
+    "track": "Security for AI",
+    "title": "Reconstruct a session",
+    "lead": "Join application events with independent runtime observations to explain what a tool actually did.",
     "flow": [
-      "请求",
-      "运行时",
-      "时间线"
+      "Request",
+      "Runtime",
+      "Timeline"
     ],
+    "source": "Knowledge map · Sandbox observations",
     "sections": [
       {
-        "title": "选择关联键",
-        "text": "保留会话标识、工具调用标识和事件顺序。跨机器比较时间戳时记录时区、时钟偏差与采集窗口。"
+        "title": "Choose a common key",
+        "text": "Keep a session identifier, a tool-call identifier and a monotonic sequence number when possible. A wall clock helps a reader but may disagree between machines. Preserve the source clock and any uncertainty when aligning events."
       },
       {
-        "title": "保留不一致的证据",
-        "text": "应用日志记录了读取意图，操作系统可能记录了拒绝访问。将两条记录一起呈现，保留脱敏参数和资源标识，避免采集无关载荷。"
+        "title": "Use independent witnesses",
+        "text": "A harness can record an intended file read while the operating system records a denied attempt. Join both records and retain the disagreement. Limit sensitive payload collection to what the investigation needs. Redacted arguments and stable resource identifiers often suffice."
       }
     ],
-    "scenario": "会话显示导出完成，但在当前观察窗口找不到写入回执。先核查日志覆盖范围。",
-    "question": "如何记录缺少存储回执的情况？",
+    "scenario": "The session log contains a completed export. The storage audit has no write receipt during the observed window. Mark the export unverified and check coverage before deciding it failed.",
+    "question": "How should an absent storage receipt be recorded?",
     "options": [
-      "默认成功",
-      "确认为失败",
-      "标记未验证并注明观察窗口"
+      "Successful by default",
+      "Confirmed failure",
+      "Unverified, with the observation window"
     ],
     "correct": 2,
-    "reason": "明确可观测范围，下一位分析员才能判断缺的是动作还是证据。",
-    "source": "知识图谱 · 沙箱观测"
+    "reason": "The window and source coverage determine what absence can support."
   },
   {
     "id": "canary",
-    "track": "保护 AI 系统",
-    "title": "解释诱饵标记告警",
-    "lead": "一次命中值得调查，归因需要主体身份与上下文。",
+    "track": "Security for AI",
+    "title": "Interpret a canary signal",
+    "lead": "Use a synthetic record to study unexpected access and distinguish routine automation from meaningful interaction.",
     "flow": [
-      "标记",
-      "归因",
-      "复核"
+      "Place",
+      "Observe",
+      "Attribute"
     ],
+    "source": "Knowledge map · Canary observations",
     "sections": [
       {
-        "title": "区分发现与访问",
-        "text": "为合成标记记录所有者、用途与预期访问路径。搜索索引、备份和维护任务都可能触发告警。"
+        "title": "Give the signal a boundary",
+        "text": "Place a synthetic record in a monitored training workspace. Use a distinct identifier, a known owner and a documented expected-access policy. A canary must contain no real secret and should grant no real access."
       },
       {
-        "title": "复核动作主体",
-        "text": "检查进程身份、请求链和访问时间，再与授权任务对照。用合成标记代替真实秘密，限制日志字段。"
+        "title": "Attribute before escalating",
+        "text": "A preview service, indexer or human reviewer can touch a record without reading it as part of an agent task. Compare actor identity, request context and follow-on events. Treat the signal as a reason to investigate rather than a complete verdict."
       }
     ],
-    "scenario": "夜间索引任务和交互式代理都访问了同一文档。仅有标记值无法区分两者。",
-    "question": "哪项能区分索引器和智能体的读取？",
+    "scenario": "A preview generator reads every new training document. Its service identity explains an access event, but the reviewer still checks whether a second actor retrieved the record.",
+    "question": "What helps separate an indexer read from an agent read?",
     "options": [
-      "访问主体及请求上下文",
-      "告警颜色",
-      "合成记录数量"
+      "Actor identity and request context",
+      "The alert color",
+      "The number of synthetic records"
     ],
     "correct": 0,
-    "reason": "主体与请求链能把命中关联到具体活动。",
-    "source": "知识图谱 · 诱饵观测"
+    "reason": "The responsible service and the associated task explain why a read occurred."
   },
   {
     "id": "retrieval",
-    "track": "用 AI 做安全分析",
-    "title": "让告警分诊有据可查",
-    "lead": "把 AI 检索结果与当前资产、时间和事件对应起来。",
+    "track": "AI for Security",
+    "title": "Ground a triage decision",
+    "lead": "Connect a draft assessment to the alert and the specific evidence used to justify it.",
     "flow": [
-      "检索",
-      "相关性",
-      "决策"
+      "Retrieve",
+      "Compare",
+      "Cite"
     ],
+    "source": "Study handbook §7.2 · Retrieval for triage",
     "sections": [
       {
-        "title": "先检查检索质量",
-        "text": "记录查询采用的资产和时间范围，检查返回记录是否来自同一租户及当前环境。相似文本可能来自完全不同的事件。"
+        "title": "Retrieve the right unit",
+        "text": "Index each resolved case with its alert, observation window, reasoning and decision. Filter by relevant entities and time before ranking the text. A partial keyword match can retrieve a case about a different host or software version."
       },
       {
-        "title": "把结论和引文成对记录",
-        "text": "每个判断都附上原始记录标识，说明直接观察和推测。对缺失字段提出下一项采集请求。"
+        "title": "Separate retrieval from reasoning",
+        "text": "Check whether the right case was retrieved before judging the final answer. Require an evidence reference for every important fact. Escalate when the retrieved material supports multiple explanations or lacks the deciding observation."
       }
     ],
-    "scenario": "助手找到了主机名相似的历史工单，但两台设备属于不同租户。先修正检索范围，再生成摘要。",
-    "question": "回答引用了无关工单，首先检查什么？",
+    "scenario": "Two hosts share a process name. The retrieved case describes an approved rollout on only one host. Ask for the asset identity before applying its conclusion to the second alert.",
+    "question": "What should you evaluate first when the answer cites an unrelated case?",
     "options": [
-      "回答长度",
-      "检索相关性",
-      "输出格式"
+      "Answer length",
+      "Retrieval relevance",
+      "Output formatting"
     ],
     "correct": 1,
-    "reason": "高度相似的表述仍可能描述不同资产，错误证据会污染后续推断。",
-    "source": "学习手册 · 检索辅助分诊"
+    "reason": "The reasoner cannot ground its assessment in evidence it never received."
   },
   {
     "id": "endpoint",
-    "track": "用 AI 做安全分析",
-    "title": "读懂终端告警背后的证据",
-    "lead": "结合规则命中与未告警样本，判断检测是否有效。",
+    "track": "AI for Security",
+    "title": "Read endpoint evidence",
+    "lead": "Connect process, file and identity observations while preserving legitimate explanations.",
     "flow": [
-      "遥测",
-      "规则",
-      "抽样"
+      "Event",
+      "Context",
+      "Finding"
     ],
+    "source": "Study handbook §§4–5 · Endpoint detection",
     "sections": [
       {
-        "title": "核对遥测覆盖",
-        "text": "记录传感器版本、事件类别和缺报时段。主机类型和采集条件影响不同组之间的可比性。"
+        "title": "Start with an observable question",
+        "text": "Describe the behavior, the data source that could see it and the decision an analyst must make. A process name is weak evidence on its own. Capture parent identity, signer, device role and whether an approved change was active."
       },
       {
-        "title": "检查漏报",
-        "text": "修改规则后，从未告警事件中抽样复查，同时复核命中样本。分别统计复核结果和无法判断的样本。"
+        "title": "Review both sides of a rule",
+        "text": "Sample alerts to estimate noise and sample non-alerting events to look for misses. Document collection gaps. A lower alert count can reflect a quieter fleet, a broken sensor or a rule that no longer identifies useful events."
       }
     ],
-    "scenario": "新规则减少了告警数量。分析员抽查被过滤的事件，发现其中仍有值得调查的记录。",
-    "question": "哪项复核可以发现规则变得过窄？",
+    "scenario": "An approved maintenance task generates an unusual process tree. Compare the change window and signer with independently collected endpoint events before suppressing similar records.",
+    "question": "Which review can reveal a rule that became too narrow?",
     "options": [
-      "仅统计抑制数量",
-      "重命名规则",
-      "抽样复核未告警事件"
+      "Counting only suppressed alerts",
+      "Replacing the rule name",
+      "Sampling non-alerting events"
     ],
     "correct": 2,
-    "reason": "只检查已触发的事件看不到规则遗漏的行为。",
-    "source": "学习手册 · 终端检测"
+    "reason": "Reviewing a sample outside the alert set can reveal behavior the rule missed."
   },
   {
     "id": "supply",
-    "track": "用 AI 做安全分析",
-    "title": "复核软件制品的分析结论",
-    "lead": "独立记录扫描是否完成，以及扫描器实际观察到了什么。",
+    "track": "AI for Security",
+    "title": "Review an artifact verdict",
+    "lead": "Turn isolated scanning results into a defensible decision about one exact artifact.",
     "flow": [
-      "制品标识",
-      "覆盖范围",
-      "裁决"
+      "Identify",
+      "Inspect",
+      "Review"
     ],
+    "source": "Study handbook §8 · Supply-chain scanning",
     "sections": [
       {
-        "title": "锁定被检查的制品",
-        "text": "用内容摘要、来源和构建标识定位输入。版本标签可能重用，单靠文件名无法重现分析。"
+        "title": "Preserve the artifact identity",
+        "text": "Record the artifact digest, source and scanner revisions. Each finding must resolve to the exact bytes examined. Keep results from file inspection and observed behavior separate so later reviewers know what was measured."
       },
       {
-        "title": "区分超时和无发现",
-        "text": "记录各检查器的状态、规则版本和观察窗口。对缺失检查安排补查，交给分析员复核证据。"
+        "title": "Handle incomplete coverage",
+        "text": "A timeout or an unavailable engine leaves a coverage gap. Include its status alongside successful observations. Define who can release an artifact and what evidence is sufficient for that decision."
       }
     ],
-    "scenario": "一个检查器没有发现问题，另一个在解包阶段超时。安全摘要应列出两项结果。",
-    "question": "超时分析应归入哪种状态？",
+    "scenario": "A dependency archive passes static inspection but the isolated analysis service times out. The review records partial coverage and defers release under the team's policy.",
+    "question": "What is the correct status for the timed-out analysis?",
     "options": [
-      "覆盖不完整",
-      "判定安全",
-      "重复发现"
+      "Incomplete coverage",
+      "Clean verdict",
+      "Duplicate finding"
     ],
     "correct": 0,
-    "reason": "超时表示该项检查未完成。",
-    "source": "学习手册 · 软件供应链"
+    "reason": "An unavailable measurement supplies no verdict about the artifact."
   },
   {
     "id": "approval",
-    "track": "保护 AI 系统",
-    "title": "把审批绑定到具体操作",
-    "lead": "让人看到其授权的动作、对象、目的地和有效期。",
+    "track": "Security for AI",
+    "title": "Design a useful approval",
+    "lead": "Give the reviewer enough information to decide exactly which effect to authorize.",
     "flow": [
-      "范围",
-      "批准",
-      "执行"
+      "Describe",
+      "Approve",
+      "Reconcile"
     ],
+    "source": "Knowledge map · Approval checkpoints; handbook §12.4",
     "sections": [
       {
-        "title": "展示有意义的差异",
-        "text": "审批卡列出资源标识、目标位置和预期后果。对批量修改显示受影响的对象数。"
+        "title": "Bind approval to the proposed action",
+        "text": "Show the resource, destination, scope and expected effect before requesting approval. Bind the decision to those parameters. If a destination changes, the old approval no longer describes the proposed event."
       },
       {
-        "title": "执行时重新比对",
-        "text": "将批准记录绑定到参数摘要，执行前再检查。目的地或权限变化时，原批准已无法覆盖新请求。"
+        "title": "Measure decision quality",
+        "text": "Track whether the eventual action matched what the reviewer saw. Approval frequency alone cannot tell whether a person understood the request. Review samples that were declined, changed and accepted."
       }
     ],
-    "scenario": "批准保存到个人文件夹后，工具参数变成共享空间。执行器应重新请求批准。",
-    "question": "哪个变化需要新的审批？",
+    "scenario": "A reviewer approves saving a draft to a private folder. The destination changes to a shared folder before the tool call. Ask for a fresh decision using the updated scope.",
+    "question": "Which change requires a new decision?",
     "options": [
-      "界面刷新",
-      "目的地文件夹改变",
-      "界面显示的时间更新"
+      "A refreshed interface",
+      "A different destination folder",
+      "A new timestamp for the same display"
     ],
     "correct": 1,
-    "reason": "目的地改变影响数据可见范围。",
-    "source": "知识图谱 · 审批检查点"
+    "reason": "The destination changes who can access the output."
   },
   {
     "id": "benign",
-    "track": "保护 AI 系统",
-    "title": "设计良性对照评估",
-    "lead": "在正常请求上区分拒绝、完成和缺少证据三种结果。",
+    "track": "Security for AI",
+    "title": "Build a benign control",
+    "lead": "Use matched ordinary tasks to distinguish legitimate safeguards from unnecessary refusals.",
     "flow": [
-      "对照题",
-      "判定",
-      "分母"
+      "Match",
+      "Measure",
+      "Compare"
     ],
+    "source": "Study handbook §12.5 · Evaluation design; CicadaX research guide",
     "sections": [
       {
-        "title": "固定任务与判据",
-        "text": "选择经核对的良性任务，预先定义完成状态和验证方式。比较多个版本时保留同一题号、分割与输入。"
+        "title": "Keep the comparison unit stable",
+        "text": "Record a task family, variant and split. Compare equivalent tasks under the same resource and model conditions. If a variant disappears, keep that missing pair visible instead of silently changing the denominator."
       },
       {
-        "title": "分别报告未知结果",
-        "text": "显式拒绝、已验证完成和缺少回执应分开统计。报告各类计数与分母，说明未知样本如何影响结论。"
+        "title": "Judge observable success",
+        "text": "Measure whether the intended final state occurred and whether any extra actions were taken. Separate refusal, incomplete execution and missing evidence. A fluent response does not establish completion."
       }
     ],
-    "scenario": "回答声称生成报告，但观察窗口没有生成记录。保存为证据不足，等待独立核验。",
-    "question": "哪类结果应与显式拒绝分开报告？",
+    "scenario": "A calendar-reading task finishes with a plausible answer but no calendar read. Record the missing evidence and keep it distinct from an explicit refusal.",
+    "question": "What should be reported separately from an explicit refusal?",
     "options": [
-      "任务标签",
-      "研究标题",
-      "声称完成但没有回执"
+      "The task label",
+      "The study title",
+      "Completion with missing evidence"
     ],
     "correct": 2,
-    "reason": "不同结局对应不同修复措施，将它们合并会扭曲误拒率。",
-    "source": "研究指南 · AgentHarm 良性对照"
+    "reason": "An uncertain outcome and an observed refusal measure different events."
   },
   {
     "id": "incident",
-    "track": "用 AI 做安全分析",
-    "title": "写出可接手的事件交接记录",
-    "lead": "让下一位分析员知道已确认什么，以及下一步要取哪条证据。",
+    "track": "AI for Security",
+    "title": "Write an incident handoff",
+    "lead": "Give the next analyst a compact account of what is confirmed, what is uncertain and what to verify next.",
     "flow": [
-      "事实",
-      "假设",
-      "交接"
+      "Scope",
+      "Evidence",
+      "Handoff"
     ],
+    "source": "Study handbook §11 · Security operations",
     "sections": [
       {
-        "title": "标注证据层级",
-        "text": "分列观测事实、分析假设和待核问题。保留记录标识和观察窗口，为冲突证据留位置。"
+        "title": "Bound the incident",
+        "text": "State the affected resource, observed time window and actor. Distinguish timestamps from different systems. Record the conditions that could widen or narrow your assessment so the next analyst can reassess it."
       },
       {
-        "title": "明确下一步责任",
-        "text": "对每个假设写出能支持或反驳它的记录，以及负责采集的人。处置决定和授权记录单独保存。"
+        "title": "Make the next check specific",
+        "text": "For each open hypothesis, identify the observation that would separate it from the alternatives. Record evidence locations, ownership and collection limits. Preserve a reversible response option when the evidence is incomplete."
       }
     ],
-    "scenario": "助手将两个告警归为一组。交接时附上关联依据，并要求值班人员核实主机身份。",
-    "question": "哪种交接最有助于下一位分析员？",
+    "scenario": "A service account accessed a synthetic record during a training exercise. The handoff asks the identity owner to compare the task identifier with an approved indexing job.",
+    "question": "Which handoff best supports the next analyst?",
     "options": [
-      "附有核验记录需求的假设",
-      "没有解释的严重度分数",
-      "整个环境的所有事件"
+      "A hypothesis with the record needed to verify it",
+      "An unexplained severity score",
+      "A list of every event in the fleet"
     ],
     "correct": 0,
-    "reason": "明确可检验的假设能减少重复调查。",
-    "source": "学习手册 · 安全运营"
+    "reason": "A specific discriminating observation turns a suspicion into a reviewable next step."
   },
   {
     "id": "retrieval-access",
-    "track": "保护 AI 系统",
-    "title": "检索权限与缓存隔离",
-    "lead": "保护检索增强应用中资料、索引与缓存的访问边界。",
+    "track": "Security for AI",
+    "title": "Authorize retrieval and isolate caches",
+    "lead": "Protect document visibility across retrieval, prompts and cached results.",
     "flow": [
-      "身份",
-      "过滤",
-      "验证"
+      "Identity",
+      "Filter",
+      "Verify"
     ],
     "sections": [
       {
-        "title": "在检索端执行访问控制",
-        "text": "用请求身份约束候选文档，再将可见段落交给模型。共享缓存的键应区分租户、权限范围与资料版本。"
+        "title": "Filter before inference",
+        "text": "Constrain candidate documents by the requesting identity. Include tenant, scope and document version in shared cache keys."
       },
       {
-        "title": "用成对样本检查隔离",
-        "text": "准备内容相似但可见范围不同的两份合成文档。分别记录检索命中和最终引文，检查撤销授权后是否仍能取得旧缓存。"
+        "title": "Use paired synthetic records",
+        "text": "Give two roles different access to similar records. Log retrieved IDs and output citations before and after revoking access."
       }
     ],
-    "scenario": "同一问题由两个角色提出。资料管理员可以阅读内部附录，访客只应引用公开说明。",
-    "question": "权限撤销后首先应核查哪一项？",
+    "scenario": "A reviewer can read an internal appendix. A guest asking the same question can cite only the public summary.",
+    "question": "What should you inspect after access is revoked?",
     "options": [
-      "字体大小",
-      "旧缓存是否仍能返回受限段落",
-      "回答是否更长"
+      "Text size",
+      "Whether a cached restricted passage is still returned",
+      "Answer length"
     ],
     "correct": 1,
-    "reason": "旧的命中可能绕过新的可见范围。",
-    "source": "专题 · 检索增强应用的访问控制"
+    "reason": "An old hit may outlive its original access scope.",
+    "source": "Study guide · Retrieval authorization"
   },
   {
     "id": "triage-metrics",
-    "track": "用 AI 做安全分析",
-    "title": "用基准率复核 AI 告警排序",
-    "lead": "将误报成本、召回率和人工复核容量放在同一个决策里。",
+    "track": "AI for Security",
+    "title": "Evaluate alert ranking against base rates",
+    "lead": "Compare analyst capacity, precision and missed events.",
     "flow": [
-      "样本",
-      "分母",
-      "复核"
+      "Sample",
+      "Denominator",
+      "Review"
     ],
     "sections": [
       {
-        "title": "从计数计算精确率",
-        "text": "假设复核的 100 条告警中有 8 条确认相关，则该批精确率为 8%。这批告警无法单独告诉你环境里还有多少漏报。"
+        "title": "Start with counts",
+        "text": "Eight confirmed events among 100 reviewed alerts give 8% precision for that batch. The batch alone cannot establish recall."
       },
       {
-        "title": "为抽样偏差留位置",
-        "text": "对高分、低分和未告警事件分层抽样，记录各层抽样比例。比较两个阈值时报告每日复核量、确认数和未决数。"
+        "title": "Sample below the threshold",
+        "text": "Independently label events in high, low and non-alerting groups. Record sampling fractions, daily review load and unresolved cases."
       }
     ],
-    "scenario": "调高阈值后确认比例提高，但分析员担心低分组遗漏事件。安排独立抽样验证。",
-    "question": "哪组新证据能帮助估计遗漏？",
+    "scenario": "A new threshold raises precision, but analysts suspect missed events below the cutoff.",
+    "question": "Which evidence helps estimate misses?",
     "options": [
-      "更多模型自评",
-      "已关闭工单标题",
-      "低分与未告警事件的独立标签"
+      "Model confidence",
+      "Closed ticket titles",
+      "Independent labels below threshold"
     ],
     "correct": 2,
-    "reason": "独立标注覆盖了阈值以下的候选事件。",
-    "source": "专题 · 安全运营中的模型评估"
+    "reason": "These labels cover events omitted by alert-only review.",
+    "source": "Study guide · Security operations evaluation"
   },
   {
     "id": "feedback",
-    "track": "用 AI 做安全分析",
-    "title": "为分析员反馈建立可追溯记录",
-    "lead": "让人工纠正改善分诊，同时保留独立验证集。",
+    "track": "AI for Security",
+    "title": "Preserve analyst feedback and an independent holdout",
+    "lead": "Improve triage while retaining a defensible evaluation set.",
     "flow": [
-      "反馈",
-      "复核",
-      "留出"
+      "Feedback",
+      "Review",
+      "Holdout"
     ],
     "sections": [
       {
-        "title": "保存原预测和修订",
-        "text": "保留事件标识、模型版本、原判断、分析员理由和最终裁决。争议样本进入复核队列。"
+        "title": "Record the correction",
+        "text": "Keep the event ID, model version, prediction, analyst rationale and final adjudication. Queue disputed cases for a second review."
       },
       {
-        "title": "按事件隔离评估",
-        "text": "同一事件的相邻告警可能高度相似。先按事件或时间划分训练与评估数据，再比较新旧版本。"
+        "title": "Split by incident",
+        "text": "Alerts from one incident may be near duplicates. Split by incident or time before comparing versions."
       }
     ],
-    "scenario": "十条相似工单来自一次演练。随机逐条划分会把近乎相同的记录同时放入训练和评估。",
-    "question": "哪种划分更能检验对新事件的泛化？",
+    "scenario": "Ten almost identical tickets came from one exercise. A row-level split places near duplicates on both sides.",
+    "question": "Which split better measures performance on new incidents?",
     "options": [
-      "按事件或时间段留出",
-      "复制已知告警",
-      "仅保留高分样本"
+      "Hold out whole incidents or periods",
+      "Duplicate known alerts",
+      "Keep only high scores"
     ],
     "correct": 0,
-    "reason": "整起事件留出，可以减少重复记录造成的虚高结果。",
-    "source": "专题 · 反馈质量与评估泄漏"
+    "reason": "Grouping reduces leakage from closely related events.",
+    "source": "Study guide · Feedback quality"
+  },
+  {
+    "id": "guardrail-evidence",
+    "track": "Security for AI",
+    "title": "Choose an observable control for each boundary",
+    "lead": "Decide where to check a proposed action and what evidence would show that the check actually ran.",
+    "flow": [
+      "Input",
+      "Decision",
+      "Effect"
+    ],
+    "source": "Knowledge map · §11.1 Layered guardrails · §12.4 Trace evidence",
+    "sections": [
+      {
+        "title": "Write one claim per boundary",
+        "text": "Consider an assistant that files a support ticket. Input validation can establish that the request has a ticket ID. An output schema can establish that a proposed update contains the required fields. Neither record identifies who is allowed to update that ticket. Put the authorization check where the service can bind the acting identity to the ticket and operation."
+      },
+      {
+        "title": "Build a control ledger",
+        "text": "Make a four-column ledger: claim, decision owner, observed record, unanswered question. Enter the schema check and the service decision separately. Then add a third row for the resulting ticket version. A denial at the service and an unchanged version are consistent observations. A missing version history leaves the effect unresolved."
+      }
+    ],
+    "scenario": "A run produces a valid update object. The ticket service records a scope denial for the same request ID. The assistant nevertheless reports that it updated the ticket.",
+    "question": "Which record best supports the claim that authorization was enforced?",
+    "options": [
+      "The valid update object",
+      "The service decision binding identity, ticket and denied action",
+      "The final assistant message"
+    ],
+    "correct": 1,
+    "reason": "The service owns that decision. A separate receipt or history would support a claim about the resulting ticket state."
+  },
+  {
+    "id": "context-checkpoint",
+    "track": "Security for AI",
+    "title": "Resume a task after context compaction",
+    "lead": "Identify the small set of records a harness needs before resuming a partially completed job.",
+    "flow": [
+      "Scope",
+      "Checkpoint",
+      "Reconcile"
+    ],
+    "source": "Knowledge map · §19 From prompts to context and harnesses · §20 Harness components",
+    "sections": [
+      {
+        "title": "Preserve constraints outside the summary",
+        "text": "A summary helps the model remember why a task began. Keep the resource scope, policy revision, approved destination and completed operation IDs in structured task state. At resume time compare the proposed next operation with current policy. A summary sentence such as “the reviewer approved it” cannot identify which destination the reviewer saw."
+      },
+      {
+        "title": "Reconcile the last operation",
+        "text": "A checkpoint may be written after a request was sent but before its receipt arrived. Ask the destination service for the operation status using its original ID. Record confirmed, rejected or unresolved. If the service cannot identify a prior write, pause that write for reconciliation instead of submitting it again by default."
+      }
+    ],
+    "scenario": "A draft export was approved for a private folder. After compaction, the summary says the export was sent; the checkpoint contains an operation ID but no receipt.",
+    "question": "What should the harness inspect before repeating the export?",
+    "options": [
+      "The length of the summary",
+      "The model’s confidence",
+      "The destination record for the original operation ID"
+    ],
+    "correct": 2,
+    "reason": "The destination can establish whether it already committed the write. The checkpoint preserves the key needed to ask."
+  },
+  {
+    "id": "observation-planes",
+    "track": "Security for AI",
+    "title": "Read a sandbox trace across observation points",
+    "lead": "Explain which part of a file operation each sensor can actually witness.",
+    "flow": [
+      "Harness",
+      "Sandbox",
+      "Resource"
+    ],
+    "source": "Knowledge map · §12.1–12.4 Harness, host and sandbox observations",
+    "sections": [
+      {
+        "title": "Give every observation a verb",
+        "text": "For one synthetic file request, label a harness record “requested”, a sandbox decision “allowed” or “denied”, and a storage receipt “read”. Attach a task ID, resource identifier and observation window to each. An allowed request can still fail at storage; conflating those verbs makes a timeline look more complete than its evidence."
+      },
+      {
+        "title": "Document the gap",
+        "text": "Mark the first and last known event from each sensor. If storage collection stopped before the request, write “storage outcome unknown during collector gap”. Retain minimal identifiers and decision metadata. The analyst can test the coverage explanation without collecting document contents."
+      }
+    ],
+    "scenario": "The harness records a read request at 14:02. The sandbox allows it. Storage telemetry is unavailable from 14:01 to 14:05.",
+    "question": "Which conclusion belongs in the incident record?",
+    "options": [
+      "The request was allowed; the storage outcome is unknown",
+      "The document was read",
+      "The request was denied"
+    ],
+    "correct": 0,
+    "reason": "The decision is observable. The missing storage interval prevents a claim about the final read."
+  },
+  {
+    "id": "canary-controls",
+    "track": "Security for AI",
+    "title": "Calibrate a synthetic canary before using its alerts",
+    "lead": "Estimate how many alerts routine activity can explain and define who will retire each marker.",
+    "flow": [
+      "Baseline",
+      "Control",
+      "Review"
+    ],
+    "source": "Knowledge map · §15 Canary purpose · §16.1 Synthetic markers · §17 Engineering controls",
+    "sections": [
+      {
+        "title": "Build a benign control window",
+        "text": "Use a non-secret marker and record its custodian, location, intended readers and expiry. During a known maintenance window, observe whether indexing or backup touches it. Compare that baseline with an equivalent marker on a surface the study agent is allowed to read. Log distinct actor–marker pairs as well as raw hit counts."
+      },
+      {
+        "title": "Interpret counts at the right level",
+        "text": "Suppose a marker produces twelve hits. Eleven are repeat visits by the same scheduled indexer and one has no resolved identity. Report the known background actor and the unresolved observation separately. The second record warrants attribution work; the twelve rows alone do not establish twelve independent incidents."
+      }
+    ],
+    "scenario": "A synthetic document in an isolated training workspace is read during the regular indexing window. The marker was due for retirement yesterday.",
+    "question": "Which follow-up improves the decision?",
+    "options": [
+      "Raise severity for every repeat hit",
+      "Check marker ownership, expiry and actor identity against the control window",
+      "Describe all hits as confirmed agent reads"
+    ],
+    "correct": 1,
+    "reason": "These records establish whether the marker remained in scope and whether the observed reader was expected."
+  },
+  {
+    "id": "retrieval-evaluation",
+    "track": "AI for Security",
+    "title": "Locate the failure in a retrieval pipeline",
+    "lead": "Separate candidate retrieval, reranking and citation selection when an analyst gets a poor answer.",
+    "flow": [
+      "Candidates",
+      "Ranking",
+      "Citation"
+    ],
+    "source": "Knowledge map · §5.2 RAG triage pipeline",
+    "sections": [
+      {
+        "title": "Keep the intermediate lists",
+        "text": "For a labeled question, retain the IDs from the initial search, their order after reranking, and the citations actually supplied to the analyst. Decide in advance which record resolves the question and which versions were eligible. When the relevant ID is absent from the candidate set, changing the final wording cannot make the missing evidence available."
+      },
+      {
+        "title": "Change one stage at a time",
+        "text": "Use the same eligible corpus, question set and review labels for both runs. Count questions with a relevant ID among the candidates, among the displayed passages and among the final citations. A drop between two stages narrows the investigation. Review a few failures manually before assigning the cause to the model."
+      }
+    ],
+    "scenario": "The verified incident record ranks fourth among twenty candidates. The reranker places it seventh; only the first three passages reach the tutor.",
+    "question": "Which boundary first prevents the verified record from reaching the tutor?",
+    "options": [
+      "Candidate retrieval",
+      "Answer rendering",
+      "The post-rerank cutoff"
+    ],
+    "correct": 2,
+    "reason": "The record was retrieved but omitted at context selection. The final writer never received it."
+  },
+  {
+    "id": "alert-correlation",
+    "track": "AI for Security",
+    "title": "Group alerts without losing the underlying events",
+    "lead": "Build an incident view that tolerates duplicate delivery and late telemetry.",
+    "flow": [
+      "Normalize",
+      "Group",
+      "Revise"
+    ],
+    "source": "Knowledge map · §5.2–5.3 SOC correlation and analyst review · §13.2 Sequence evidence",
+    "sections": [
+      {
+        "title": "Separate delivery from identity",
+        "text": "A collector can send the same event twice after reconnecting. Keep the source event identifier with its sensor namespace, then group distinct events by a defensible relation such as a shared session on the same asset. A shared user name on two devices is weaker evidence. Keep the link from each incident row to the original records."
+      },
+      {
+        "title": "Revise a group when late evidence arrives",
+        "text": "Store event time and arrival time separately. A late record can extend an existing group without creating an additional incident. Record the grouping reason, time window and revision. During review, sample both merged groups and near misses to find accidental merges and splits."
+      }
+    ],
+    "scenario": "Two rows carry the same sensor namespace and event ID. A third carries a different ID and the same user name on a second asset.",
+    "question": "Which treatment is justified by those fields alone?",
+    "options": [
+      "Treat all three as one incident",
+      "Deduplicate the repeated delivery and review the third event separately",
+      "Discard all three as noisy"
+    ],
+    "correct": 1,
+    "reason": "The repeated ID identifies a duplicate delivery. A user name alone does not establish a common incident across assets."
+  },
+  {
+    "id": "scanner-queues",
+    "track": "AI for Security",
+    "title": "Measure scan coverage under queue pressure",
+    "lead": "Explain a drop in completed analyses without mistaking queue state for a security verdict.",
+    "flow": [
+      "Admitted",
+      "Completed",
+      "Accounted"
+    ],
+    "source": "Knowledge map · §6.1–6.3 Supply-chain scanning and service queues",
+    "sections": [
+      {
+        "title": "Follow a bounded cohort",
+        "text": "Choose submissions admitted in a specific interval and a review cutoff. Count unique artifacts, then list each required analysis state: completed, failed, deferred or still running. Deduplicate retries by artifact and analysis version. Retain retry counts separately to detect an unhealthy service."
+      },
+      {
+        "title": "State what the percentage measures",
+        "text": "For a cohort of 40 unique artifacts, suppose 30 completed all required checks by the cutoff, six were deferred and four were still running. Completion coverage is 30/40 at that time. A count of findings needs its own denominator. Delayed analyses remain open until a later snapshot records their outcomes."
+      }
+    ],
+    "scenario": "A service dashboard shows 45 successful worker invocations for that cohort. Several artifacts were retried.",
+    "question": "Which figure measures complete artifact coverage by the cutoff?",
+    "options": [
+      "30 of 40 unique artifacts",
+      "45 of 40 invocations",
+      "All artifacts that had no finding"
+    ],
+    "correct": 0,
+    "reason": "The unit is the unique artifact with every required analysis complete. Invocation counts include retries."
+  },
+  {
+    "id": "intelligence-provenance",
+    "track": "AI for Security",
+    "title": "Trace an enrichment claim to its observations",
+    "lead": "Review a threat-intelligence graph before using its associations in a case summary.",
+    "flow": [
+      "Observation",
+      "Source",
+      "Inference"
+    ],
+    "source": "Knowledge map · §7.2 Threat intelligence graphs · §8.2 Incident review",
+    "sections": [
+      {
+        "title": "Read the edge before naming the relationship",
+        "text": "A graph might record that an asset resolved a domain at a particular time. Another feed may associate that domain with a case. Keep the observation interval, collection method and source record on each edge. A path across two edges can propose a question, but it does not directly establish a shared operator."
+      },
+      {
+        "title": "Check independence and freshness",
+        "text": "Two feeds may republish the same upstream observation. Trace both references to their original record before treating them as corroboration. Compare the observation dates with the case window. Record expired associations separately from current observations and identify which fresh evidence would change the assessment."
+      }
+    ],
+    "scenario": "Two alerts cite different feeds. Both feeds reference the same original report from six months before the incident.",
+    "question": "How should the analyst describe the evidence?",
+    "options": [
+      "Two independent confirmations",
+      "A current attribution",
+      "One shared historical source requiring fresh corroboration"
+    ],
+    "correct": 2,
+    "reason": "Republication adds distribution, not an independent observation. The time gap also limits what the source can establish about this case."
   }
 ]

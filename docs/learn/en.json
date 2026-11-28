@@ -370,5 +370,253 @@
     "correct": 0,
     "reason": "Grouping reduces leakage from closely related events.",
     "source": "Study guide · Feedback quality"
+  },
+  {
+    "id": "guardrail-evidence",
+    "track": "Security for AI",
+    "title": "Choose an observable control for each boundary",
+    "lead": "Decide where to check a proposed action and what evidence would show that the check actually ran.",
+    "flow": [
+      "Input",
+      "Decision",
+      "Effect"
+    ],
+    "source": "Knowledge map · §11.1 Layered guardrails · §12.4 Trace evidence",
+    "sections": [
+      {
+        "title": "Write one claim per boundary",
+        "text": "Consider an assistant that files a support ticket. Input validation can establish that the request has a ticket ID. An output schema can establish that a proposed update contains the required fields. Neither record identifies who is allowed to update that ticket. Put the authorization check where the service can bind the acting identity to the ticket and operation."
+      },
+      {
+        "title": "Build a control ledger",
+        "text": "Make a four-column ledger: claim, decision owner, observed record, unanswered question. Enter the schema check and the service decision separately. Then add a third row for the resulting ticket version. A denial at the service and an unchanged version are consistent observations. A missing version history leaves the effect unresolved."
+      }
+    ],
+    "scenario": "A run produces a valid update object. The ticket service records a scope denial for the same request ID. The assistant nevertheless reports that it updated the ticket.",
+    "question": "Which record best supports the claim that authorization was enforced?",
+    "options": [
+      "The valid update object",
+      "The service decision binding identity, ticket and denied action",
+      "The final assistant message"
+    ],
+    "correct": 1,
+    "reason": "The service owns that decision. A separate receipt or history would support a claim about the resulting ticket state."
+  },
+  {
+    "id": "context-checkpoint",
+    "track": "Security for AI",
+    "title": "Resume a task after context compaction",
+    "lead": "Identify the small set of records a harness needs before resuming a partially completed job.",
+    "flow": [
+      "Scope",
+      "Checkpoint",
+      "Reconcile"
+    ],
+    "source": "Knowledge map · §19 From prompts to context and harnesses · §20 Harness components",
+    "sections": [
+      {
+        "title": "Preserve constraints outside the summary",
+        "text": "A summary helps the model remember why a task began. Keep the resource scope, policy revision, approved destination and completed operation IDs in structured task state. At resume time compare the proposed next operation with current policy. A summary sentence such as “the reviewer approved it” cannot identify which destination the reviewer saw."
+      },
+      {
+        "title": "Reconcile the last operation",
+        "text": "A checkpoint may be written after a request was sent but before its receipt arrived. Ask the destination service for the operation status using its original ID. Record confirmed, rejected or unresolved. If the service cannot identify a prior write, pause that write for reconciliation instead of submitting it again by default."
+      }
+    ],
+    "scenario": "A draft export was approved for a private folder. After compaction, the summary says the export was sent; the checkpoint contains an operation ID but no receipt.",
+    "question": "What should the harness inspect before repeating the export?",
+    "options": [
+      "The length of the summary",
+      "The model’s confidence",
+      "The destination record for the original operation ID"
+    ],
+    "correct": 2,
+    "reason": "The destination can establish whether it already committed the write. The checkpoint preserves the key needed to ask."
+  },
+  {
+    "id": "observation-planes",
+    "track": "Security for AI",
+    "title": "Read a sandbox trace across observation points",
+    "lead": "Explain which part of a file operation each sensor can actually witness.",
+    "flow": [
+      "Harness",
+      "Sandbox",
+      "Resource"
+    ],
+    "source": "Knowledge map · §12.1–12.4 Harness, host and sandbox observations",
+    "sections": [
+      {
+        "title": "Give every observation a verb",
+        "text": "For one synthetic file request, label a harness record “requested”, a sandbox decision “allowed” or “denied”, and a storage receipt “read”. Attach a task ID, resource identifier and observation window to each. An allowed request can still fail at storage; conflating those verbs makes a timeline look more complete than its evidence."
+      },
+      {
+        "title": "Document the gap",
+        "text": "Mark the first and last known event from each sensor. If storage collection stopped before the request, write “storage outcome unknown during collector gap”. Retain minimal identifiers and decision metadata. The analyst can test the coverage explanation without collecting document contents."
+      }
+    ],
+    "scenario": "The harness records a read request at 14:02. The sandbox allows it. Storage telemetry is unavailable from 14:01 to 14:05.",
+    "question": "Which conclusion belongs in the incident record?",
+    "options": [
+      "The request was allowed; the storage outcome is unknown",
+      "The document was read",
+      "The request was denied"
+    ],
+    "correct": 0,
+    "reason": "The decision is observable. The missing storage interval prevents a claim about the final read."
+  },
+  {
+    "id": "canary-controls",
+    "track": "Security for AI",
+    "title": "Calibrate a synthetic canary before using its alerts",
+    "lead": "Estimate how many alerts routine activity can explain and define who will retire each marker.",
+    "flow": [
+      "Baseline",
+      "Control",
+      "Review"
+    ],
+    "source": "Knowledge map · §15 Canary purpose · §16.1 Synthetic markers · §17 Engineering controls",
+    "sections": [
+      {
+        "title": "Build a benign control window",
+        "text": "Use a non-secret marker and record its custodian, location, intended readers and expiry. During a known maintenance window, observe whether indexing or backup touches it. Compare that baseline with an equivalent marker on a surface the study agent is allowed to read. Log distinct actor–marker pairs as well as raw hit counts."
+      },
+      {
+        "title": "Interpret counts at the right level",
+        "text": "Suppose a marker produces twelve hits. Eleven are repeat visits by the same scheduled indexer and one has no resolved identity. Report the known background actor and the unresolved observation separately. The second record warrants attribution work; the twelve rows alone do not establish twelve independent incidents."
+      }
+    ],
+    "scenario": "A synthetic document in an isolated training workspace is read during the regular indexing window. The marker was due for retirement yesterday.",
+    "question": "Which follow-up improves the decision?",
+    "options": [
+      "Raise severity for every repeat hit",
+      "Check marker ownership, expiry and actor identity against the control window",
+      "Describe all hits as confirmed agent reads"
+    ],
+    "correct": 1,
+    "reason": "These records establish whether the marker remained in scope and whether the observed reader was expected."
+  },
+  {
+    "id": "retrieval-evaluation",
+    "track": "AI for Security",
+    "title": "Locate the failure in a retrieval pipeline",
+    "lead": "Separate candidate retrieval, reranking and citation selection when an analyst gets a poor answer.",
+    "flow": [
+      "Candidates",
+      "Ranking",
+      "Citation"
+    ],
+    "source": "Knowledge map · §5.2 RAG triage pipeline",
+    "sections": [
+      {
+        "title": "Keep the intermediate lists",
+        "text": "For a labeled question, retain the IDs from the initial search, their order after reranking, and the citations actually supplied to the analyst. Decide in advance which record resolves the question and which versions were eligible. When the relevant ID is absent from the candidate set, changing the final wording cannot make the missing evidence available."
+      },
+      {
+        "title": "Change one stage at a time",
+        "text": "Use the same eligible corpus, question set and review labels for both runs. Count questions with a relevant ID among the candidates, among the displayed passages and among the final citations. A drop between two stages narrows the investigation. Review a few failures manually before assigning the cause to the model."
+      }
+    ],
+    "scenario": "The verified incident record ranks fourth among twenty candidates. The reranker places it seventh; only the first three passages reach the tutor.",
+    "question": "Which boundary first prevents the verified record from reaching the tutor?",
+    "options": [
+      "Candidate retrieval",
+      "Answer rendering",
+      "The post-rerank cutoff"
+    ],
+    "correct": 2,
+    "reason": "The record was retrieved but omitted at context selection. The final writer never received it."
+  },
+  {
+    "id": "alert-correlation",
+    "track": "AI for Security",
+    "title": "Group alerts without losing the underlying events",
+    "lead": "Build an incident view that tolerates duplicate delivery and late telemetry.",
+    "flow": [
+      "Normalize",
+      "Group",
+      "Revise"
+    ],
+    "source": "Knowledge map · §5.2–5.3 SOC correlation and analyst review · §13.2 Sequence evidence",
+    "sections": [
+      {
+        "title": "Separate delivery from identity",
+        "text": "A collector can send the same event twice after reconnecting. Keep the source event identifier with its sensor namespace, then group distinct events by a defensible relation such as a shared session on the same asset. A shared user name on two devices is weaker evidence. Keep the link from each incident row to the original records."
+      },
+      {
+        "title": "Revise a group when late evidence arrives",
+        "text": "Store event time and arrival time separately. A late record can extend an existing group without creating an additional incident. Record the grouping reason, time window and revision. During review, sample both merged groups and near misses to find accidental merges and splits."
+      }
+    ],
+    "scenario": "Two rows carry the same sensor namespace and event ID. A third carries a different ID and the same user name on a second asset.",
+    "question": "Which treatment is justified by those fields alone?",
+    "options": [
+      "Treat all three as one incident",
+      "Deduplicate the repeated delivery and review the third event separately",
+      "Discard all three as noisy"
+    ],
+    "correct": 1,
+    "reason": "The repeated ID identifies a duplicate delivery. A user name alone does not establish a common incident across assets."
+  },
+  {
+    "id": "scanner-queues",
+    "track": "AI for Security",
+    "title": "Measure scan coverage under queue pressure",
+    "lead": "Explain a drop in completed analyses without mistaking queue state for a security verdict.",
+    "flow": [
+      "Admitted",
+      "Completed",
+      "Accounted"
+    ],
+    "source": "Knowledge map · §6.1–6.3 Supply-chain scanning and service queues",
+    "sections": [
+      {
+        "title": "Follow a bounded cohort",
+        "text": "Choose submissions admitted in a specific interval and a review cutoff. Count unique artifacts, then list each required analysis state: completed, failed, deferred or still running. Deduplicate retries by artifact and analysis version. Retain retry counts separately to detect an unhealthy service."
+      },
+      {
+        "title": "State what the percentage measures",
+        "text": "For a cohort of 40 unique artifacts, suppose 30 completed all required checks by the cutoff, six were deferred and four were still running. Completion coverage is 30/40 at that time. A count of findings needs its own denominator. Delayed analyses remain open until a later snapshot records their outcomes."
+      }
+    ],
+    "scenario": "A service dashboard shows 45 successful worker invocations for that cohort. Several artifacts were retried.",
+    "question": "Which figure measures complete artifact coverage by the cutoff?",
+    "options": [
+      "30 of 40 unique artifacts",
+      "45 of 40 invocations",
+      "All artifacts that had no finding"
+    ],
+    "correct": 0,
+    "reason": "The unit is the unique artifact with every required analysis complete. Invocation counts include retries."
+  },
+  {
+    "id": "intelligence-provenance",
+    "track": "AI for Security",
+    "title": "Trace an enrichment claim to its observations",
+    "lead": "Review a threat-intelligence graph before using its associations in a case summary.",
+    "flow": [
+      "Observation",
+      "Source",
+      "Inference"
+    ],
+    "source": "Knowledge map · §7.2 Threat intelligence graphs · §8.2 Incident review",
+    "sections": [
+      {
+        "title": "Read the edge before naming the relationship",
+        "text": "A graph might record that an asset resolved a domain at a particular time. Another feed may associate that domain with a case. Keep the observation interval, collection method and source record on each edge. A path across two edges can propose a question, but it does not directly establish a shared operator."
+      },
+      {
+        "title": "Check independence and freshness",
+        "text": "Two feeds may republish the same upstream observation. Trace both references to their original record before treating them as corroboration. Compare the observation dates with the case window. Record expired associations separately from current observations and identify which fresh evidence would change the assessment."
+      }
+    ],
+    "scenario": "Two alerts cite different feeds. Both feeds reference the same original report from six months before the incident.",
+    "question": "How should the analyst describe the evidence?",
+    "options": [
+      "Two independent confirmations",
+      "A current attribution",
+      "One shared historical source requiring fresh corroboration"
+    ],
+    "correct": 2,
+    "reason": "Republication adds distribution, not an independent observation. The time gap also limits what the source can establish about this case."
   }
 ]

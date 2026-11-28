@@ -1,12 +1,31 @@
-# 蝉知学习路径
+# CicadaX learning paths
 
-| 方向 | 建议阅读顺序 | 学习产出 |
+The workbench has one English curriculum. The same lesson IDs connect readings, knowledge checks, notes and learning branches in either interface language. The weekly Wiki preserves the publisher’s wording for methods, citations and paper excerpts. [English course catalog](en.json) · [Weekly research archive](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
+
+## Security for AI
+
+Start with *The agent trust boundary*, *Reconstruct a session* and *Interpret a canary signal*. Then study approvals, benign controls and retrieval authorization. Use the following four readings to prepare an evidence review for a synthetic document assistant.
+
+| Knowledge-map branch | Reading | Evidence to produce |
 | --- | --- | --- |
-| Security for AI · 保护 AI 系统 | 权限边界 → 会话重建 → 诱饵归因 → 操作审批 → 良性对照 → 检索权限与缓存 | 一份包含授权范围、动作回执和未知结果的评估记录 |
-| AI for Security · 用 AI 做安全分析 | 检索分诊 → 终端遥测 → 制品分析 → 事件交接 → 告警排序 → 分析员反馈 | 一份能复核引文、标明采样分母并交给下一位分析员的分诊记录 |
+| §11.1 Layered guardrails and §12.4 trace evidence | Choose an observable control for each boundary | A ledger separating schema validation, the authorization decision and the resource receipt |
+| §§19–20 Context and harness state | Resume a task after context compaction | A checkpoint with scope, destination, operation ID and reconciliation status |
+| §§12.1–12.4 Sandbox observations | Read a sandbox trace across observation points | A timeline distinguishing requested, allowed and observed, with a collector gap marked |
+| §§15–17 Canary controls | Calibrate a synthetic canary before using its alerts | A baseline that distinguishes repeated background access from unresolved readers |
 
-两条路径可使用同一情景。先检查助手能读取哪些工单、如何隔离租户，再检查它对告警的解释引用了哪些记录、是否漏掉阈值以下的事件。课程中的数字与情景用于练习。分析生产数据时应记录自己的分母、时间范围和独立判据。
+## AI for Security
 
-每课包含学习目标、三个流程节点、两段阅读、一个情景和一道带解析的题目。维护者同步编辑中英文目录，并保留稳定的课程 ID，使已有笔记仍能关联到对应课程。[中文课程](zh.json) · [English curriculum](en.json)
+Start with *Ground a triage decision*, *Read endpoint evidence* and *Review an artifact verdict*. Continue with incident handoff, alert-ranking metrics and analyst feedback. Use the following readings to review a fictional triage system before handing a case to another analyst.
 
-周报提供带版本的论文和段落位置，可从良性对照题扩展阅读。继续阅读风险治理和日志采集时，可参考下列原始资料。[GitHub Wiki 周报](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [NIST AI RMF](https://www.nist.gov/itl/ai-risk-management-framework) · [CISA 事件日志指南](https://www.cisa.gov/resources-tools/resources/best-practices-event-logging-and-threat-detection)
+| Knowledge-map branch | Reading | Evidence to produce |
+| --- | --- | --- |
+| §5.2 RAG triage pipeline | Locate the failure in a retrieval pipeline | Candidate, reranked and cited record IDs for a labeled question |
+| §§5.2–5.3 SOC correlation and §13.2 sequence evidence | Group alerts without losing the underlying events | An incident revision with the deduplication key, timestamps and links to raw records |
+| §§6.1–6.3 Supply-chain scanning | Measure scan coverage under queue pressure | A bounded artifact cohort and the status of each required check at the cutoff |
+| §7.2 Intelligence graphs and §8.2 incident review | Trace an enrichment claim to its observations | A source chain with observation dates and an explicit assessment of independence |
+
+## Paired exercise
+
+A support assistant resumes an export and reports success. The harness retained an operation ID, the sandbox logged an allowed request, and the storage collector was unavailable. Later, two feeds repeat the assistant’s success message. Use the first track to identify which component could independently confirm the write. Use the second to decide how many distinct observations the feeds add. Hand off one supported claim, one unresolved claim and the specific record that would resolve it.
+
+The field examples and counts are teaching examples. Each lesson includes a question, answer options and a rationale. Maintain new material in `en.json` and keep existing IDs stable. The historical `zh.json` URL serves a frozen English catalog for desktop 1.3.0 clients. Current clients read `en.json`.

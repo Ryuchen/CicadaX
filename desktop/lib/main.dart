@@ -58,7 +58,7 @@ class WorkbenchApp extends StatelessWidget {
         scaffoldBackgroundColor: paper,
         dividerColor: line,
       ),
-      home: Workspace(key: ValueKey(locale)),
+      home: const Workspace(),
     ),
   );
 }
@@ -101,7 +101,7 @@ class _WorkspaceState extends State<Workspace> {
     _controller ??= StudyController(store, tutor);
     final (catalog, online) = await Curriculum(
       Directory('${store.directory.path}/curriculum'),
-    ).load(language.value.languageCode);
+    ).load();
     if (!mounted) return;
     lessons = catalog;
     cached = !online;
@@ -233,6 +233,8 @@ class _WorkspaceState extends State<Workspace> {
     if (!mounted || session.storageError != null) return;
     try {
       await changeLanguage(store.directory, Locale(chinese ? 'en' : 'zh'));
+      await session.engine.initialize();
+      if (mounted) setState(() {});
     } on FileSystemException {
       if (mounted) {
         ScaffoldMessenger.of(context)

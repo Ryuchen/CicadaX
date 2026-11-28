@@ -4,7 +4,7 @@ import 'dart:io';
 import 'weekly_research.dart';
 import 'workbench.dart';
 
-/// Each language has its own last complete, validated copy.
+/// Both interface languages share the original English catalog and its cache.
 class Curriculum {
   Curriculum(Directory directory) : shelf = ResearchShelf(directory);
   final ResearchShelf shelf;
@@ -30,12 +30,11 @@ class Curriculum {
     return lessons;
   }
 
-  Future<(List<Lesson>, bool)> load(String code) async {
-    if (!{'zh', 'en'}.contains(code)) throw ArgumentError.value(code);
-    final name = 'course-$code.json';
+  Future<(List<Lesson>, bool)> load() async {
+    const name = 'course-en.json';
     try {
       final text = await shelf.readUrl(
-        'https://raw.githubusercontent.com/Ryuchen/CicadaX/main/docs/learn/$code.json',
+        'https://raw.githubusercontent.com/Ryuchen/CicadaX/main/docs/learn/en.json',
         2 << 20,
       );
       final lessons = parse(text);

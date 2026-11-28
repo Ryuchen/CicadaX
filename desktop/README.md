@@ -1,6 +1,6 @@
 # 蝉知 CicadaX · macOS 学习工作台
 
-在“课程阅读”选择一个学习方向，阅读案例、完成练习，或选中一段材料向导师提问。回到学习地图中的任一回答可以创建分支；收藏的回答和证据可从笔记本重新打开。首次启动默认为简体中文，侧栏底部可切换 English。课程 ID 在两种语言间通用。[课程目录](../docs/learn/README.md)
+在“课程阅读”选择一个学习方向，阅读案例、完成练习，或选中一段材料向导师提问。回到学习地图中的任一回答可以创建分支；收藏的回答和证据可从笔记本重新打开。首次启动默认为简体中文，侧栏底部可切换 English。两种界面共用同一份英文课程和学习记录。[课程目录](../docs/learn/README.md)
 
 ## 从源码构建
 
@@ -24,7 +24,7 @@ open build/macos/Build/Products/Release/CicadaX.app
 ## 从题号读论文、建立学习分支
 
 1. 打开**每周研究**，选择周次，再切换到**题号**。例如，选择 **2026-W48 → 验证集 → 2-4**。
-2. 查看各方法的验收条件和支持论文。**跳到论文证据**会在浏览器打开带版本的论文及归档段落。论文名称、匹配短语和引文保留原文。
+2. 查看各方法的验收条件和支持论文。**跳到论文证据**会在浏览器打开带版本的论文及归档段落。论文名称、评估方法、验收条件和引文均显示归档原文。
 3. 点击**围绕证据提问**。应用在取得原始段落后核对归档 SHA-256；取不到原文或校验不符时，显示归档定位信息和核验状态。**查看本次讨论的来源**可以检查出处。
 4. 选择**从这里创建分支**继续追问。每次讨论保留周次、快照、数据分割、题号、方法及论文版本。**已存讨论**与**笔记本**可重新打开本机保存的记录。
 
@@ -32,7 +32,7 @@ open build/macos/Build/Products/Release/CicadaX.app
 
 | 数据 | 来源与更新方式 |
 | --- | --- |
-| 中英文课程 | 每次进入工作台时读取 GitHub 默认分支上的语言目录，完整校验后按语言缓存。首次读取需要联网。[简体中文](../docs/learn/zh.json) · [English](../docs/learn/en.json) |
+| 英文课程 | 工作台启动时从 GitHub 读取英文目录，两种界面共用同一份本地缓存。首次读取需要联网。[English curriculum](../docs/learn/en.json) |
 | 论文、方法和题号证据 | 打开研究页或点击刷新时，从原生 Wiki 获取周索引。选中某周后下载对应的 JSON 快照。之后离线可查看已缓存的周。[研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) |
 | 导师、笔记与学习地图 | macOS 26 或更高版本且系统模型与所选语言可用时，调用设备端 Apple Foundation Models。其余情况下返回本地材料供查证。学习记录保存在应用沙箱的 Application Support 目录。[Apple 系统语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) |
 
@@ -40,4 +40,4 @@ open build/macos/Build/Products/Release/CicadaX.app
 
 ## 维护课程与译文
 
-在 `docs/learn/zh.json` 和 `en.json` 同步维护课程，使用相同的稳定 ID。界面文案维护在 `lib/l10n/app_zh.arb` 和 `app_en.arb`，保留成对的消息键及插值参数。Flutter 在构建时生成本地化类。macOS 菜单使用 Xcode 的本地化资源，跟随系统为应用指定的语言。已有讨论保留记录当时的文字与证据。[会话与学习地图架构](docs/session-architecture.md)
+在 `docs/learn/en.json` 维护英文课程，保留已有课程 ID；各专题与原知识脑图的对应关系见[课程索引](../docs/learn/README.md)。界面文案维护在 `lib/l10n/app_zh.arb` 和 `app_en.arb`，保留成对的消息键及插值参数。Flutter 在构建时生成本地化类。macOS 菜单使用 Xcode 的本地化资源，跟随系统为应用指定的语言。已有讨论保留记录当时的文字与证据。[会话与学习地图架构](docs/session-architecture.md)
