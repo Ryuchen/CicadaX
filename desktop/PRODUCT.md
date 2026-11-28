@@ -9,7 +9,7 @@ CicadaX 帮助学习者回答两个问题：一个安全概念与哪些实践相
 - **Bring Your Own Agent（自带 Agent）**。接入学习者自选的 Agent 时，应让它接收当前问题、选中的证据和当前分支所需的上下文。回答中的引用应能回到当轮原文。例如，同一篇论文可以交给另一个 Agent 复核，两个回答各自保留引用和分支。
 - **Bring Your Own Key（自带密钥）**。使用需要认证的推理服务时，学习者提供自己的密钥。密钥只用于对应的服务商和接口地址。Web 版将密钥保存在当前标签页内存，macOS 版使用系统钥匙串。阅读、检索、做笔记和离线证据问答都可以在没有密钥时使用。
 
-当前版本提供内置学习导师和底部 Agent，支持连接本地 Ollama、OpenAI、DeepSeek 或自定义的 Chat Completions 兼容接口。接入独立的第三方 Agent 是后续扩展方向。[模型配置说明](README.md#配置语言和导师)
+兼容 Chat Completions 的 Agent 可以通过「自定义地址」直接作答。使用其他 Agent 时，学习者也可以复制本轮材料到自己的工具，再将回答带回原分支。两条路径共用同一份问题、证据编号和分支上下文。历史记录保存当轮的作答来源，切换服务商后仍能核查。[模型配置说明](README.md#配置语言和导师)
 
 ## 两张地图
 
@@ -32,9 +32,14 @@ flowchart LR
     Search --> Cases
     Index --> Context["最多两段带来源的材料"]
     Cases --> Context
-    Context --> Tutor["本机导师或所选 API"]
+    Practice["导师练习中的作答和情景原文"] --> Context
+    Context --> Preview["核对问题、证据与当前分支"]
+    Preview --> Tutor["本机导师或自选兼容 API"]
+    Preview --> Copy["复制材料给自己的 Agent"]
+    Copy --> Import["回填回答、核对引用编号"]
+    Import --> Turn
     Context --> Read["离线阅读证据"]
-    Tutor --> Turn["回答与引用快照"]
+    Tutor --> Turn["作答来源与当轮引文快照"]
     Read --> Turn
     Turn --> Branch["分支、收藏与复盘"]
 ```

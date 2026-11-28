@@ -10,6 +10,7 @@ import 'learning_map.dart';
 import 'source_links.dart';
 import 'study_controller.dart';
 import 'tutor_pane.dart';
+import 'settings_page.dart';
 import 'visuals.dart';
 
 class ResearchLibrary extends StatefulWidget {
@@ -458,12 +459,15 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
 Future<void> openResearchDiscussion(
   BuildContext context,
   StudyController session,
-  EvidenceStudy study,
-) => Navigator.of(context)
-    .push<void>(MaterialPageRoute(builder: (_) => _Discussion(session, study)));
+  EvidenceStudy study, {
+  Passage? evidence,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(builder: (_) => _Discussion(session, study, evidence)),
+);
 
 class _Discussion extends StatefulWidget {
-  const _Discussion(this.session, this.study);
+  const _Discussion(this.session, this.study, this.evidence);
+  final Passage? evidence;
   final StudyController session;
   final EvidenceStudy study;
   @override
@@ -472,6 +476,7 @@ class _Discussion extends StatefulWidget {
 
 class _DiscussionState extends State<_Discussion> {
   bool map = false;
+  bool resumed = false;
   @override
   Widget build(BuildContext context) {
     final study = widget.study,
@@ -481,82 +486,106 @@ class _DiscussionState extends State<_Discussion> {
       appBar: AppBar(title: Text(tr.discussion)),
       body: ListenableBuilder(
         listenable: session,
-        builder: (_, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(study.title, style: heading(18)),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.menu_book_outlined, size: 16),
-                label: Text(tr.viewDiscussionSources),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text(tr.discussionSources),
-                    scrollable: true,
-                    content: SizedBox(
-                      width: 540,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final p in study.passages)
-                            ListTile(
-                              title: Text(p.title),
-                              subtitle: SelectableText(p.text),
-                              trailing: IconButton(
-                                tooltip: tr.openOriginal,
-                                icon: const Icon(Icons.north_east),
-                                onPressed: () =>
-                                    openStudySource(context, p.url!),
+        builder: (_, _) {
+          final graph = session.graph(study.id);
+          final previous = graph.turns[graph.cursor]?.evidence;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(study.title, style: heading(18)),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.menu_book_outlined, size: 16),
+                  label: Text(tr.viewDiscussionSources),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text(tr.discussionSources),
+                      scrollable: true,
+                      content: SizedBox(
+                        width: 540,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final p in study.passages)
+                              ListTile(
+                                title: Text(p.title),
+                                subtitle: SelectableText(p.text),
+                                trailing: p.url == null
+                                    ? null
+                                    : IconButton(
+                                        tooltip: tr.openOriginal,
+                                        icon: const Icon(Icons.north_east),
+                                        onPressed: () =>
+                                            openStudySource(context, p.url!),
+                                      ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: Text(tr.close),
+                        ),
+                      ],
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(tr.close),
-                      ),
-                    ],
                   ),
                 ),
               ),
-            ),
-            if (session.storageError != null)
-              TextButton(
-                onPressed: session.save,
-                child: Text(session.storageError!),
+              if (session.storageError != null)
+                TextButton(
+                  onPressed: session.save,
+                  child: Text(session.storageError!),
+                ),
+              Expanded(
+                child: map
+                    ? LearningMap(
+                        lesson: lesson,
+                        graph: graph,
+                        open: (id) {
+                          session.select(study.id, id);
+                          setState(() {
+                            map = false;
+                            resumed = true;
+                          });
+                        },
+                        save: session.save,
+                        clear: null,
+                      )
+                    : TutorPane(
+                        lesson: lesson,
+                        evidence:
+                            (resumed ? previous : widget.evidence) ??
+                            previous ??
+                            study.passages.firstOrNull,
+                        onSettings: () async {
+                          await Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => SettingsPage(
+                                engine: session.engine,
+                                directory: session.store.directory,
+                              ),
+                            ),
+                          );
+                          if (mounted) session.refreshViews();
+                        },
+                        controller: session,
+                        openMap: () => setState(() => map = true),
+                      ),
               ),
-            Expanded(
-              child: map
-                  ? LearningMap(
-                      lesson: lesson,
-                      graph: session.graph(study.id),
-                      open: (id) {
-                        session.select(study.id, id);
-                        setState(() => map = false);
-                      },
-                      save: session.save,
-                      clear: null,
-                    )
-                  : TutorPane(
-                      lesson: lesson,
-                      controller: session,
-                      openMap: () => setState(() => map = true),
-                    ),
-            ),
-            if (map)
-              TextButton(
-                onPressed: () => setState(() => map = false),
-                child: Text(tr.returnTutor),
-              ),
-          ],
-        ),
+              if (map)
+                TextButton(
+                  onPressed: () => setState(() => map = false),
+                  child: Text(tr.returnTutor),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

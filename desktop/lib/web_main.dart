@@ -65,6 +65,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   final layouts = {for (final p in _Panel.values) p: WindowLayout()};
   String? agentNode, restoreNode, savedNodeWeek;
   int jumpSerial = 0, composerSession = 0;
+  String? agentDraft;
   Map readMap(String key) {
     try {
       final v = jsonDecode(readPreference(key) ?? '{}');
@@ -258,7 +259,12 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     saveContext();
   }
 
-  Future<void> discuss(Lesson l, [Passage? p, String? origin]) async {
+  Future<void> discuss(
+    Lesson l, [
+    Passage? p,
+    String? origin,
+    String? draft,
+  ]) async {
     jumpSerial++;
     if (l.isResearch) {
       store.researchStudies.putIfAbsent(
@@ -270,6 +276,13 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     }
     setState(() {
       conversation = l;
+      if (draft != null ||
+          agentDraft != null ||
+          focus?.text != p?.text ||
+          origin != null && origin != agentNode) {
+        composerSession++;
+      }
+      agentDraft = draft;
       focus = p;
       agentNode =
           origin ??
@@ -358,6 +371,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     setState(() {
       if (turn == null) pinsOnly = false;
       conversation = lesson;
+      agentDraft = null;
       focus = turn?.evidence ?? turn?.reply.passages.firstOrNull;
       agentNode = turn?.nodeId;
       if (turn != null && agentNode == null && focus != null) {
@@ -629,6 +643,8 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           const SizedBox(height: 6),
           DocumentText(reading.$2.text, baseUrl: reading.$2.url ?? n.url),
         ],
+        if (n.author case final author?)
+          Text(author, style: const TextStyle(color: muted)),
         if (n.body.isNotEmpty) ...[
           const SizedBox(height: 14),
           DocumentText(n.body, baseUrl: n.url),
@@ -731,6 +747,20 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         following.firstOrNull;
     final nextNode = neighbors.where((child) => child.id != id).firstOrNull;
     final nextTitle = course != null ? nextCourse?.title : nextNode?.label;
+    String originFor(Passage p) => course != null
+        ? map?.graph.passageNode(course, p) ?? id
+        : excerpt?.node.id ?? id;
+    final studyLesson =
+        course ??
+        excerpt?.node.lesson ??
+        n?.lesson ??
+        Lesson.evidence(
+          EvidenceStudy(
+            'wiki|canvas|${originFor(passage)}',
+            n?.label ?? passage.title,
+            [passage],
+          ),
+        );
     return StudyCoach(
       key: ValueKey((id, passage.text, course?.question)),
       nodeId: id,
@@ -739,6 +769,29 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       passage: passage,
       kind: n?.kind ?? NodeKind.lesson,
       engine: tutor,
+      onDiscuss: (p, q) => discuss(studyLesson, p, originFor(p), q),
+      onAssess: (p, q) async {
+        if (studyLesson.isResearch) {
+          store.researchStudies.putIfAbsent(
+            studyLesson.id,
+            () => EvidenceStudy(
+              studyLesson.id,
+              studyLesson.title,
+              studyLesson.sections,
+            ),
+          );
+        }
+        final packet = session.prepare(
+          studyLesson,
+          q,
+          focus: p,
+          nodeId: originFor(p),
+          newTopic: true,
+        );
+        return session.answer(studyLesson, packet);
+      },
+      savedAdvice: (turn) => store.graphs[studyLesson.id]?.turns[turn],
+      onOpenAdvice: (turn) => resumeTurn(studyLesson, turn),
       completed: course != null && store.completed.contains(course.id),
       onComplete: () {
         if (course == null) return;
@@ -810,9 +863,15 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   Widget panel(_Panel p) => switch (p) {
     _Panel.content => content(),
     _Panel.history => coachDesk(),
-    _Panel.settings => SettingsPage(engine: tutor),
+    _Panel.settings => SettingsPage(
+      engine: tutor,
+      onProfileChanged: () => setState(() {}),
+    ),
     _Panel.agent => TutorPane(
       key: ValueKey((conversation.id, composerSession)),
+      draft: agentDraft,
+      onDraftConsumed: () => agentDraft = null,
+      onSettings: () => raise(_Panel.settings, expand: true),
       onResumeTurn: (turn) => resumeTurn(conversation, turn),
       lesson: conversation,
       controller: session,

@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
 import 'reader.dart';
+import 'document_text.dart';
 import 'knowledge_map.dart';
 import 'topic_research_page.dart';
 import 'backend/weekly_research.dart';
@@ -121,6 +122,8 @@ class _WorkspaceState extends State<Workspace> {
   String? mapNode;
   DeskView view = DeskView.knowledge;
   bool tutorVisible = true;
+  Passage? tutorFocus;
+  int composer = 0;
   bool get notebook => view == DeskView.notebook;
   Lesson get lesson => lessons[index];
 
@@ -278,12 +281,7 @@ class _WorkspaceState extends State<Workspace> {
     session.engine.knowledge.rebuild();
     await persist();
     if (!mounted) return;
-    if (focus != null) {
-      unawaited(
-        session.ask(source, tr.explainExample(focus.title), focus: focus),
-      );
-    }
-    await openResearchDiscussion(context, session, study);
+    await openResearchDiscussion(context, session, study, evidence: focus);
     if (mounted) setState(() {});
   }
 
@@ -314,6 +312,8 @@ class _WorkspaceState extends State<Workspace> {
                 ),
                 Expanded(
                   child: TutorPane(
+                    evidence: tutorFocus,
+                    onSettings: openSettings,
                     lesson: lesson,
                     controller: session,
                     openMap: () {
@@ -350,11 +350,18 @@ class _WorkspaceState extends State<Workspace> {
       ),
     );
     if (ok != true || !mounted || session.workingLesson == id) return;
-    setState(() => store.graphs.remove(id));
+    setState(() {
+      store.graphs.remove(id);
+      store.handoffs.removeWhere((_, request) => request.lesson == id);
+    });
     await persist();
   }
 
   void inspectTurn(int? id) {
+    setState(() {
+      tutorFocus = session.graph(lesson.id).turns[id]?.evidence;
+      composer++;
+    });
     unawaited(session.select(lesson.id, id));
     displayTutor();
   }
@@ -365,15 +372,17 @@ class _WorkspaceState extends State<Workspace> {
           .showSnackBar(SnackBar(content: Text(tr.pleaseWait)));
       return;
     }
+    setState(() {
+      tutorFocus = passage;
+      composer++;
+    });
     displayTutor();
-    unawaited(
-      session.ask(lesson, tr.explainExample(passage.title), focus: passage),
-    );
   }
 
   void select(int i) {
     setState(() {
       index = i;
+      tutorFocus = null;
       track = lesson.track;
       view = DeskView.reader;
       store.lastLesson = lesson.id;
@@ -620,7 +629,17 @@ class _WorkspaceState extends State<Workspace> {
           Text(l.title, style: const TextStyle(color: muted)),
           Text(t.question, style: heading(22)),
           const SizedBox(height: 8),
-          SelectableText(t.reply.text, style: prose),
+          if (t.reply.agent case final author?)
+            Text(
+              [author, if (t.reply.imported) tr.importedReply].join(' · '),
+              style: const TextStyle(color: muted),
+            ),
+          DocumentText(
+            t.reply.text,
+            citationCount: t.reply.passages.length,
+            onCitation: (index) =>
+                showEvidencePassage(context, t.reply.passages[index]),
+          ),
           Wrap(
             children: [
               TextButton(
@@ -831,7 +850,9 @@ class _WorkspaceState extends State<Workspace> {
                                 SizedBox(
                                   width: box.maxWidth >= 1200 ? 316 : 275,
                                   child: TutorPane(
-                                    key: ValueKey(lesson.id),
+                                    key: ValueKey((lesson.id, composer)),
+                                    evidence: tutorFocus,
+                                    onSettings: openSettings,
                                     lesson: lesson,
                                     controller: session,
                                     openMap: () =>

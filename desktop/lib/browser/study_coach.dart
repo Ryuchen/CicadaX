@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../backend/model_api.dart';
 import '../backend/workbench.dart';
+import '../tutor_pane.dart' show showEvidencePassage;
 import '../document_text.dart';
 import '../knowledge_graph.dart';
 import '../language.dart';
@@ -20,6 +20,10 @@ class StudyCoach extends StatefulWidget {
     required this.course,
     required this.passage,
     required this.engine,
+    required this.onDiscuss,
+    required this.onAssess,
+    required this.savedAdvice,
+    required this.onOpenAdvice,
     required this.completed,
     required this.onComplete,
     required this.nextTitle,
@@ -30,6 +34,10 @@ class StudyCoach extends StatefulWidget {
   final Lesson? course;
   final Passage passage;
   final LocalTutor engine;
+  final void Function(Passage, String) onDiscuss;
+  final Future<StudyTurn?> Function(Passage, String) onAssess;
+  final StudyTurn? Function(int) savedAdvice;
+  final ValueChanged<StudyTurn> onOpenAdvice;
   final bool completed;
   final String? nextTitle;
   final VoidCallback onComplete, onNext;
@@ -46,8 +54,16 @@ class _StudyCoachState extends State<StudyCoach> {
   int? choice;
   int page = 0;
   Passage get readingPassage => widget.course?.sections[page] ?? widget.passage;
+  Passage get assessmentPassage {
+    final scenario = widget.course?.scenario;
+    return scenario != null && scenario.isNotEmpty
+        ? Passage(tr.fieldExample, scenario)
+        : readingPassage;
+  }
+
   bool checked = false, working = false;
-  String? advice;
+  int? adviceId;
+  String? adviceError;
   int adviceRequest = 0;
   late final String version;
   String get storageKey => 'coach/${widget.nodeId}';
@@ -76,6 +92,8 @@ class _StudyCoachState extends State<StudyCoach> {
             jsonEncode([
               widget.passage.text,
               if (c != null) ...c.sections.map((p) => p.text),
+              c?.scenario,
+              c?.reason,
               c?.question,
               c?.options,
               c?.correct,
@@ -100,6 +118,7 @@ class _StudyCoachState extends State<StudyCoach> {
             _Step.values.where((s) => s.name == saved['step']).firstOrNull ??
             _Step.read;
         checked = saved['checked'] == true;
+        adviceId = saved['adviceId'] as int?;
         if (step == _Step.review && !passed) step = _Step.practice;
       }
     } on FormatException {
@@ -117,13 +136,15 @@ class _StudyCoachState extends State<StudyCoach> {
       'claim': claim.text,
       'quote': quote.text,
       'checked': checked,
+      if (adviceId != null) 'adviceId': adviceId,
     }),
   );
 
   void change(VoidCallback update, {bool toTop = false}) {
     setState(() {
       update();
-      advice = null;
+      adviceId = null;
+      adviceError = null;
       adviceRequest++;
       working = false;
     });
@@ -137,35 +158,33 @@ class _StudyCoachState extends State<StudyCoach> {
     if (passed) step = _Step.review;
   }, toTop: passed);
 
-  Future<void> explain() async {
-    final c = widget.course, p = readingPassage;
-    final request = ++adviceRequest;
-    final lesson =
-        c ??
-        Lesson.evidence(
-          EvidenceStudy('wiki|coach|${widget.nodeId}', widget.title, [p]),
-        );
-    final prompt = c == null
+  String assessmentQuestion() {
+    final c = widget.course;
+    return c == null
         ? tr.coachAssessClaim(claim.text, quote.text)
         : tr.coachAssessChoice(c.question, c.options[choice!], c.reason);
+  }
+
+  Future<void> explain() async {
+    final request = ++adviceRequest;
     setState(() {
       working = true;
-      advice = null;
+      adviceError = null;
     });
-    String result;
     try {
-      final reply = await widget.engine.ask(lesson, prompt, sources: [p]);
-      result = reply.text;
-    } on ApiFailure catch (e) {
-      result = e.message;
-    } catch (_) {
-      result = tr.inferenceFailed;
-    }
-    if (mounted && request == adviceRequest) {
-      setState(() {
-        working = false;
-        advice = result;
-      });
+      final turn = await widget.onAssess(
+        assessmentPassage,
+        assessmentQuestion(),
+      );
+      if (mounted && request == adviceRequest) {
+        setState(() {
+          adviceId = turn?.id;
+          adviceError = turn == null ? tr.pleaseWait : null;
+        });
+        save();
+      }
+    } finally {
+      if (mounted && request == adviceRequest) setState(() => working = false);
     }
   }
 
@@ -344,7 +363,16 @@ class _StudyCoachState extends State<StudyCoach> {
         : tr.coachNumbers(missing.join(', '));
   }
 
+  StudyTurn? get savedReview =>
+      adviceId == null ? null : widget.savedAdvice(adviceId!);
+
   List<Widget> modelFeedback() => [
+    TextButton.icon(
+      onPressed: () =>
+          widget.onDiscuss(assessmentPassage, assessmentQuestion()),
+      icon: const Icon(Icons.forum_outlined, size: 16),
+      label: Text(tr.coachAgentReview),
+    ),
     if (widget.engine.profile.enabled || widget.engine.installed) ...[
       TextButton.icon(
         onPressed: working ? null : explain,
@@ -352,8 +380,21 @@ class _StudyCoachState extends State<StudyCoach> {
         label: Text(tr.coachGetAdvice),
       ),
       if (working) const LinearProgressIndicator(minHeight: 2),
-      if (advice case final text?)
-        DocumentText(text, baseUrl: widget.passage.url),
+    ],
+    if (adviceError case final message?) Text(message),
+    if (savedReview case final turn?) ...[
+      if (turn.reply.agent case final author?) label(author),
+      DocumentText(
+        turn.reply.text,
+        baseUrl: assessmentPassage.url,
+        citationCount: turn.reply.passages.length,
+        onCitation: (index) =>
+            showEvidencePassage(context, turn.reply.passages[index]),
+      ),
+      TextButton(
+        onPressed: () => widget.onOpenAdvice(turn),
+        child: Text(tr.historyResume),
+      ),
     ],
   ];
 

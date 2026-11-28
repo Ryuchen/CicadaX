@@ -74,7 +74,18 @@ class ModelSettings {
 
   ModelProfile forProvider(ApiProvider provider) =>
       profiles[provider] ?? ModelProfile(provider: provider);
-  ModelProfile get active => forProvider(selected);
+  ModelProfile get active {
+    final profile = forProvider(selected);
+    // A page reload clears the tab's credentials but preserves its settings.
+    if (kIsWeb && selected.needsKey && !profile.hasKey) {
+      return ModelProfile(
+        provider: selected,
+        base: profile.base,
+        model: profile.model,
+      );
+    }
+    return profile;
+  }
 
   factory ModelSettings._fromMap(Map<String, dynamic> data) {
     final selected = ApiProvider.values.byName(data['provider'] as String);

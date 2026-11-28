@@ -10,8 +10,14 @@ import 'language.dart';
 import 'visuals.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.engine, this.directory});
+  const SettingsPage({
+    super.key,
+    required this.engine,
+    this.directory,
+    this.onProfileChanged,
+  });
   final LocalTutor engine;
+  final VoidCallback? onProfileChanged;
   final Directory? directory;
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -61,7 +67,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void display(ModelSettings next) {
     settings = next;
     widget.engine.profile = next.active;
-    remote = next.active.enabled;
+    remote = next.forProvider(next.selected).enabled;
     displayProvider(next.selected);
     loaded = true;
   }
@@ -211,6 +217,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final id = model.text.trim();
     final token = keyInput.text.trim();
     if (remote && id.isEmpty) throw ApiFailure(tr.modelRequired);
+    if (remote && needsCredential) throw ApiFailure(tr.keyRequired);
     if (token.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
       throw ApiFailure(tr.invalidKey);
     }
@@ -234,6 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
       newKey: token,
     );
     widget.engine.profile = p.active;
+    if (mounted) widget.onProfileChanged?.call();
     if (mounted) {
       if (remote) {
         settings = p;
@@ -268,6 +276,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await run(() async {
       final next = await ModelSettings.forget(provider);
       widget.engine.profile = next.active;
+      if (mounted) widget.onProfileChanged?.call();
       if (mounted) {
         settings = next;
         if (provider == next.selected) remote = false;
@@ -377,6 +386,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       const SizedBox(height: 12),
+      if (provider == ApiProvider.custom)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(tr.customAgentGuide),
+        ),
       TextField(
         controller: base,
         enabled: !busy,

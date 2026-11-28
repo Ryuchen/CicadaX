@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backend/workbench.dart';
 import '../language.dart';
+import '../agent_handoff.dart';
 import '../study_controller.dart';
 import '../visuals.dart';
 
@@ -40,6 +41,8 @@ class TopicHistory extends StatelessWidget {
               turn.parent == null
                   ? '#${turn.id}'
                   : '#${turn.parent} → #${turn.id}',
+              ?turn.reply.agent,
+              if (turn.reply.imported) tr.importedReply,
               if (active) tr.historyActive,
             ].join(' · '),
             style: TextStyle(fontSize: 12, color: active ? teal : muted),
@@ -206,6 +209,23 @@ class TopicHistory extends StatelessWidget {
         if (notebook && entries.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(tr.historyPins, style: heading(16)),
+        ],
+        if (!notebook && store.handoffs.isNotEmpty) ...[
+          Text(tr.pendingAgentRequests, style: heading(16)),
+          for (final r in store.handoffs.values.toList().reversed)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(r.question),
+              subtitle: Text(r.title),
+              trailing: const Icon(Icons.move_to_inbox_outlined),
+              onTap: () async {
+                final turn = await showAgentRequest(context, controller, r);
+                final lesson = lookup(r.lesson);
+                if (context.mounted && turn != null && lesson != null) {
+                  onResume(lesson, turn);
+                }
+              },
+            ),
         ],
         ...entries,
       ],

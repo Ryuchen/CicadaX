@@ -33,6 +33,7 @@ class KnowledgeNode {
     this.topic,
     this.week,
     this.turn,
+    this.author,
   });
   final String id, label, body;
   final NodeKind kind;
@@ -41,6 +42,7 @@ class KnowledgeNode {
   final Lesson? lesson;
   final Passage? focus;
   final int? turn;
+  final String? author;
   final children = <String>{};
 
   Iterable<Passage> get evidence sync* {
@@ -365,6 +367,7 @@ class KnowledgeGraph {
           body: turn.reply.text,
           lesson: l,
           turn: turn.id,
+          author: turn.reply.agent,
         ),
       );
       if (turn.evidence case final p?) {

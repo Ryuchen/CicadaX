@@ -171,7 +171,13 @@ class _LearningMapState extends State<LearningMap> {
                                               children: [
                                                 Expanded(
                                                   child: Text(
-                                                    tr.turn(t.id),
+                                                    [
+                                                      tr.turn(t.id),
+                                                      ?t.reply.agent,
+                                                    ].join(' · '),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                     style: TextStyle(
                                                       fontSize: 11,
                                                       color:

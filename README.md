@@ -4,6 +4,8 @@
 
 CicadaX 的产品设计第一原则是 **Bring Your Own Agent + Bring Your Own Key**。学习者自主选择 Agent 和推理服务，掌握自己的密钥，随时可以回到原文核对回答。[产品设计原则](desktop/PRODUCT.md#产品设计第一原则)
 
+使用自己的 Agent 时，在「设置 → 大模型 API → 自定义地址」填写兼容接口、模型或 Agent 标识及所需密钥。也可以在底部输入问题，点「预览或交给其他 Agent」，勾选引文，决定是否附上当前分支的最近两轮问答，再复制材料。稍后从「历史话题 → 待回填的 Agent 回答」带回答案，引用和追问会接回原分支。[操作说明](desktop/README.md#用自己的-agent-学习)
+
 ## 本地 Web 学习工作台
 
 在一张可平移、缩放的纸质风格无限画布上探索 **Security for AI** 和 **AI for Security**。从主题展开课程、周报或题号，点击节点即可阅读原文，带着同一段证据向 Agent 追问。

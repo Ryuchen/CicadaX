@@ -48,6 +48,37 @@ class StudyController extends ChangeNotifier {
     await save();
   }
 
+  AgentRequest prepare(
+    Lesson lesson,
+    String question, {
+    Passage? focus,
+    String? nodeId,
+    bool agentMode = true,
+    bool newTopic = false,
+  }) {
+    final branch = graph(lesson.id);
+    final parent = newTopic ? null : branch.cursor;
+    final path = branch.path(parent);
+    return AgentRequest(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      lesson: lesson.id,
+      title: lesson.title,
+      question: question.trim(),
+      parent: parent,
+      node: nodeId,
+      focus: focus,
+      instruction: AgentRequest.teachingInstruction,
+      history: recentHistory(path),
+      sources: engine.knowledge.evidence(
+        lesson,
+        question.trim(),
+        path.reversed.take(2).toList().reversed.toList(),
+        focus,
+        selectedOnly: agentMode,
+      ),
+    );
+  }
+
   Future<void> ask(
     Lesson lesson,
     String input, {
@@ -55,51 +86,110 @@ class StudyController extends ChangeNotifier {
     String? nodeId,
     bool agentMode = false,
   }) async {
-    final q = input.trim();
-    if (q.isEmpty || workingLesson != null) return;
+    if (input.trim().isEmpty || workingLesson != null) return;
+    final packet = prepare(
+      lesson,
+      input,
+      focus: focus,
+      nodeId: nodeId,
+      agentMode: agentMode,
+    );
+    await answer(lesson, packet, agentMode: agentMode);
+  }
+
+  Future<StudyTurn?> answer(
+    Lesson lesson,
+    AgentRequest packet, {
+    bool agentMode = true,
+  }) async {
+    if (workingLesson != null || lesson.id != packet.lesson) return null;
     final g = graph(lesson.id);
-    final anchor = g.cursor;
     workingLesson = lesson.id;
-    workingParent = anchor;
-    workingQuestion = q;
+    workingParent = packet.parent;
+    workingQuestion = packet.question;
+    final sender = engine.providerLabel;
     notifyListeners();
-    List<Passage> sources = const [];
     TutorReply reply;
-    final history = g.path(anchor).reversed.take(2).toList().reversed.toList();
     try {
-      sources = engine.knowledge.evidence(
-        lesson,
-        q,
-        history,
-        focus,
-        selectedOnly: agentMode,
-      );
       reply = await engine.ask(
         lesson,
-        q,
-        history: history,
-        sources: sources,
+        packet.question,
+        history: [for (final t in packet.history) g.turns[t.id]!],
+        sources: packet.sources,
         evidenceAnswer: agentMode,
+        request: packet,
       );
     } on ApiFailure catch (error) {
-      reply = TutorReply(error.message, sources, false);
+      reply = TutorReply(error.message, packet.sources, false, agent: sender);
     } catch (_) {
-      reply = TutorReply(tr.inferenceFailed, sources, false);
+      reply = TutorReply(
+        tr.inferenceFailed,
+        packet.sources,
+        false,
+        agent: sender,
+      );
     }
-    if (_closed) return;
-    g.append(
-      anchor,
-      q,
-      reply,
-      nodeId: nodeId,
-      evidence: focus,
-      contextTurns: agentMode ? [for (final t in history) t.id] : null,
-    );
+    if (_closed) return null;
     workingLesson = null;
     workingQuestion = null;
     workingParent = null;
+    return record(packet, reply, agentMode: agentMode);
+  }
+
+  Future<StudyTurn> record(
+    AgentRequest packet,
+    TutorReply reply, {
+    bool agentMode = true,
+  }) async {
+    final turn = graph(packet.lesson).append(
+      packet.parent,
+      packet.question,
+      reply,
+      nodeId: packet.node,
+      evidence: packet.focus,
+      contextTurns: agentMode ? [for (final t in packet.history) t.id] : null,
+    );
     notifyListeners();
     await save();
+    return turn;
+  }
+
+  Future<void> keepHandoff(AgentRequest packet) async {
+    store.handoffs[packet.id] = packet;
+    notifyListeners();
+    await save();
+  }
+
+  Future<void> discardHandoff(String id) async {
+    store.handoffs.remove(id);
+    notifyListeners();
+    await save();
+  }
+
+  Future<StudyTurn?> importReply(
+    AgentRequest packet,
+    String agent,
+    String text,
+  ) async {
+    final saved = store.handoffs[packet.id];
+    if (saved == null ||
+        agent.trim().isEmpty ||
+        text.trim().isEmpty ||
+        !validSourceLabels(text, saved.sources.length)) {
+      return null;
+    }
+    store.handoffs.remove(packet.id);
+    store.externalAgentName = agent.trim();
+    return record(
+      saved,
+      TutorReply(
+        text.trim(),
+        saved.sources,
+        true,
+        agent: agent.trim(),
+        imported: true,
+      ),
+    );
   }
 
   @override

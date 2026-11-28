@@ -79,6 +79,8 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
         field(tr.cardFile, path)
       else if (record.source == RecordSource.curriculum)
         field(tr.cardFile, 'docs/learn/en.json'),
+      if (record.node.author case final author?)
+        field(tr.externalAgentName, author),
       if (record.week case final week?) field(tr.cardWeek, week),
       if (record.topic case final topic?) field(tr.cardTopic, topic.$2),
       field(tr.cardPath, record.lineage.map((n) => n.label).join(' › ')),

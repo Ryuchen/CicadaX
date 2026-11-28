@@ -1,3 +1,4 @@
+import 'agent_handoff.dart';
 import 'document_text.dart';
 import 'language.dart';
 
@@ -8,6 +9,30 @@ import 'visuals.dart';
 import 'source_links.dart';
 import 'study_controller.dart';
 
+Future<void> showEvidencePassage(BuildContext context, Passage p) =>
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text([if (p.origin != null) p.origin!, p.title].join(" · ")),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: DocumentText(p.text, baseUrl: p.url),
+        ),
+        actions: [
+          if (p.url != null)
+            TextButton(
+              onPressed: () => openStudySource(context, p.url!),
+              child: Text(tr.openOriginal),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr.close),
+          ),
+        ],
+      ),
+    );
+
 class TutorPane extends StatefulWidget {
   const TutorPane({
     super.key,
@@ -16,10 +41,15 @@ class TutorPane extends StatefulWidget {
     required this.openMap,
     this.evidence,
     this.agentMode = false,
+    this.draft,
+    this.onSettings,
+    this.onDraftConsumed,
     this.nodeId,
     this.showPassage,
     this.onResumeTurn,
   });
+  final String? draft;
+  final VoidCallback? onSettings, onDraftConsumed;
   final ValueChanged<StudyTurn>? onResumeTurn;
   final Lesson lesson;
   final StudyController controller;
@@ -34,6 +64,9 @@ class TutorPane extends StatefulWidget {
 
 class _TutorPaneState extends State<TutorPane> {
   final focus = FocusNode();
+  Passage? resumedEvidence;
+  bool resumed = false;
+  Passage? get selection => resumed ? resumedEvidence : widget.evidence;
   final input = TextEditingController();
   final scroll = ScrollController();
   StudyGraph get graph => widget.controller.graph(widget.lesson.id);
@@ -54,6 +87,7 @@ class _TutorPaneState extends State<TutorPane> {
   @override
   void initState() {
     super.initState();
+    input.text = widget.draft ?? '';
     if (widget.agentMode && graph.cursor != null) toEnd();
   }
 
@@ -70,36 +104,55 @@ class _TutorPaneState extends State<TutorPane> {
   Future<void> ask(String raw) async {
     final question = raw.trim();
     if (question.isEmpty || widget.controller.workingLesson != null) return;
+    widget.onDraftConsumed?.call();
     input.clear();
     await widget.controller.ask(
       widget.lesson,
       question,
-      focus: widget.evidence,
+      focus: selection,
       nodeId: widget.nodeId,
-      agentMode: widget.agentMode,
+      agentMode: true,
     );
     if (mounted) toEnd();
   }
 
-  void passage(Passage p) => showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      scrollable: true,
-      title: Text([if (p.origin != null) p.origin!, p.title].join(" · ")),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: DocumentText(p.text, baseUrl: p.url),
-      ),
-      actions: [
-        if (p.url != null)
-          TextButton(
-            onPressed: () => openStudySource(context, p.url!),
-            child: Text(tr.openOriginal),
-          ),
-        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr.close)),
-      ],
-    ),
-  );
+  Future<void> review([AgentRequest? pending]) async {
+    final q = input.text.trim();
+    if (pending == null && q.isEmpty) {
+      focus.requestFocus();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.enterAgentQuestion)));
+      return;
+    }
+    final packet =
+        pending ??
+        widget.controller.prepare(
+          widget.lesson,
+          q,
+          focus: selection,
+          nodeId: widget.nodeId,
+          agentMode: true,
+        );
+    final turn = await showAgentRequest(
+      context,
+      widget.controller,
+      packet,
+      lesson: widget.lesson,
+    );
+    if (!mounted) return;
+    if (turn != null) {
+      if (input.text.trim() == q && pending == null) {
+        input.clear();
+        widget.onDraftConsumed?.call();
+      }
+      if (widget.onResumeTurn != null) {
+        widget.onResumeTurn!(turn);
+      } else {
+        await widget.controller.select(widget.lesson.id, turn.id);
+        if (mounted) toEnd();
+      }
+    }
+  }
 
   void citation(StudyTurn turn, int index) {
     if (index < 0 || index >= turn.reply.passages.length) return;
@@ -107,7 +160,7 @@ class _TutorPaneState extends State<TutorPane> {
     if (widget.showPassage case final show?) {
       show(p, turn.id, index);
     } else {
-      passage(p);
+      showEvidencePassage(context, p);
     }
   }
 
@@ -152,9 +205,15 @@ class _TutorPaneState extends State<TutorPane> {
                 ],
               ),
             ),
-          if (widget.evidence case final p?)
+          if (selection case final p?)
             InkWell(
-              onTap: () => widget.showPassage?.call(p),
+              onTap: () {
+                if (widget.showPassage != null) {
+                  widget.showPassage!(p);
+                } else {
+                  showEvidencePassage(context, p);
+                }
+              },
               child: Container(
                 color: const Color(0xffffe8ae),
                 padding: const EdgeInsets.symmetric(
@@ -256,35 +315,32 @@ class _TutorPaneState extends State<TutorPane> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (widget.agentMode)
-                    DocumentText(
-                      turn.reply.text,
-                      baseUrl: turn.evidence?.url,
-                      citationCount: turn.reply.passages.length,
-                      onCitation: (i) => citation(turn, i),
-                    )
-                  else
-                    SelectableText(
-                      turn.reply.text,
-                      style: const TextStyle(
-                        color: ink,
-                        fontSize: 14,
-                        height: 1.5,
+                  if (turn.reply.agent case final author?)
+                    Text(
+                      [
+                        author,
+                        if (turn.reply.imported) tr.importedReply,
+                      ].join(' · '),
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  DocumentText(
+                    turn.reply.text,
+                    baseUrl: turn.evidence?.url,
+                    citationCount: turn.reply.passages.length,
+                    onCitation: (i) => citation(turn, i),
+                  ),
+                  if (turn.contextTurns case final ids?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        ids.isEmpty
+                            ? tr.agentNoHistory
+                            : tr.agentHistory(
+                                ids.map((id) => '#$id').join(' → '),
+                              ),
+                        style: const TextStyle(color: muted, fontSize: 12),
                       ),
                     ),
-                  if (widget.agentMode)
-                    if (turn.contextTurns case final ids?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          ids.isEmpty
-                              ? tr.agentNoHistory
-                              : tr.agentHistory(
-                                  ids.map((id) => '#$id').join(' → '),
-                                ),
-                          style: const TextStyle(color: muted, fontSize: 12),
-                        ),
-                      ),
                   const SizedBox(height: 12),
                   Text(
                     turn.reply.generated
@@ -318,6 +374,12 @@ class _TutorPaneState extends State<TutorPane> {
                           if (widget.onResumeTurn case final resume?) {
                             resume(turn);
                           } else {
+                            setState(() {
+                              resumed = true;
+                              resumedEvidence =
+                                  turn.evidence ??
+                                  turn.reply.passages.firstOrNull;
+                            });
                             widget.controller.select(widget.lesson.id, turn.id);
                             focus.requestFocus();
                           }
@@ -388,9 +450,48 @@ class _TutorPaneState extends State<TutorPane> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  widget.controller.engine.providerLabel,
-                  style: const TextStyle(color: muted, fontSize: 11),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.controller.engine.providerLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: muted, fontSize: 11),
+                      ),
+                    ),
+                    if (widget.onSettings != null)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: tr.agentSettings,
+                        icon: const Icon(Icons.tune, size: 17),
+                        onPressed: widget.onSettings,
+                      ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: tr.reviewAgentRequest,
+                      icon: const Icon(Icons.ios_share, size: 17),
+                      onPressed: () => review(),
+                    ),
+                    if (widget.controller.store.handoffs.values.any(
+                      (r) => r.lesson == widget.lesson.id,
+                    ))
+                      PopupMenuButton<AgentRequest>(
+                        tooltip: tr.pendingAgentRequests,
+                        icon: const Icon(
+                          Icons.move_to_inbox_outlined,
+                          size: 17,
+                        ),
+                        onSelected: review,
+                        itemBuilder: (_) => [
+                          for (final r
+                              in widget.controller.store.handoffs.values.where(
+                                (r) => r.lesson == widget.lesson.id,
+                              ))
+                            PopupMenuItem(value: r, child: Text(r.question)),
+                        ],
+                      ),
+                  ],
                 ),
               ],
             ),

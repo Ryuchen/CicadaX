@@ -126,7 +126,14 @@ TutorReply _extractAnswer(
   List<StudyTurn> history,
 ) {
   final ranked = _rankSentences(sources, question, history);
-  if (ranked.isEmpty) return TutorReply(tr.agentInsufficient, sources, false);
+  if (ranked.isEmpty) {
+    return TutorReply(
+      tr.agentInsufficient,
+      sources,
+      false,
+      agent: tr.offlineLookup,
+    );
+  }
   final seen = <String>{};
   final best =
       ranked
@@ -141,7 +148,7 @@ TutorReply _extractAnswer(
               : a.start.compareTo(b.start),
         );
   final answer = best.map((s) => '${s.text} [S${s.source + 1}]').join('\n\n');
-  return TutorReply(answer, sources, false);
+  return TutorReply(answer, sources, false, agent: tr.offlineLookup);
 }
 
 // Keep inference bounded, including when a learner attaches an entire document.
