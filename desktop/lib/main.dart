@@ -59,6 +59,32 @@ class WorkbenchApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: paper,
         dividerColor: line,
+        appBarTheme: const AppBarThemeData(
+          centerTitle: false,
+          backgroundColor: paper,
+          foregroundColor: ink,
+          scrolledUnderElevation: 0,
+          shape: Border(bottom: BorderSide(color: line)),
+          titleTextStyle: TextStyle(
+            color: ink,
+            fontSize: 21,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        inputDecorationTheme: InputDecorationThemeData(
+          filled: true,
+          fillColor: Colors.white,
+          helperMaxLines: 3,
+          labelStyle: const TextStyle(color: muted),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xff9aafa4)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: teal, width: 2),
+          ),
+        ),
       ),
       home: const Workspace(),
     ),

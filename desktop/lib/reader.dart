@@ -33,168 +33,202 @@ class _ReaderState extends State<Reader> {
     final lesson = widget.lesson;
     return LayoutBuilder(
       builder: (ctx, box) => SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            box.maxWidth > 580 ? 40 : 23,
-            28,
-            box.maxWidth > 580 ? 40 : 23,
-            34,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 804),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                box.maxWidth > 580 ? 40 : 23,
+                28,
+                box.maxWidth > 580 ? 40 : 23,
+                34,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      Text(
+                        tr.lessonNumber(widget.index + 1),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: teal,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      const Text(' / ', style: TextStyle(color: muted)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          lesson.track,
+                          style: const TextStyle(color: muted),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: tr.editNote,
+                        icon: const Icon(Icons.edit_note, size: 22),
+                        onPressed: widget.onNote,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    tr.lessonNumber(widget.index + 1),
+                    lesson.title,
+                    style: heading(box.maxWidth > 570 ? 45 : 36),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    lesson.lead,
                     style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: teal,
+                      fontSize: 17,
+                      color: muted,
+                      height: 1.48,
                     ),
                   ),
-                  const SizedBox(width: 9),
-                  const Text(' / ', style: TextStyle(color: muted)),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      lesson.track,
-                      style: const TextStyle(color: muted),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: tr.editNote,
-                    icon: const Icon(Icons.edit_note, size: 22),
-                    onPressed: widget.onNote,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(lesson.title, style: heading(box.maxWidth > 570 ? 45 : 36)),
-              const SizedBox(height: 12),
-              Text(
-                lesson.lead,
-                style: const TextStyle(
-                  fontSize: 17,
-                  color: muted,
-                  height: 1.48,
-                ),
-              ),
-              const SizedBox(height: 23),
-              FlowFigure(lesson.flow),
-              for (final p in lesson.sections) ...[
-                const SizedBox(height: 25),
-                Text(p.title, style: heading(24)),
-                const SizedBox(height: 8),
-                SelectableText(p.text, style: prose),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => widget.discuss(p),
-                    icon: const Icon(Icons.forum_outlined, size: 15),
-                    label: Text(tr.discussPassage),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 23),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: frost,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr.fieldExample,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: teal,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    SelectableText(lesson.scenario, style: prose),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(tr.checkUnderstanding, style: heading(24)),
-              const SizedBox(height: 9),
-              Text(lesson.question, style: prose),
-              const SizedBox(height: 8),
-              for (final (i, choice) in lesson.options.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
+                  const SizedBox(height: 23),
+                  FlowFigure(lesson.flow),
+                  for (final p in lesson.sections) ...[
+                    const SizedBox(height: 30),
+                    Text(p.title, style: heading(24)),
+                    const SizedBox(height: 8),
+                    SelectableText(p.text, style: prose),
+                    Align(
                       alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.all(12),
-                      minimumSize: const Size.fromHeight(42),
-                      backgroundColor: answer == i ? frost : paper,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(7),
+                      child: TextButton.icon(
+                        onPressed: () => widget.discuss(p),
+                        icon: const Icon(Icons.forum_outlined, size: 15),
+                        label: Text(tr.discussPassage),
                       ),
                     ),
-                    onPressed: () => setState(() => answer = i),
-                    child: Text(choice),
-                  ),
-                ),
-              if (answer != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    answer == lesson.correct
-                        ? tr.correctAnswer(lesson.reason)
-                        : tr.tryAgain,
-                    style: const TextStyle(
-                      color: teal,
-                      fontWeight: FontWeight.w600,
+                  ],
+                  const SizedBox(height: 23),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: frost,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr.fieldExample,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: teal,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(lesson.scenario, style: prose),
+                      ],
                     ),
                   ),
-                ),
-              if (answer != null)
-                TextButton.icon(
-                  onPressed: () => widget.discuss(
-                    Passage(
-                      tr.knowledgeCheck,
-                      tr.quizRecord(
-                        lesson.question,
-                        lesson.options[answer!],
-                        lesson.options[lesson.correct],
-                        lesson.reason,
+                  const SizedBox(height: 24),
+                  Text(tr.checkUnderstanding, style: heading(24)),
+                  const SizedBox(height: 9),
+                  Text(lesson.question, style: prose),
+                  const SizedBox(height: 8),
+                  for (final (i, choice) in lesson.options.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          side: BorderSide(color: answer == i ? teal : line),
+                          minimumSize: const Size.fromHeight(42),
+                          backgroundColor: answer == i ? frost : paper,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                        ),
+                        onPressed: () => setState(() => answer = i),
+                        child: Row(
+                          children: [
+                            Icon(
+                              answer == i
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                              size: 19,
+                              color: answer == i ? teal : muted,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                choice,
+                                style: const TextStyle(
+                                  color: ink,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  icon: const Icon(Icons.forum_outlined, size: 15),
-                  label: Text(tr.discussReason),
-                ),
-              const Divider(height: 38, color: line),
-              Text(
-                lesson.source,
-                style: const TextStyle(fontSize: 12, color: muted),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: widget.onComplete,
-                    icon: Icon(widget.done ? Icons.check_circle : Icons.check),
-                    label: Text(
-                      widget.done ? tr.undoComplete : tr.markComplete,
+                  if (answer != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: DeskNotice(
+                        answer == lesson.correct
+                            ? tr.correctAnswer(lesson.reason)
+                            : tr.tryAgain,
+                        tone: answer == lesson.correct
+                            ? NoticeTone.success
+                            : NoticeTone.error,
+                      ),
                     ),
-                  ),
-                  if (widget.onNext != null)
+                  if (answer != null)
                     TextButton.icon(
-                      onPressed: widget.onNext,
-                      icon: const Icon(Icons.arrow_forward, size: 16),
-                      label: Text(tr.nextLesson),
+                      onPressed: () => widget.discuss(
+                        Passage(
+                          tr.knowledgeCheck,
+                          tr.quizRecord(
+                            lesson.question,
+                            lesson.options[answer!],
+                            lesson.options[lesson.correct],
+                            lesson.reason,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.forum_outlined, size: 15),
+                      label: Text(tr.discussReason),
                     ),
+                  const Divider(height: 38, color: line),
+                  Text(
+                    lesson.source,
+                    style: const TextStyle(fontSize: 12, color: muted),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: widget.onComplete,
+                        icon: Icon(
+                          widget.done ? Icons.check_circle : Icons.check,
+                        ),
+                        label: Text(
+                          widget.done ? tr.undoComplete : tr.markComplete,
+                        ),
+                      ),
+                      if (widget.onNext != null)
+                        TextButton.icon(
+                          onPressed: widget.onNext,
+                          icon: const Icon(Icons.arrow_forward, size: 16),
+                          label: Text(tr.nextLesson),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

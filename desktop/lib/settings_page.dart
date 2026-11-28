@@ -28,6 +28,8 @@ class _SettingsPageState extends State<SettingsPage> {
   ModelProfile saved = const ModelProfile();
   bool remote = false, busy = true, loaded = false;
   String? status, catalogMessage;
+  NoticeTone statusTone = NoticeTone.information;
+  bool catalogFailed = false;
   ApiProvider provider = ApiProvider.openAI;
   String customBase = '', customModel = '';
   List<String> models = [];
@@ -74,7 +76,12 @@ class _SettingsPageState extends State<SettingsPage> {
       final p = await ModelProfile.read();
       if (mounted) setState(() => display(p));
     } on PlatformException {
-      if (mounted) setState(() => status = tr.keychainFailed);
+      if (mounted) {
+        setState(() {
+          status = tr.keychainFailed;
+          statusTone = NoticeTone.error;
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -86,6 +93,7 @@ class _SettingsPageState extends State<SettingsPage> {
     models = [];
     listing = false;
     keyEdited = false;
+    catalogFailed = false;
     catalogMessage = null;
   }
 
@@ -134,6 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() {
       listing = true;
       keyEdited = false;
+      catalogFailed = false;
       catalogMessage = null;
     });
     try {
@@ -150,6 +159,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted && revision == catalogRevision) {
         setState(() {
           models = [];
+          catalogFailed = true;
           catalogMessage = e.message;
         });
       }
@@ -177,13 +187,33 @@ class _SettingsPageState extends State<SettingsPage> {
     FocusScope.of(context).unfocus();
     try {
       final message = await task();
-      if (mounted) setState(() => status = message);
+      if (mounted) {
+        setState(() {
+          status = message;
+          statusTone = NoticeTone.success;
+        });
+      }
     } on ApiFailure catch (e) {
-      if (mounted) setState(() => status = e.message);
+      if (mounted) {
+        setState(() {
+          status = e.message;
+          statusTone = NoticeTone.error;
+        });
+      }
     } on PlatformException {
-      if (mounted) setState(() => status = tr.keychainFailed);
+      if (mounted) {
+        setState(() {
+          status = tr.keychainFailed;
+          statusTone = NoticeTone.error;
+        });
+      }
     } on FileSystemException {
-      if (mounted) setState(() => status = tr.storageFailed);
+      if (mounted) {
+        setState(() {
+          status = tr.storageFailed;
+          statusTone = NoticeTone.error;
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -256,271 +286,378 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  Widget languageControl() => DropdownButton<String>(
+    value: language.value.languageCode,
+    items: const [
+      DropdownMenuItem(value: 'zh', child: Text('简体中文')),
+      DropdownMenuItem(value: 'en', child: Text('English')),
+    ],
+    onChanged: busy
+        ? null
+        : (v) => run(() async {
+            if (v != null) {
+              await changeLanguage(widget.directory, Locale(v));
+              await widget.engine.initialize();
+            }
+            return null;
+          }),
+  );
+
+  Widget modeControl() => SegmentedButton<bool>(
+    segments: [
+      ButtonSegment(value: false, label: Text(tr.onDevice)),
+      ButtonSegment(value: true, label: Text(tr.modelApi)),
+    ],
+    selected: {remote},
+    onSelectionChanged: busy || !loaded
+        ? null
+        : (v) {
+            setState(() {
+              invalidateCatalog();
+              remote = v.single;
+              status = null;
+            });
+            if (remote) autoList();
+          },
+  );
+
+  Widget preferences({required bool horizontal}) {
+    final locale = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr.interfaceLanguage, style: heading(22)),
+        const SizedBox(height: 10),
+        languageControl(),
+      ],
+    );
+    final tutor = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr.tutorProvider, style: heading(22)),
+        const SizedBox(height: 10),
+        modeControl(),
+      ],
+    );
+    if (horizontal) {
+      return Wrap(spacing: 48, runSpacing: 16, children: [locale, tutor]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        locale,
+        const Divider(height: 36, color: line),
+        tutor,
+      ],
+    );
+  }
+
+  Widget apiFields() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      InputDecorator(
+        decoration: InputDecoration(
+          labelText: tr.provider,
+          border: const OutlineInputBorder(),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<ApiProvider>(
+            value: provider,
+            isExpanded: true,
+            isDense: true,
+            items: [
+              for (final p in ApiProvider.values)
+                DropdownMenuItem(
+                  value: p,
+                  child: Text(switch (p) {
+                    ApiProvider.openAI => 'OpenAI',
+                    ApiProvider.deepSeek => 'DeepSeek',
+                    ApiProvider.ollama => tr.localOllama,
+                    ApiProvider.custom => tr.customProvider,
+                  }),
+                ),
+            ],
+            onChanged: busy
+                ? null
+                : (p) {
+                    if (p != null) selectProvider(p);
+                  },
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (provider != ApiProvider.custom)
+        Row(
+          children: [
+            const Icon(Icons.link, size: 18, color: muted),
+            const SizedBox(width: 8),
+            Flexible(
+              child: SelectableText(
+                base.text,
+                style: const TextStyle(color: muted, fontSize: 14),
+              ),
+            ),
+          ],
+        )
+      else
+        TextField(
+          controller: base,
+          enabled: !busy,
+          readOnly: provider != ApiProvider.custom,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: tr.apiBase,
+            hintText: 'https://example.com/v1',
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {
+            invalidateCatalog();
+            keyInput.clear();
+            model.clear();
+            status = null;
+          }),
+        ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: keyInput,
+        focusNode: keyFocus,
+        enabled: !busy,
+        obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: tr.apiKey,
+          helperText: saved.hasKey && sameBase ? tr.savedKey : tr.optionalKey,
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (_) => setState(() {
+          invalidateCatalog();
+          keyEdited = true;
+          status = null;
+        }),
+        onSubmitted: (_) {
+          keyEdited = false;
+          autoList();
+        },
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: tr.availableModels,
+                border: const OutlineInputBorder(),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  isDense: true,
+                  menuMaxHeight: 340,
+                  value: models.contains(model.text) ? model.text : null,
+                  hint: Text(listing ? tr.loadingModels : tr.selectModel),
+                  items: [
+                    for (final id in models)
+                      DropdownMenuItem(
+                        value: id,
+                        child: Text(
+                          id,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: busy || models.isEmpty
+                      ? null
+                      : (id) {
+                          if (id != null) {
+                            setState(() {
+                              model.text = id;
+                              status = null;
+                            });
+                          }
+                        },
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: tr.refreshModels,
+            icon: listing
+                ? const SizedBox.square(
+                    dimension: 19,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            onPressed:
+                busy || listing || needsCredential || base.text.trim().isEmpty
+                ? null
+                : fetchModels,
+          ),
+        ],
+      ),
+      if (needsCredential || catalogMessage != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: DeskNotice(
+            needsCredential ? tr.keyForList : catalogMessage!,
+            tone: catalogFailed ? NoticeTone.error : NoticeTone.information,
+          ),
+        ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: model,
+        enabled: !busy,
+        autocorrect: false,
+        decoration: InputDecoration(
+          labelText: tr.modelId,
+          helperText: tr.manualModel,
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (_) => setState(() => status = null),
+      ),
+      const SizedBox(height: 12),
+    ],
+  );
+  Widget actions() => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: paper,
+      border: Border(top: BorderSide(color: line)),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1056),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (busy) const LinearProgressIndicator(minHeight: 2),
+                if (status != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: DeskNotice(status!, tone: statusTone),
+                  ),
+                if (remote && loaded)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      tr.probeDetail,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    if (saved.base.isNotEmpty)
+                      TextButton(
+                        onPressed: busy ? null : forget,
+                        child: Text(tr.forgetProfile),
+                      ),
+                    if (remote && loaded)
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : () => submit(probe: true),
+                        icon: const Icon(Icons.sync, size: 16),
+                        label: Text(tr.testConnection),
+                      ),
+                    if (loaded)
+                      FilledButton(
+                        onPressed: busy ? null : () => submit(probe: false),
+                        child: Text(tr.saveSettings),
+                      )
+                    else
+                      TextButton(
+                        onPressed: busy ? null : reload,
+                        child: Text(tr.retry),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: Scaffold(
       appBar: AppBar(title: Text(tr.settings)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(28, 12, 28, 30),
-        children: [
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 660),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(tr.interfaceLanguage, style: heading(22)),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: DropdownButton<String>(
-                      value: language.value.languageCode,
-                      items: const [
-                        DropdownMenuItem(value: 'zh', child: Text('简体中文')),
-                        DropdownMenuItem(value: 'en', child: Text('English')),
-                      ],
-                      onChanged: busy
-                          ? null
-                          : (v) => run(() async {
-                              if (v != null) {
-                                await changeLanguage(
-                                  widget.directory,
-                                  Locale(v),
-                                );
-                                await widget.engine.initialize();
-                              }
-                              return null;
-                            }),
-                    ),
-                  ),
-                  const Divider(height: 32),
-                  Text(tr.tutorProvider, style: heading(22)),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: SegmentedButton<bool>(
-                      segments: [
-                        ButtonSegment(value: false, label: Text(tr.onDevice)),
-                        ButtonSegment(value: true, label: Text(tr.modelApi)),
-                      ],
-                      selected: {remote},
-                      onSelectionChanged: busy || !loaded
-                          ? null
-                          : (v) {
-                              setState(() {
-                                invalidateCatalog();
-                                remote = v.single;
-                                status = null;
-                              });
-                              if (remote) autoList();
-                            },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (!remote)
-                    Text(
-                      widget.engine.installed
-                          ? tr.systemModel
-                          : tr.offlineLookup,
-                    ),
-                  if (remote) ...[
-                    Text(tr.apiScope),
-                    const SizedBox(height: 16),
-                    InputDecorator(
-                      decoration: InputDecoration(
-                        labelText: tr.provider,
-                        border: const OutlineInputBorder(),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<ApiProvider>(
-                          value: provider,
-                          isExpanded: true,
-                          isDense: true,
-                          items: [
-                            for (final p in ApiProvider.values)
-                              DropdownMenuItem(
-                                value: p,
-                                child: Text(switch (p) {
-                                  ApiProvider.openAI => 'OpenAI',
-                                  ApiProvider.deepSeek => 'DeepSeek',
-                                  ApiProvider.ollama => tr.localOllama,
-                                  ApiProvider.custom => tr.customProvider,
-                                }),
-                              ),
-                          ],
-                          onChanged: busy
-                              ? null
-                              : (p) {
-                                  if (p != null) selectProvider(p);
-                                },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: base,
-                      enabled: !busy,
-                      readOnly: provider != ApiProvider.custom,
-                      autocorrect: false,
-                      decoration: InputDecoration(
-                        labelText: tr.apiBase,
-                        hintText: 'https://example.com/v1',
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (_) => setState(() {
-                        invalidateCatalog();
-                        keyInput.clear();
-                        model.clear();
-                        status = null;
-                      }),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: keyInput,
-                      focusNode: keyFocus,
-                      enabled: !busy,
-                      obscureText: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        labelText: tr.apiKey,
-                        helperText: saved.hasKey && sameBase
-                            ? tr.savedKey
-                            : tr.optionalKey,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (_) => setState(() {
-                        invalidateCatalog();
-                        keyEdited = true;
-                        status = null;
-                      }),
-                      onSubmitted: (_) {
-                        keyEdited = false;
-                        autoList();
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InputDecorator(
-                            decoration: InputDecoration(
-                              labelText: tr.availableModels,
-                              border: const OutlineInputBorder(),
-                            ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<String>(
-                                isExpanded: true,
-                                isDense: true,
-                                menuMaxHeight: 340,
-                                value: models.contains(model.text)
-                                    ? model.text
-                                    : null,
-                                hint: Text(
-                                  listing ? tr.loadingModels : tr.selectModel,
-                                ),
-                                items: [
-                                  for (final id in models)
-                                    DropdownMenuItem(
-                                      value: id,
-                                      child: Text(
-                                        id,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
+      bottomNavigationBar: actions(),
+      body: LayoutBuilder(
+        builder: (ctx, box) {
+          final wide =
+              box.maxWidth >= 920 &&
+              MediaQuery.textScalerOf(ctx).scale(16) <= 21;
+          final form = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(remote ? tr.apiConnection : tr.onDevice, style: heading(27)),
+              const SizedBox(height: 16),
+              if (remote)
+                apiFields()
+              else
+                DeskNotice(
+                  widget.engine.installed ? tr.systemModel : tr.offlineLookup,
+                ),
+            ],
+          );
+          return SingleChildScrollView(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1056),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(24, wide ? 38 : 22, 24, 24),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 272,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  preferences(horizontal: false),
+                                  if (remote) ...[
+                                    const SizedBox(height: 24),
+                                    DeskNotice(tr.apiScope),
+                                  ],
                                 ],
-                                onChanged: busy || models.isEmpty
-                                    ? null
-                                    : (id) {
-                                        if (id != null) {
-                                          setState(() {
-                                            model.text = id;
-                                            status = null;
-                                          });
-                                        }
-                                      },
                               ),
                             ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: tr.refreshModels,
-                          icon: const Icon(Icons.refresh),
-                          onPressed:
-                              busy ||
-                                  listing ||
-                                  needsCredential ||
-                                  base.text.trim().isEmpty
-                              ? null
-                              : fetchModels,
-                        ),
-                      ],
-                    ),
-                    if (needsCredential || catalogMessage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          needsCredential ? tr.keyForList : catalogMessage!,
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: model,
-                      enabled: !busy,
-                      autocorrect: false,
-                      decoration: InputDecoration(
-                        labelText: tr.modelId,
-                        helperText: tr.manualModel,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (_) => setState(() => status = null),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(tr.probeDetail, style: const TextStyle(color: muted)),
-                  ],
-                  const SizedBox(height: 16),
-                  if (busy) const LinearProgressIndicator(minHeight: 2),
-                  if (status != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        status!,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      if (loaded)
-                        FilledButton(
-                          onPressed: busy ? null : () => submit(probe: false),
-                          child: Text(tr.saveSettings),
+                            const SizedBox(width: 48),
+                            Expanded(child: form),
+                          ],
                         )
-                      else
-                        TextButton(
-                          onPressed: busy ? null : reload,
-                          child: Text(tr.retry),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            preferences(horizontal: true),
+                            const Divider(height: 30, color: line),
+                            if (remote) ...[
+                              DeskNotice(tr.apiScope),
+                              const SizedBox(height: 16),
+                            ],
+                            form,
+                          ],
                         ),
-                      if (remote && loaded)
-                        OutlinedButton(
-                          onPressed: busy ? null : () => submit(probe: true),
-                          child: Text(tr.testConnection),
-                        ),
-                      if (saved.base.isNotEmpty)
-                        TextButton(
-                          onPressed: busy ? null : forget,
-                          child: Text(tr.forgetProfile),
-                        ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     ),
   );

@@ -73,85 +73,109 @@ class FlowFigure extends StatelessWidget {
   final List<String> labels;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 17),
     decoration: BoxDecoration(
       color: ocean,
       borderRadius: BorderRadius.circular(10),
     ),
-    child: CustomPaint(
-      painter: _Grid(),
-      child: Row(
-        children: [
-          for (int i = 0; i < labels.length; i++) ...[
-            if (i > 0)
-              const Expanded(
-                child: Row(
-                  children: [
-                    Expanded(child: Divider(color: Color(0xff80b5a9))),
-                    Icon(
-                      Icons.chevron_right,
-                      size: 14,
-                      color: Color(0xffa9d9ca),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              flex: 3,
-              child: Column(
-                children: [
-                  Container(
-                    height: 40,
-                    width: 46,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xff83b7a9)),
-                      borderRadius: BorderRadius.circular(8),
-                      color: const Color(0xff1c5052),
-                    ),
-                    child: Icon(
-                      [
-                        Icons.layers_outlined,
-                        Icons.tune,
-                        Icons.fact_check_outlined,
-                      ][i],
-                      color: const Color(0xffd2f0d9),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+    child: Row(
+      children: [
+        for (final (i, label) in labels.indexed) ...[
+          if (i > 0)
+            const ExcludeSemantics(
+              child: Icon(
+                Icons.chevron_right,
+                size: 17,
+                color: Color(0xff94c3b4),
               ),
             ),
-          ],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  [
+                    Icons.layers_outlined,
+                    Icons.tune,
+                    Icons.fact_check_outlined,
+                  ][i],
+                  size: 22,
+                  color: const Color(0xffbfe7d4),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
-      ),
+      ],
     ),
   );
 }
 
-class _Grid extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = const Color(0xff326063);
-    for (double x = 1; x < size.width; x += 12) {
-      for (double y = 1; y < size.height; y += 12) {
-        canvas.drawCircle(Offset(x, y), 0.65, p);
-      }
-    }
-  }
+enum NoticeTone { information, success, error }
 
+class DeskNotice extends StatelessWidget {
+  const DeskNotice(
+    this.message, {
+    super.key,
+    this.tone = NoticeTone.information,
+  });
+  final String message;
+  final NoticeTone tone;
   @override
-  bool shouldRepaint(_Grid old) => false;
+  Widget build(BuildContext context) {
+    final (icon, foreground, background) = switch (tone) {
+      NoticeTone.information => (Icons.info_outline, muted, frost),
+      NoticeTone.success => (
+        Icons.check_circle_outline,
+        teal,
+        const Color(0xffe6f3e9),
+      ),
+      NoticeTone.error => (
+        Icons.error_outline,
+        const Color(0xff873b29),
+        const Color(0xffffeee6),
+      ),
+    };
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: foreground),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(
+                    color: foreground,
+                    height: 1.4,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 TextStyle heading(double size) => TextStyle(

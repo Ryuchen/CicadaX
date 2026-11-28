@@ -158,5 +158,6 @@
   "keyForList": "输入 API 密钥后按回车，或点击刷新获取模型。",
   "manualModel": "从上方选择对话模型，或在此手动输入模型标识。",
   "modelListEmpty": "服务返回的模型列表为空。",
-  "modelListFormat": "无法读取模型列表，可手动输入模型标识。"
+  "modelListFormat": "无法读取模型列表，可手动输入模型标识。",
+  "apiConnection": "API 连接"
 }

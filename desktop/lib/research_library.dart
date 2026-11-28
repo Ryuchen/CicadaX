@@ -147,6 +147,10 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
         rows.where((c) => c['id'] == query).firstOrNull ??
         rows.firstOrNull;
     final items = chosen == null ? <CaseEvidence>[] : r.evidence(chosen);
+    final groups = <(String, String), List<CaseEvidence>>{};
+    for (final item in items) {
+      groups.putIfAbsent((item.method, item.criterion), () => []).add(item);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -208,52 +212,57 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
               items.map((i) => i.paperId).toSet().length,
             ),
           ),
-          for (final item in items)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: teal,
-                        ),
-                      ),
-                      Text(item.criterion),
-                      const SizedBox(height: 8),
-                      Text(item.paper['title'], style: heading(20)),
-                      SelectableText(
-                        tr.citation(
-                          item.paperId,
-                          item.locator,
-                          item.record['signal'],
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 10,
-                        children: [
-                          TextButton.icon(
-                            onPressed: () => openStudySource(context, item.url),
-                            icon: const Icon(Icons.north_east, size: 16),
-                            label: Text(tr.paperEvidence),
-                          ),
-                          TextButton.icon(
-                            onPressed: retrieving ? null : () => discuss(item),
-                            icon: const Icon(Icons.call_split, size: 16),
-                            label: Text(tr.discussEvidence),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+          for (final group in groups.values) ...[
+            const SizedBox(height: 24),
+            Text(
+              group.first.name,
+              style: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                color: teal,
               ),
             ),
+            const SizedBox(height: 5),
+            Text(
+              group.first.criterion,
+              style: const TextStyle(color: muted, fontSize: 15, height: 1.45),
+            ),
+            const Divider(height: 20, color: line),
+            for (final item in group)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.paper['title'], style: heading(22)),
+                    const SizedBox(height: 5),
+                    SelectableText(
+                      tr.citation(
+                        item.paperId,
+                        item.locator,
+                        item.record['signal'],
+                      ),
+                      style: const TextStyle(color: muted, height: 1.4),
+                    ),
+                    Wrap(
+                      spacing: 10,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => openStudySource(context, item.url),
+                          icon: const Icon(Icons.north_east, size: 15),
+                          label: Text(tr.paperEvidence),
+                        ),
+                        TextButton.icon(
+                          onPressed: retrieving ? null : () => discuss(item),
+                          icon: const Icon(Icons.call_split, size: 15),
+                          label: Text(tr.discussEvidence),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ],
     );
@@ -262,6 +271,15 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
   @override
   Widget build(BuildContext context) {
     final r = report;
+    final localizations = MaterialLocalizations.of(context);
+    final instant = r == null ? null : DateTime.parse(r.stamp).toLocal();
+    final date = instant == null
+        ? ''
+        : '${localizations.formatMediumDate(instant)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(instant))} ${instant.timeZoneName}';
+    final inset = ((MediaQuery.sizeOf(context).width - 920) / 2).clamp(
+      24.0,
+      double.infinity,
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(tr.weeklyResearch),
@@ -279,7 +297,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
             const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+              padding: EdgeInsets.fromLTRB(inset, 22, inset, 32),
               children: [
                 if (r != null) ...[
                   Wrap(
@@ -304,7 +322,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                   ),
                   Text(
                     tr.snapshot(
-                      r.stamp,
+                      date,
                       r.cases.length,
                       r.skills.length,
                       r.papers.length,
@@ -315,7 +333,10 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                     Text(tr.coverageWarning),
                 ],
                 if (notice.isNotEmpty)
-                  Text(notice, style: const TextStyle(color: muted)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: DeskNotice(notice),
+                  ),
                 if (retrieving) Text(tr.digestCheck),
                 const SizedBox(height: 16),
                 Wrap(
