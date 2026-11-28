@@ -1,4 +1,5 @@
 import 'document_text.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'language.dart';
@@ -80,7 +81,9 @@ class _ReaderState extends State<Reader> {
                   const SizedBox(height: 8),
                   Text(
                     lesson.title,
-                    style: heading(box.maxWidth > 570 ? 45 : 36),
+                    style: kIsWeb
+                        ? readingHeading(box.maxWidth < 570 ? 25 : 32)
+                        : heading(box.maxWidth > 570 ? 45 : 36),
                   ),
                   const SizedBox(height: 12),
                   Text(

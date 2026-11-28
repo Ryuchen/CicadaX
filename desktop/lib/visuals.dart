@@ -186,4 +186,8 @@ TextStyle heading(double size) => TextStyle(
   height: 1.13,
   letterSpacing: -0.7,
 );
+TextStyle readingHeading(double size) =>
+    heading(size)
+        .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0, height: 1.32);
+
 const prose = TextStyle(fontSize: 16, height: 1.58, color: ink);

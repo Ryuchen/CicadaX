@@ -58,14 +58,17 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
   );
 
   Widget source() => ListView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
     children: [
+      if (record.source == RecordSource.localMarkdown)
+        DocumentText('## ${record.node.label}', baseUrl: record.url)
+      else
+        SelectableText(record.node.label, style: readingHeading(22)),
+      const SizedBox(height: 8),
       Text(
         '${tr.cardOrigin(record.source.name)} · ${tr.cardKind(record.node.kind.name)}',
         style: const TextStyle(color: teal, fontWeight: FontWeight.w600),
       ),
-      const SizedBox(height: 6),
-      SelectableText(record.node.label, style: heading(21)),
       if (record.url case final url?)
         Align(
           alignment: Alignment.centerLeft,
@@ -84,8 +87,24 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
       if (record.week case final week?) field(tr.cardWeek, week),
       if (record.topic case final topic?) field(tr.cardTopic, topic.$2),
       field(tr.cardPath, record.lineage.map((n) => n.label).join(' › ')),
-      if (record.revision case final sha?) field(tr.cardVersion, sha),
-      field(tr.cardId, record.node.id),
+      const SizedBox(height: 18),
+      const Divider(height: 1, color: line),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        title: Text(tr.sourceIdentifiers, style: const TextStyle(color: muted)),
+        children: [
+          if (record.revision case final sha?)
+            field(
+              record.source == RecordSource.localMarkdown
+                  ? 'SHA-256'
+                  : tr.cardVersion,
+              sha,
+            ),
+          field(tr.cardId, record.node.id),
+          const SizedBox(height: 12),
+        ],
+      ),
     ],
   );
 

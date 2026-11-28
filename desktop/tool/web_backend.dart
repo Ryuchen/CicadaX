@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'package:cicadax/backend/document_outline.dart';
+import 'package:cicadax/backend/study_outline.dart';
 
 import 'package:cicadax/backend/paper_excerpt.dart';
 
@@ -209,6 +210,97 @@ Future<void> refreshDocuments() async {
     ..addAll(next);
 }
 
+final personalFiles = <String, ({File file, StudyOutline outline})>{};
+
+Future<String> studyIndex() async {
+  var path = Platform.environment['CICADAX_STUDY_DIR']?.trim();
+  final config = File('${desktop.path}/.cicadax-study-dir');
+  if ((path == null || path.isEmpty) && await config.exists()) {
+    path = (await config.readAsString()).trim();
+  }
+  if (path == null || path.isEmpty) {
+    personalFiles.clear();
+    return '[]';
+  }
+  final base = await Directory(path).resolveSymbolicLinks(),
+      library = studyDigest(base).substring(0, 20);
+  final rulesFile = File('$base/.cicadax-canvases.json');
+  final rules = <String, Set<String>>{};
+  if (await rulesFile.exists()) {
+    final config =
+        jsonDecode(await rulesFile.readAsString()) as Map<String, dynamic>;
+    for (final entry in config.entries) {
+      rules[entry.key] = Set<String>.from(entry.value as List);
+    }
+  }
+  final next = <String, ({File file, StudyOutline outline})>{};
+  Future<void> visit(Directory dir) async {
+    await for (final entry in dir.list(followLinks: false)) {
+      final relative = entry.path.substring(base.length + 1);
+      if (relative.split('/').last.startsWith('.')) continue;
+      if (entry is Directory) {
+        await visit(entry);
+      } else if (entry is File && relative.toLowerCase().endsWith('.md')) {
+        final titles = rules[relative];
+        if (titles?.isEmpty == true ||
+            await entry.resolveSymbolicLinks() != entry.path) {
+          continue;
+        }
+        final outline = outlineStudy(
+          library,
+          relative,
+          await entry.readAsString(),
+        );
+        for (final board
+            in titles == null ? [outline] : outline.sections(titles)) {
+          next[board.root] = (file: entry, outline: board);
+        }
+      }
+    }
+  }
+
+  await visit(Directory(base));
+  personalFiles
+    ..clear()
+    ..addAll(next);
+  return jsonEncode([
+    for (final item
+        in next.values.toList()..sort((a, b) {
+          final pathOrder = a.outline.path.compareTo(b.outline.path);
+          return pathOrder == 0
+              ? a.outline.startLine.compareTo(b.outline.startLine)
+              : pathOrder;
+        }))
+      item.outline.toJson(),
+  ]);
+}
+
+Future<String> studyFile(Uri uri) async {
+  final path = uri.queryParameters['path'],
+      library = uri.queryParameters['library'];
+  if (path == null || library == null) {
+    throw const FormatException('Unknown study file');
+  }
+  final item =
+      personalFiles[uri.queryParameters['root'] ??
+          studyFileRoot(library, path)];
+  if (item == null ||
+      item.outline.library != library ||
+      item.outline.path != path ||
+      await item.file.resolveSymbolicLinks() != item.file.path) {
+    throw const FormatException('Unknown study file');
+  }
+  final text = await item.file.readAsString();
+  final doc = item.outline;
+  if (studyDigest(text) != doc.revision) {
+    throw const FormatException('Study index is stale');
+  }
+  final body = doc.root == doc.fileRoot
+      ? text
+      : '${const LineSplitter().convert(text).sublist(doc.startLine, doc.endLine).join('\n')}\n';
+  return jsonEncode({'revision': doc.revision, 'text': body});
+}
+
 Future<String> documents(Uri uri) async {
   if (library.isEmpty || uri.path == '/doc-index' || uri.path == '/docs') {
     await indexDocuments();
@@ -331,6 +423,10 @@ Future<void> handle(HttpRequest req) async {
       case '/document':
       case '/doc-search':
         res.write(await documents(req.uri));
+      case '/study-canvases':
+        res.write(await studyIndex());
+      case '/study-file':
+        res.write(await studyFile(req.uri));
       case '/weeks':
         res.write(await weekly(null, online));
       case '/case-excerpt':

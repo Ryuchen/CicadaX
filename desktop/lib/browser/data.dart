@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../backend/repository_docs.dart';
 import '../backend/document_outline.dart';
+import '../backend/study_outline.dart';
 import '../backend/weekly_research.dart';
 import '../backend/workbench.dart';
 import 'platform.dart';
@@ -118,4 +119,45 @@ class BrowserDocs implements LazyDocumentSource {
       List<String>.from(jsonDecode(await data('doc-search', {'q': term})));
   @override
   void close() {}
+}
+
+class BrowserStudyLibrary implements StudyLibrary {
+  @override
+  final files = <String, StudyOutline>{};
+  final loading = <String, Future<void>>{};
+  @override
+  Future<void> refresh() async {
+    final rows = jsonDecode(await data('study-canvases')) as List;
+    final next = <String, StudyOutline>{};
+    for (final row in rows) {
+      final outline = StudyOutline.fromJson(row);
+      final old = files[outline.root];
+      next[outline.root] = old?.revision == outline.revision ? old! : outline;
+    }
+    files
+      ..clear()
+      ..addAll(next);
+  }
+
+  @override
+  Future<void> hydrate(StudyOutline doc) async {
+    if (doc.lines != null) return;
+    await (loading[doc.root] ??= _read(doc).whenComplete(() {
+      loading.remove(doc.root);
+    }));
+  }
+
+  Future<void> _read(StudyOutline doc) async {
+    final row = jsonDecode(
+      await data('study-file', {
+        'library': doc.library,
+        'path': doc.path,
+        'root': doc.root,
+      }),
+    );
+    if (row['revision'] != doc.revision) {
+      throw const FormatException('Study file changed');
+    }
+    doc.lines = const LineSplitter().convert(row['text'] as String);
+  }
 }

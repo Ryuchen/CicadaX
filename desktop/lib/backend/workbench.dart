@@ -85,6 +85,42 @@ class Lesson {
 }
 
 /// Serializes local learning records and replaces the file only after a complete write.
+class CanvasView {
+  CanvasView(Iterable<String> initial) : expanded = initial.toSet();
+  final Set<String> expanded;
+  final positions = <String, (double, double)>{};
+  (double, double, double)? camera;
+  String? selected;
+
+  void restore(Json data) {
+    selected = data['selected'] as String?;
+    if (data['expanded'] case final List values) {
+      expanded
+        ..clear()
+        ..addAll(values.whereType<String>());
+    }
+    for (final e in (data['positions'] as Json? ?? {}).entries) {
+      if (e.value case [final num x, final num y]
+          when x.isFinite && y.isFinite) {
+        positions[e.key] = (x.toDouble(), y.toDouble());
+      }
+    }
+    if (data['camera'] case [final num x, final num y, final num z]
+        when x.isFinite && y.isFinite && z.isFinite && z > 0) {
+      camera = (x.toDouble(), y.toDouble(), z.toDouble());
+    }
+  }
+
+  Json toJson() => {
+    'expanded': expanded.toList(),
+    'positions': {
+      for (final e in positions.entries) e.key: [e.value.$1, e.value.$2],
+    },
+    if (camera case final c?) 'camera': [c.$1, c.$2, c.$3],
+    if (selected != null) 'selected': selected,
+  };
+}
+
 class StudyStore {
   StudyStore(Directory directory) : _directory = directory;
   StudyStore.memory() : _directory = null;
@@ -98,14 +134,16 @@ class StudyStore {
   final handoffs = <String, AgentRequest>{};
   String externalAgentName = '';
   final canvasLinks = <String, Set<String>>{};
-  final canvasPositions = <String, (double, double)>{};
+
   static const canvasOverview = {
     'root',
     'track/Security for AI',
     'track/AI for Security',
   };
-  final canvasExpanded = {...canvasOverview};
-  (double, double, double)? canvasCamera;
+  final views = <String, CanvasView>{'root': CanvasView(canvasOverview)};
+  String activeBoard = 'root';
+  CanvasView viewFor(String board) =>
+      views.putIfAbsent(board, () => CanvasView([board]));
   Future<void> _pending = Future.value();
   File get _file => File('${directory.path}/study.json');
 
@@ -129,26 +167,16 @@ class StudyStore {
     }
     final canvas = data['canvas'] as Json?;
     if (canvas != null) {
-      for (final entry in (canvas['positions'] as Json? ?? {}).entries) {
-        if (entry.value case [final num x, final num y]
-            when x.isFinite && y.isFinite) {
-          canvasPositions[entry.key] = (x.toDouble(), y.toDouble());
-        }
-      }
+      viewFor('root').restore(canvas);
       for (final e in (canvas['links'] as Json? ?? {}).entries) {
         if (e.value case final List targets) {
           canvasLinks[e.key] = targets.whereType<String>().toSet();
         }
       }
-      if (canvas['expanded'] case final List expanded) {
-        canvasExpanded
-          ..clear()
-          ..addAll(expanded.whereType<String>());
-      }
-      if (canvas['camera'] case [final num x, final num y, final num zoom]
-          when x.isFinite && y.isFinite && zoom.isFinite && zoom > 0) {
-        canvasCamera = (x.toDouble(), y.toDouble(), zoom.toDouble());
-      }
+    }
+    activeBoard = data['activeBoard'] as String? ?? 'root';
+    for (final entry in (data['studyCanvasViews'] as Json? ?? {}).entries) {
+      if (entry.value is Json) viewFor(entry.key).restore(entry.value);
     }
     completed.addAll(List<String>.from(data['completed'] ?? []));
     notes.addAll(Map<String, String>.from(data['notes'] ?? {}));
@@ -164,13 +192,12 @@ class StudyStore {
     'version': 2,
     'canvas': {
       'links': {for (final e in canvasLinks.entries) e.key: e.value.toList()},
-      'expanded': canvasExpanded.toList(),
-      'positions': {
-        for (final e in canvasPositions.entries)
-          e.key: [e.value.$1, e.value.$2],
-      },
-      if (canvasCamera case final camera?)
-        'camera': [camera.$1, camera.$2, camera.$3],
+      ...viewFor('root').toJson(),
+    },
+    'activeBoard': activeBoard,
+    'studyCanvasViews': {
+      for (final e in views.entries)
+        if (e.key != 'root') e.key: e.value.toJson(),
     },
     'graphs': {
       for (final entry in graphs.entries) entry.key: entry.value.toJson(),

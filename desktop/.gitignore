@@ -55,3 +55,6 @@ app.*.map.json
 
 # Pinned Mermaid browser runtime fetched by the local Web launcher.
 /web/vendor/mermaid-*.min.js
+
+# Machine-local path to personal study Markdown
+.cicadax-study-dir

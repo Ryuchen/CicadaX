@@ -1,6 +1,13 @@
 part of 'knowledge_graph.dart';
 
-enum RecordSource { repository, study, weekly, curriculum, collection }
+enum RecordSource {
+  localMarkdown,
+  repository,
+  study,
+  weekly,
+  curriculum,
+  collection,
+}
 
 enum NodeRelation { parent, incoming, contains, reference, personal }
 
@@ -24,10 +31,15 @@ class KnowledgeRecord {
       .firstOrNull;
   late final week = lineage.reversed.map((n) => n.week).nonNulls.firstOrNull;
   late final topic = lineage.reversed.map((n) => n.topic).nonNulls.firstOrNull;
-  String? get path => graph.documentPaths[node.id];
-  String? get revision => graph.documentRevisions[path];
+  String? get path =>
+      graph.personalDocs[node.id]?.path ?? graph.documentPaths[node.id];
+  String? get revision =>
+      graph.personalDocs[node.id]?.revision ?? graph.documentRevisions[path];
   String? get url => node.url ?? node.focus?.url;
   RecordSource get source {
+    if (graph.personalDocs.containsKey(node.id)) {
+      return RecordSource.localMarkdown;
+    }
     if (path != null || node.id.startsWith('reference/')) {
       return RecordSource.repository;
     }

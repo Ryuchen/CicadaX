@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'backend/weekly_research.dart';
 import 'backend/repository_docs.dart';
 import 'backend/workbench.dart';
+import 'backend/study_outline.dart';
 import 'knowledge_graph.dart';
 import 'language.dart';
 import 'paper_style.dart';
@@ -27,6 +28,7 @@ class KnowledgeMap extends StatefulWidget {
     this.revision,
     this.weeklySource,
     this.documentSource,
+    this.studyLibrary,
     this.inspectNode,
     this.onSourcesChanged,
     this.topBar,
@@ -34,6 +36,7 @@ class KnowledgeMap extends StatefulWidget {
     required this.openTopic,
     required this.openTurn,
   });
+  final StudyLibrary? studyLibrary;
   final WeeklySource? weeklySource;
   final DocumentSource? documentSource;
   final void Function(KnowledgeNode, List<KnowledgeNode>)? inspectNode;
@@ -68,6 +71,121 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         Directory('${widget.store.directory.path}/repository-docs'),
       );
   bool docError = false, loadingDocs = false;
+  String boardId = 'root';
+  CanvasView get view => widget.store.viewFor(boardId);
+  Set<String> boardNodes = {};
+  bool onBoard(String id) => boardId == 'root'
+      ? !graph.personalDocs.containsKey(id)
+      : boardNodes.contains(id);
+
+  void boardScope() {
+    boardNodes = {};
+    if (boardId == 'root') return;
+    final todo = [boardId];
+    while (todo.isNotEmpty) {
+      final id = todo.removeLast();
+      if (boardNodes.add(id)) {
+        todo.addAll(
+          graph.nodes[id]!.children.where((c) => graph.owners[c] == id),
+        );
+      }
+    }
+  }
+
+  void restoreView() {
+    selected = graph.nodes.containsKey(view.selected) && onBoard(view.selected!)
+        ? view.selected
+        : boardId;
+    final c = view.camera;
+    center = c == null ? Offset.zero : Offset(c.$1, c.$2);
+    zoom = c?.$3.clamp(.18, 2.4) ?? 1;
+    initialFit = c == null;
+    cachedLayout = null;
+    lastSearch = null;
+  }
+
+  void switchBoard(String id, {bool inspectSelection = true}) {
+    if (boardId == id || id != 'root' && !graph.boards.containsKey(id)) return;
+    setState(() {
+      view.selected = selected;
+      view.camera = (center.dx, center.dy, zoom);
+      boardId = id;
+      widget.store.activeBoard = id;
+      boardScope();
+      readRequest++;
+      searchTimer?.cancel();
+      query = '';
+      search.clear();
+      searchFocused = false;
+      researchOnly = false;
+      remoteHits = [];
+      remoteTerm = '';
+      linkFrom = null;
+      restoreView();
+    });
+    unawaited(widget.save());
+    if (inspectSelection) inspect(graph.nodes[selected!]!);
+  }
+
+  Future<void> refreshBoards() async {
+    try {
+      await widget.studyLibrary!.refresh();
+      if (!mounted) return;
+      setState(() {
+        final files = widget.studyLibrary!.files.values;
+        if (boardId != 'root' &&
+            !files.any(
+              (d) =>
+                  d.rows.any((r) => r['id'] == boardId && r['board'] == true),
+            )) {
+          boardId = 'root';
+          widget.store.activeBoard = boardId;
+        }
+        rebuild();
+        restoreView();
+      });
+      inspect(graph.nodes[selected!]!);
+      unawaited(widget.save());
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(tr.studyDirectoryError)));
+      }
+    }
+  }
+
+  Widget boardSelector() => PopupMenuButton<String>(
+    tooltip: tr.switchCanvas,
+    onSelected: (id) => id == '@refresh' ? refreshBoards() : switchBoard(id),
+    itemBuilder: (_) => [
+      for (final e in {'root': tr.overviewCanvas, ...graph.boards}.entries)
+        CheckedPopupMenuItem(
+          value: e.key,
+          checked: e.key == boardId,
+          child: Text(e.value),
+        ),
+      const PopupMenuDivider(),
+      PopupMenuItem(value: '@refresh', child: Text(tr.reloadStudyFiles)),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.account_tree_outlined, size: 18),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              graph.boards[boardId] ?? tr.overviewCanvas,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
+    ),
+  );
   final weeks = <String>{},
       reports = <String, WeeklyReport>{},
       pending = <String>{};
@@ -89,6 +207,23 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   final loadingBodies = <String, Future<void>>{};
   final failedBodies = <String>{};
   Future<void> hydrate(String id) async {
+    final personal = graph.personalDocs[id];
+    if (personal != null) {
+      if (personal.lines != null) return;
+      try {
+        await widget.studyLibrary!.hydrate(personal);
+        if (!mounted) return;
+        setState(() {
+          failedBodies.remove(personal.root);
+          rebuild();
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => failedBodies.add(personal.root));
+      }
+      widget.onSourcesChanged?.call();
+      return;
+    }
     final source = docs, path = graph.documentPaths[id];
     if (source is! LazyDocumentSource || path == null) return;
     if (source.files[path]?.loaded == true) {
@@ -116,9 +251,15 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     widget.onSourcesChanged?.call();
   }
 
-  bool needsBody(String id) =>
-      docs.files[graph.documentPaths[id]]?.loaded == false;
-  bool bodyFailed(String id) => failedBodies.contains(graph.documentPaths[id]);
+  bool needsBody(String id) => graph.personalDocs.containsKey(id)
+      ? graph.personalDocs[id]!.lines == null
+      : docs.files[graph.documentPaths[id]]?.loaded == false;
+  Future<void> retryBody(String id) =>
+      graph.personalDocs.containsKey(id) ? refreshBoards() : hydrate(id);
+
+  bool bodyFailed(String id) => failedBodies.contains(
+    graph.personalDocs[id]?.root ?? graph.documentPaths[id],
+  );
 
   void searchDocuments(String value) {
     searchTimer?.cancel();
@@ -126,7 +267,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     remoteTerm = '';
     lastSearch = null;
     final term = value.trim().toLowerCase(), source = docs;
-    if (term.isEmpty) return;
+    if (term.isEmpty || boardId != 'root') return;
     searchTimer = Timer(const Duration(milliseconds: 180), () async {
       unawaited(loadSearchWeek(term));
       if (source is! LazyDocumentSource) return;
@@ -152,18 +293,28 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     }
   }
 
-  Set<String> get expanded => widget.store.canvasExpanded;
+  Set<String> get expanded => view.expanded;
 
   @override
   void initState() {
     super.initState();
-    final c = widget.store.canvasCamera;
-    if (c != null) {
-      center = Offset(c.$1, c.$2);
-      zoom = c.$3.clamp(.18, 2.4);
-      initialFit = false;
-    }
     rebuild();
+    final saved = widget.store.activeBoard;
+    if (graph.boards.containsKey(saved)) {
+      boardId = saved;
+      boardScope();
+    }
+    restoreView();
+    final removedBoard =
+        saved.startsWith('personal/') &&
+        boardId == 'root' &&
+        widget.studyLibrary?.files.isNotEmpty == true;
+    if (removedBoard) widget.store.activeBoard = boardId;
+    if (boardId != 'root' || removedBoard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) inspect(graph.nodes[selected!]!);
+      });
+    }
     if (widget.initialNode case final id?) {
       reveal(id);
       expanded.add(id);
@@ -207,6 +358,8 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       reports.values,
       docs.files,
     );
+    graph.addStudyCanvases(widget.studyLibrary?.files.values ?? []);
+    boardScope();
   }
 
   Future<void> loadDocs() async {
@@ -350,7 +503,9 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     }
   }
 
-  Iterable<String> children(String id) sync* {
+  Iterable<String> children(String id) => relatedIds(id).where(onBoard);
+
+  Iterable<String> relatedIds(String id) sync* {
     final node = graph.nodes[id]!;
     yield* node.children;
     for (final target in widget.store.canvasLinks[id] ?? const <String>{}) {
@@ -404,7 +559,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     if (cachedLayout != null) return cachedLayout!;
     // Lay out a spanning tree, then draw all additional relationships over it.
     // Count leaves first so sibling subtrees occupy disjoint vertical bands.
-    final queue = ['root'], seen = {'root'}, tree = <String, List<String>>{};
+    final queue = [boardId], seen = {boardId}, tree = <String, List<String>>{};
     for (var i = 0; i < queue.length; i++) {
       final parent = queue[i];
       tree[parent] = [
@@ -421,8 +576,8 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         tree[id]!.fold(0, (int total, c) => total + span[c]!),
       );
     }
-    final roots = tree['root']!;
-    final result = <String, Offset>{'root': Offset.zero};
+    final roots = tree[boardId]!;
+    final result = <String, Offset>{boardId: Offset.zero};
     for (final side in [-1, 1]) {
       final branch = [
         for (final (i, id) in roots.indexed)
@@ -445,7 +600,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       }
     }
     for (final id in result.keys.toList()) {
-      if (widget.store.canvasPositions[id] case (final x, final y)) {
+      if (view.positions[id] case (final x, final y)) {
         result[id] = Offset(x, y);
       }
     }
@@ -491,7 +646,8 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   }
 
   void remember() {
-    widget.store.canvasCamera = (center.dx, center.dy, zoom);
+    view.selected = selected;
+    view.camera = (center.dx, center.dy, zoom);
     saveTimer?.cancel();
     saveTimer = Timer(const Duration(milliseconds: 350), widget.save);
   }
@@ -534,6 +690,8 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   Future<void> inspect(KnowledgeNode n) async {
     if (widget.inspectNode != null) {
       final serial = ++readRequest;
+      view.selected = n.id;
+      unawaited(widget.save());
       widget.inspectNode!(n, relatedTo(n.id));
       await hydrate(n.id);
       if (!mounted || serial != readRequest) return;
@@ -596,7 +754,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   }
 
   List<KnowledgeNode> relatedTo(String id) => graph.nodes.containsKey(id)
-      ? [for (final c in children(id)) graph.nodes[c]!]
+      ? [for (final c in relatedIds(id)) graph.nodes[c]!]
       : [];
 
   void selectCard(KnowledgeNode n) {
@@ -615,6 +773,12 @@ class KnowledgeMapState extends State<KnowledgeMap> {
 
   void locate(String id) {
     if (!graph.nodes.containsKey(id)) return;
+    if (!onBoard(id)) {
+      switchBoard(
+        graph.personalDocs[id]?.root ?? 'root',
+        inspectSelection: false,
+      );
+    }
     setState(() {
       linkFrom = null;
       reveal(id);
@@ -750,17 +914,12 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                     behavior: HitTestBehavior.opaque,
                     onPanStart: (_) => setState(() => selected = n.id),
                     onPanUpdate: (d) {
-                      final old = widget.store.canvasPositions[n.id];
+                      final old = view.positions[n.id];
                       final next =
                           (old == null ? pos : Offset(old.$1, old.$2)) +
                           d.delta;
                       cachedLayout = null;
-                      setState(
-                        () => widget.store.canvasPositions[n.id] = (
-                          next.dx,
-                          next.dy,
-                        ),
-                      );
+                      setState(() => view.positions[n.id] = (next.dx, next.dy));
                     },
                     onPanEnd: (_) => remember(),
                     child: Tooltip(
@@ -895,14 +1054,27 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     if (term.isEmpty) return [];
     final key = (graph, term, researchOnly);
     if (key == lastSearch) return results;
-    final candidates = graph.nodes.values.where(
-      (n) =>
-          !researchOnly ||
-          n.id.startsWith('week/') ||
-          n.id.startsWith('case/') ||
-          n.id.startsWith('x/') ||
-          n.lesson?.isResearch == true,
-    );
+    if (boardId != 'root') {
+      lastSearch = key;
+      return results = [for (final id in boardNodes) graph.nodes[id]!]
+          .where(
+            (n) =>
+                n.label.toLowerCase().contains(term) ||
+                n.body.toLowerCase().contains(term),
+          )
+          .take(30)
+          .toList();
+    }
+    final candidates = graph.nodes.values
+        .where((n) => onBoard(n.id))
+        .where(
+          (n) =>
+              !researchOnly ||
+              n.id.startsWith('week/') ||
+              n.id.startsWith('case/') ||
+              n.id.startsWith('x/') ||
+              n.lesson?.isResearch == true,
+        );
     final found = <String, KnowledgeNode>{};
     for (final n in candidates) {
       if (n.label.toLowerCase() == term) found[n.id] = n;
@@ -1014,7 +1186,9 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                   cachedLayout = null;
                   expanded
                     ..clear()
-                    ..addAll(StudyStore.canvasOverview);
+                    ..addAll(
+                      boardId == 'root' ? StudyStore.canvasOverview : [boardId],
+                    );
                   selected = null;
                   linkFrom = null;
                   fit(layout().values);
@@ -1110,7 +1284,17 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                   elevation: 3,
                   color: paper,
                   shape: const PaperEdge(),
-                  child: floating,
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      floating,
+                      if (widget.studyLibrary != null)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 190),
+                          child: boardSelector(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

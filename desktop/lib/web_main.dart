@@ -1,5 +1,3 @@
-import 'document_text.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -15,6 +13,7 @@ import 'browser/data.dart';
 import 'browser/document_navigation.dart';
 import 'browser/floating_window.dart';
 import 'browser/knowledge_card.dart';
+import 'browser/node_article.dart';
 import 'browser/platform.dart';
 import 'browser/study_coach.dart';
 import 'browser/topic_history.dart';
@@ -60,7 +59,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   late final session = StudyController(store, tutor);
   late Future<void> ready;
   late List<Lesson> courses;
-  final weekly = BrowserWeeks(), documents = BrowserDocs();
+  final weekly = BrowserWeeks(),
+      documents = BrowserDocs(),
+      studyLibrary = BrowserStudyLibrary();
   final stack = <_Panel>[];
   final layouts = {for (final p in _Panel.values) p: WindowLayout()};
   String? agentNode, restoreNode, savedNodeWeek;
@@ -141,6 +142,11 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   Future<void> load() async {
     await store.load();
+    try {
+      await studyLibrary.refresh();
+    } catch (_) {
+      // The main workspace remains available while a local study folder is offline.
+    }
     courses = Curriculum.parse(await data('catalog'));
     tutor.knowledge
       ..courses = courses
@@ -564,7 +570,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       return Center(
         child: map!.bodyFailed(n.id)
             ? TextButton(
-                onPressed: () => map.hydrate(n.id),
+                onPressed: () => map.retryBody(n.id),
                 child: Text(tr.retry),
               )
             : const CircularProgressIndicator(),
@@ -659,36 +665,6 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         ),
       ],
     );
-    final readingPane = ListView(
-      key: ValueKey(n.id),
-      padding: const EdgeInsets.all(20),
-      children: [
-        if (!n.body.trimLeft().startsWith('# ${n.label}\n'))
-          Text(n.label, style: heading(24)),
-        if (n.body.isEmpty && reading != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            '${tr.originalExcerpt} · ${reading.$2.title}',
-            style: const TextStyle(fontSize: 12, color: muted),
-          ),
-          const SizedBox(height: 6),
-          DocumentText(reading.$2.text, baseUrl: reading.$2.url ?? n.url),
-        ],
-        if (n.author case final author?)
-          Text(author, style: const TextStyle(color: muted)),
-        if (n.body.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          DocumentText(n.body, baseUrl: n.url),
-        ],
-        for (final child in neighbors)
-          ListTile(
-            dense: true,
-            title: Text(child.label),
-            trailing: const Icon(Icons.chevron_right, size: 16),
-            onTap: () => canvas.currentState?.locate(child.id),
-          ),
-      ],
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -697,7 +673,17 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           child: actions,
         ),
         const Divider(height: 1, color: line),
-        Expanded(child: readingPane),
+        Expanded(
+          child: NodeArticle(
+            key: ValueKey(n.id),
+            node: n,
+            parent: map?.graph.nodes[map.graph.owners[n.id]],
+            personal: map?.graph.personalDocs.containsKey(n.id) == true,
+            reading: reading?.$2,
+            neighbors: neighbors,
+            locate: (id) => map?.locate(id),
+          ),
+        ),
       ],
     );
   }
@@ -723,7 +709,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       return Center(
         child: map!.bodyFailed(id)
             ? TextButton(
-                onPressed: () => map.hydrate(id),
+                onPressed: () => map.retryBody(id),
                 child: Text(tr.retry),
               )
             : const CircularProgressIndicator(),
@@ -1000,6 +986,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                         initialQuery: '',
                         weeklySource: weekly,
                         documentSource: documents,
+                        studyLibrary: studyLibrary,
                         topBar: bar(),
                         inspectNode: inspect,
                         onSourcesChanged: syncSelection,
@@ -1096,7 +1083,10 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                         size: switch (p) {
                           _Panel.history => const Size(300, 425),
                           _Panel.agent => const Size(560, 300),
-                          _Panel.content => const Size(374, 605),
+                          _Panel.content => Size(
+                            (box.maxWidth * .34).clamp(374, 520),
+                            605,
+                          ),
                           _Panel.settings => const Size(580, 604),
                         },
                         side: switch (p) {

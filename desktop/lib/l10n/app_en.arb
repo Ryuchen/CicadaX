@@ -318,6 +318,10 @@
     }
   },
   "settings": "Settings",
+  "switchCanvas": "Switch canvas",
+  "overviewCanvas": "Knowledge overview",
+  "reloadStudyFiles": "Reload study Markdown",
+  "studyDirectoryError": "Could not read the local study folder.",
   "interfaceLanguage": "Interface language",
   "tutorProvider": "Tutor model",
   "onDevice": "On this Mac",
@@ -475,12 +479,13 @@
   "cardWeek": "Archive week",
   "cardPath": "Canvas path",
   "cardTopic": "Topic",
+  "sourceIdentifiers": "Source identifiers",
   "cardId": "Node ID",
   "cardAsk": "Ask Agent about this",
   "cardNoEvidence": "This node has no excerpt of its own. Explore its related nodes to find source material.",
   "cardNoRelated": "No linked nodes are available.",
   "cardMissing": "This linked node is currently unavailable.",
-  "cardOrigin": "{kind, select, repository{Repository document} study{Personal study record} weekly{Weekly research archive} curriculum{Course material} other{Knowledge collection}}",
+  "cardOrigin": "{kind, select, localMarkdown{Local Markdown} repository{Repository document} study{Personal study record} weekly{Weekly research archive} curriculum{Course material} other{Knowledge collection}}",
   "@cardOrigin": {
     "placeholders": {
       "kind": {

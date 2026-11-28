@@ -1,3 +1,4 @@
+import 'backend/study_outline.dart';
 import 'backend/document_outline.dart';
 
 import 'backend/topic_week.dart';
@@ -79,7 +80,16 @@ class KnowledgeGraph {
     return result;
   }
 
+  final personalDocs = <String, StudyOutline>{};
+  final boards = <String, String>{};
+  final localTargets = <String, String>{};
   String? documentTarget(Uri url) {
+    if (url.scheme == 'cicadax-study') {
+      return localTargets[url.toString()] ??
+          (url.fragment.isEmpty
+              ? localTargets[url.removeFragment().toString()]
+              : null);
+    }
     final parts = url.pathSegments;
     if (url.scheme != 'https' ||
         url.host != 'github.com' ||
@@ -267,6 +277,50 @@ class KnowledgeGraph {
         addPassages(id, l, study.passages);
         addTurns(id, l, store);
       }
+    }
+  }
+
+  void addStudyCanvases(Iterable<StudyOutline> files) {
+    final links = <(String, Uri)>[];
+    for (final doc in files) {
+      for (final row in doc.rows) {
+        final id = row['id'] as String, title = row['title'] as String;
+        final anchor = row['anchor'] as String;
+        final uri = doc.uri(
+          anchor.isEmpty && id != doc.root ? id.split('/').last : anchor,
+        );
+        final text = doc.body(row) ?? '';
+        final p = text.isEmpty
+            ? null
+            : Passage(title, text, uri.toString(), doc.path);
+        put(
+          row['parent'] as String?,
+          KnowledgeNode(
+            id,
+            title,
+            id == doc.root ? NodeKind.hub : NodeKind.passage,
+            url: uri.toString(),
+            body: text,
+            focus: p,
+          ),
+        );
+        if (row['board'] == true) boards[id] = title;
+        personalDocs[id] = doc;
+        localTargets[uri.toString()] = id;
+        if (id == doc.fileRoot) localTargets[doc.uri('').toString()] = id;
+        for (final ref in (row['links'] as List? ?? [])) {
+          final relative = Uri.tryParse(ref as String);
+          if (relative != null &&
+              !relative.hasScheme &&
+              !relative.hasAuthority) {
+            links.add((id, uri.resolveUri(relative)));
+          }
+        }
+      }
+    }
+    for (final (from, uri) in links) {
+      final target = documentTarget(uri);
+      if (target != null && target != from) nodes[from]!.children.add(target);
     }
   }
 

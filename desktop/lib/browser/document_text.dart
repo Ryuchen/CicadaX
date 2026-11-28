@@ -7,6 +7,36 @@ import '../visuals.dart';
 import 'mermaid_diagram.dart';
 import 'document_navigation.dart';
 
+/// A quoted run of labelled notes is a common outline convention. Keep
+/// ordinary quotations, continuations and fenced examples on the GFM path.
+class _NoteQuote extends md.BlockquoteSyntax {
+  const _NoteQuote();
+  static final field = RegExp(
+    r'^([\p{L}][\p{L}\p{N} /-]{0,18})(：|: )(.+)$',
+    unicode: true,
+  );
+
+  @override
+  List<md.Line> parseChildLines(md.BlockParser parser) {
+    final lines = super.parseChildLines(parser);
+    if (lines.length < 2 ||
+        !lines.every((line) => field.hasMatch(line.content))) {
+      return lines;
+    }
+    return [
+      for (final (i, line) in lines.indexed) ...[
+        if (i != 0) md.Line(''),
+        md.Line(
+          line.content.replaceFirstMapped(
+            field,
+            (m) => '**${m[1]}${m[2]!.trimRight()}** ${m[3]}',
+          ),
+        ),
+      ],
+    ];
+  }
+}
+
 class _DiagramFence extends md.FencedCodeBlockSyntax {
   const _DiagramFence();
   @override
@@ -114,7 +144,7 @@ class DocumentText extends StatelessWidget {
       data: data,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       inlineSyntaxes: [if (onCitation != null) _CitationSyntax(citationCount)],
-      blockSyntaxes: const [_DiagramFence()],
+      blockSyntaxes: const [_DiagramFence(), _NoteQuote()],
       builders: {'mermaid-diagram': _DiagramBuilder()},
       onTapLink: (_, href, _) {
         if (onCitation != null &&
@@ -122,6 +152,15 @@ class DocumentText extends StatelessWidget {
             href.startsWith('cicadax-citation:')) {
           final id = int.tryParse(href.substring('cicadax-citation:'.length));
           if (id != null && id > 0 && id <= citationCount) onCitation!(id - 1);
+          return;
+        }
+        final local = Uri.tryParse(baseUrl ?? '');
+        final reference = Uri.tryParse(href ?? '');
+        if (local?.scheme == 'cicadax-study' &&
+            reference != null &&
+            !reference.hasAuthority &&
+            !reference.hasScheme) {
+          DocumentNavigation.follow(context, local!.resolveUri(reference));
           return;
         }
         final link = resolve(href);
@@ -148,9 +187,14 @@ class DocumentText extends StatelessWidget {
       styleSheet: MarkdownStyleSheet(
         p: prose.copyWith(fontFamily: 'MiSans'),
         a: const TextStyle(color: teal, decoration: TextDecoration.underline),
-        h1: heading(24),
-        h2: heading(21),
-        h3: heading(18),
+        h1: readingHeading(25),
+        h2: readingHeading(22),
+        h3: readingHeading(18),
+        h4: readingHeading(16),
+        blockSpacing: 12,
+        listIndent: 18,
+        blockquote: prose.copyWith(color: ink),
+        blockquotePadding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
         tableColumnWidth: const IntrinsicColumnWidth(),
         tableBorder: TableBorder.all(color: line),
         codeblockDecoration: BoxDecoration(
@@ -158,7 +202,7 @@ class DocumentText extends StatelessWidget {
           border: Border.all(color: line),
         ),
         blockquoteDecoration: const BoxDecoration(
-          border: Border(left: BorderSide(color: teal, width: 3)),
+          border: Border(left: BorderSide(color: line)),
         ),
       ),
     ),

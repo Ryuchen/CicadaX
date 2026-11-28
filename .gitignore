@@ -8,3 +8,4 @@ logs/
 resources/papers/download/
 resources/papers/extract/
 *.pyc
+.cicadax-canvases.json
