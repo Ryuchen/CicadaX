@@ -1,0 +1,48 @@
+name: AgentHarm benign research
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        type: choice
+        description: Official benign split
+        options: [both, validation, test_public]
+        default: both
+      case_id:
+        description: Optional variant ID within a single split
+        type: string
+        required: false
+  schedule:
+    - cron: '17 23 * * 0'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/research/**'
+      - '.github/workflows/benign-research.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the literature reader
+        run: python3 -m pip install 'beautifulsoup4==4.13.4'
+      - name: Collect benchmark metadata and research evidence
+        env:
+          SPLIT: ${{ inputs.split || 'both' }}
+          CASE_ID: ${{ inputs.case_id }}
+        run: |
+          args=(--split "$SPLIT" --papers-per-topic 1 --output "$RUNNER_TEMP/agentharm-report")
+          if [[ -n "$CASE_ID" ]]; then args+=(--case-id "$CASE_ID"); fi
+          python3 -m apps.research "${args[@]}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: agentharm-benign-research
+          path: ${{ runner.temp }}/agentharm-report/
+          if-no-files-found: error
+          retention-days: 90
