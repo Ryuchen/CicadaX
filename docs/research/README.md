@@ -21,6 +21,10 @@ GitHub Actions 于北京时间每周一 07:17 运行。每个分支按方向词�
 
 每个有可定位原文的分支由 Actions 在 CPU 上运行固定版本的 FLAN-T5-base，生成英文模型综合。周报把模型文字与原文分开展示，附本次模型实际读取的论文链接。摘要属于待复核的模型解读。无证据的主题照常列出；网络故障写入覆盖说明。Wiki 快照的 `knowledge_topics[方向][概念]` 保存课程 ID、查询、候选、原文和模型版本。原有题号、评估技能和桌面 1.5 的段落入口继续使用原快照格式。[模型版本](https://huggingface.co/google/flan-t5-base/tree/7bcac572ce56db69c1ea7c8af255c5d7c9672fc2)
 
+### 按主题追踪 X（Twitter）
+
+主题周报和桌面主题页都提供 X 实时搜索。需要自动收录时，在仓库 **Settings → Secrets and variables → Actions** 添加仓库密钥 `X_BEARER_TOKEN`，使用有 Recent Search 读取权限的 X 开发者应用签发的 Bearer Token。每次采集按近期排序，每个方向与主题组合最多归档 10 条过去七天的帖子 ID，点击链接在 X 查看原帖。未配置、权限不足、限流和成功但无匹配分别记录。论文的证据抽取和模型综合使用论文原文。[X Recent Search](https://docs.x.com/x-api/posts/search-recent-posts)
+
 ## 研究简报
 
 [浏览全部简报源文件](./)

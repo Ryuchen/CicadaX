@@ -14,6 +14,8 @@ from .agentharm import DATASET, REVISION, SPLITS, load_cases
 from .knowledge import collect_branches
 from .literature import ArxivReader
 from .synthesis import summarize
+from .social import collect_x
+from urllib.parse import urlencode
 from .topics import TOPICS
 
 
@@ -40,6 +42,10 @@ def topic_sections(report):
                 lines.extend(["", "Model synthesis was not requested for this run."])
             else:
                 lines.append("No attributable topic passage was retrieved in this run.")
+            social = group["x_recent"]
+            url = "https://x.com/search?" + urlencode({"q": social["query"] + " -filter:retweets", "f": "live"})
+            lines.extend(["", f"[Latest on X]({url}) · weekly search: {social['status']}"])
+            lines.extend(f"- [Post {i}](https://x.com/i/web/status/{i})" for i in social["ids"])
             lines.append("")
     return lines
 
@@ -127,6 +133,7 @@ def main():
     reader = ArxivReader()
     papers, coverage = reader.collect(sorted({k for c in cases for k in c.topics}), args.papers_per_topic)
     groups = collect_branches(reader, args.papers_per_topic, coverage, papers)
+    collect_x(groups)
     if not papers:
         raise RuntimeError("No readable papers; keeping the existing weekly archive")
     if args.model_summaries and any(group["evidence"] for topics in groups.values() for group in topics.values()):

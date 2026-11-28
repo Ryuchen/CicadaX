@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'backend/workbench.dart';
 import 'reader.dart';
 import 'knowledge_map.dart';
+import 'topic_research_page.dart';
 import 'backend/weekly_research.dart';
 import 'research_library.dart';
 import 'study_controller.dart';
@@ -204,6 +205,33 @@ class _WorkspaceState extends State<Workspace> {
     mapQuery = concept;
     view = DeskView.knowledge;
   });
+
+  Future<void> openTopic(String direction, String concept) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => TopicResearchPage(
+          track: direction,
+          topic: concept,
+          directory: Directory('${store.directory.path}/weekly-research'),
+          indexReport: (report) => report.indexPapers(session.engine.knowledge),
+          lessons: lessons
+              .where(
+                (l) => l.track == direction && l.concepts.contains(concept),
+              )
+              .toList(),
+          readLesson: (l) {
+            Navigator.pop(ctx);
+            select(lessons.indexOf(l));
+          },
+          related: () {
+            Navigator.pop(ctx);
+            openConcept(concept);
+          },
+          discuss: (study) => openKnowledge(Lesson.evidence(study)),
+        ),
+      ),
+    );
+  }
 
   Future<void> openKnowledge(Lesson source, [Passage? focus]) async {
     if (focus != null && session.workingLesson != null) return;
@@ -717,6 +745,7 @@ class _WorkspaceState extends State<Workspace> {
                                         open: openKnowledge,
                                         busy: session.workingLesson != null,
                                         research: research,
+                                        openTopic: openTopic,
                                       )
                                     : view == DeskView.map
                                     ? LearningMap(
@@ -738,7 +767,8 @@ class _WorkspaceState extends State<Workspace> {
                                           lesson.id,
                                         ),
                                         onNote: note,
-                                        openConcept: openConcept,
+                                        openConcept: (concept) =>
+                                            openTopic(lesson.track, concept),
                                         discuss: discuss,
                                         onComplete: () {
                                           setState(() {

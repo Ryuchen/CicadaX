@@ -13,11 +13,13 @@ class KnowledgeMap extends StatefulWidget {
     required this.busy,
     required this.initialQuery,
     required this.research,
+    required this.openTopic,
   });
   final KnowledgeIndex index;
   final String initialQuery;
   final Future<void> Function(Lesson, [Passage?]) open;
   final VoidCallback research;
+  final void Function(String, String) openTopic;
   final bool busy;
   @override
   State<KnowledgeMap> createState() => _KnowledgeMapState();
@@ -27,14 +29,6 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
   late final search = TextEditingController(text: widget.initialQuery);
   late String query = widget.initialQuery;
   bool researchOnly = false;
-
-  void findConcept(String concept) {
-    setState(() {
-      query = concept;
-      search.text = concept;
-      researchOnly = false;
-    });
-  }
 
   @override
   void dispose() {
@@ -185,15 +179,18 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
           for (final track in tracks.entries)
             branch(track.key, Icons.hub_outlined, [
               for (final concept in track.value.entries)
-                branch(concept.key, Icons.account_tree_outlined, [
-                  ...concept.value.map(leaf),
-                  if (concept.value.first.concepts.isNotEmpty)
-                    ListTile(
-                      leading: const Icon(Icons.manage_search_outlined),
-                      title: Text(tr.relatedPassages),
-                      onTap: () => findConcept(concept.key),
+                if (concept.value.first.concepts.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.account_tree_outlined,
+                      color: teal,
                     ),
-                ], '${track.key}/${concept.key}'),
+                    title: Text(concept.key),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => widget.openTopic(track.key, concept.key),
+                  )
+                else
+                  ...concept.value.map(leaf),
             ], track.key),
           branch(
             [

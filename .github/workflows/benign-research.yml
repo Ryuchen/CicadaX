@@ -44,6 +44,7 @@ jobs:
       - name: Collect benchmark metadata and research evidence
         env:
           SPLIT: ${{ inputs.split || 'both' }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           CASE_ID: ${{ inputs.case_id }}
         run: |
           args=(--split "$SPLIT" --papers-per-topic 2 --model-summaries --output "$RUNNER_TEMP/agentharm-report")

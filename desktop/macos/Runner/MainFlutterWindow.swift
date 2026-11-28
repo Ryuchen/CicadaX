@@ -37,7 +37,7 @@ class MainFlutterWindow: NSWindow {
         guard let raw = call.arguments as? String,
               let parts = URLComponents(string: raw),
               parts.scheme == "https", parts.user == nil, parts.password == nil,
-              parts.port == nil, parts.query == nil, let url = parts.url else {
+              parts.port == nil, let url = parts.url else {
           result(false)
           return
         }
@@ -45,7 +45,14 @@ class MainFlutterWindow: NSWindow {
           parts.path.range(of: #"^/(abs|html|pdf)/[0-9]{4}\.[0-9]{4,5}v[0-9]+$"#, options: .regularExpression) != nil
         let allowedReport = parts.host == "github.com" &&
           parts.path.range(of: #"^/Ryuchen/CicadaX/wiki/AgentHarm-Weekly(-[0-9]{4}-W[0-9]{2})?$"#, options: .regularExpression) != nil
-        result((allowedPaper || allowedReport) && NSWorkspace.shared.open(url))
+        let xSearch = parts.host == "x.com" && parts.path == "/search" &&
+          parts.fragment == nil && parts.queryItems?.count == 2 &&
+          parts.queryItems?.contains(where: { $0.name == "f" && $0.value == "live" }) == true &&
+          parts.queryItems?.contains(where: { $0.name == "q" && !($0.value ?? "").isEmpty && ($0.value?.count ?? 0) <= 512 }) == true
+        let xPost = parts.host == "x.com" && parts.fragment == nil &&
+          parts.path.range(of: #"^/i/web/status/[0-9]{1,20}$"#, options: .regularExpression) != nil
+        let allowed = xSearch || (parts.query == nil && (allowedPaper || allowedReport || xPost))
+        result(allowed && NSWorkspace.shared.open(url))
       case "tutorAvailable":
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {

@@ -219,6 +219,14 @@ class KnowledgeIndex {
     }
 
     if (focus != null) add(focus);
+    // Topic discussions are scoped to the selected paper and archived week.
+    final parts = lesson.id.split('|');
+    if (lesson.isResearch && parts.length == 7 && parts[3] == 'topic') {
+      for (final p in lesson.sections) {
+        add(p);
+      }
+      return result;
+    }
     if (question == tr.walkThrough && lesson.scenario.isNotEmpty) {
       add(Passage('Field example', lesson.scenario));
     }
