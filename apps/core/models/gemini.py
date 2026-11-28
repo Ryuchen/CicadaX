@@ -8,15 +8,14 @@
 # @Desc : 
 # ==================================================
 import os
-import time
 
 # For Google AI-Studio Gemini series
 from google import genai
 from google.genai import types
 
+from apps.core.models.retry import generate_with_retry
 
-# For Google AI-Studio Gemini series
-# TODO: 暂时未接入，需要替换成字节内部的资源
+
 class Gemini:
     def __init__(self, apikey=None, model: str="gemini-2.0-flash-exp"):
         self.apikey = apikey or os.environ["GEMINI_API_KEY"]
@@ -49,23 +48,15 @@ class Gemini:
                 ),
             ],
         )
-        answer = ""
+        parts = []
         for chunk in client.models.generate_content_stream(
                 model=model,
                 contents=contents,
                 config=generate_content_config,
         ):
-            if chunk.text is None: continue
-            answer += chunk.text
-        return answer
+            if chunk.text is not None:
+                parts.append(chunk.text)
+        return "".join(parts)
 
     def generate(self, user_prompt, system_prompt):
-        while True:
-            try:
-                answer = self._generate(user_prompt=user_prompt, system_prompt=system_prompt)
-                return answer
-            except Exception as e:
-                print("[!]api invoke fail", e)
-                if "RESOURCE_EXHAUSTED" not in str(e):
-                    raise e
-                time.sleep(5)
+        return generate_with_retry(self._generate, user_prompt, system_prompt, quota_only=True)

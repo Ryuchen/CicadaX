@@ -46,7 +46,7 @@ class MySQLBase(object):
         if not all([MYSQL_USERNAME, MYSQL_PASSWORD]):
             raise Exception("You must set up properly MySQL username && password!")
 
-        self.engine = create_engine(dsn, pool_recycle=3600, pool_pre_ping=True)
+        self.engine = create_engine(dsn, pool_recycle=3600, pool_pre_ping=True, hide_parameters=True)
         self.engine.echo = False
         self.create_tables()
         self.Session = scoped_session(sessionmaker(bind=self.engine))

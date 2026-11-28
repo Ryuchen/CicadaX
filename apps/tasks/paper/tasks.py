@@ -1,44 +1,17 @@
 """Celery tasks for downloading and archiving arXiv papers."""
 
 import json
-import re
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import arxiv
 from celery import Task
 from loguru import logger
-from pymongo.errors import DuplicateKeyError
 
 from apps.core.database.mongodb import MongoDBBase
-from configs.settings import RESOURCES_DIR
-
-
-def _file_stem(paper_id: str) -> str:
-    # Early arXiv IDs include an archive name, e.g. math/0309136v1.
-    if not re.fullmatch(r"[A-Za-z0-9][\w.-]*(?:/[A-Za-z0-9][\w.-]*)?", paper_id):
-        raise ValueError(f"Invalid arXiv identifier: {paper_id!r}")
-    return paper_id.replace("/", "_")
-
-
-def _download_pdf(paper, paper_id: str) -> Path:
-    papers_dir = RESOURCES_DIR / "papers"
-    download_dir = papers_dir / "download"
-    filename = f"{_file_stem(paper_id)}.pdf"
-    destination = download_dir / filename
-    for cached in (destination, papers_dir / filename):
-        if cached.is_file() and cached.stat().st_size:
-            return cached
-
-    download_dir.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=download_dir) as staging:
-        downloaded = Path(paper.download_pdf(dirpath=staging, filename=filename))
-        if not downloaded.stat().st_size:
-            raise ValueError(f"Empty PDF for {paper_id}")
-        downloaded.replace(destination)
-    return destination
+from apps.core.database.mongodb.research import upsert_paper
+from .files import _download_pdf, _extract_pdf
 
 
 class FetchArxivPapersTask(Task):
@@ -94,31 +67,6 @@ class FetchArxivPapersTask(Task):
         return results
 
 
-def _extract_pdf(pdf: Path, paper_id: str, converter) -> tuple[Path, list[str]]:
-    from marker.output import save_output
-
-    stem = _file_stem(paper_id)
-    output = RESOURCES_DIR / "papers" / "extract" / stem
-    markdown = output / f"{stem}.md"
-    if not markdown.is_file():
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=output.parent) as staging:
-            ready = Path(staging) / "output"
-            ready.mkdir()
-            rendered = converter(str(pdf))
-            if any(name != Path(name).name or name in {"", ".", ".."} for name in rendered.images):
-                raise ValueError(f"Invalid image filename in {paper_id}")
-            save_output(rendered, str(ready), stem)
-            try:
-                ready.rename(output)
-            except OSError:
-                # Another worker may have published the same paper version first.
-                if not markdown.is_file():
-                    raise
-    images = sorted(str(p) for p in output.iterdir() if p.is_file() and p.suffix.lower() not in {".md", ".json"})
-    return markdown, images
-
-
 class ExtractArxivPapersTask(Task):
     """Publish converted files before recording their paths in MongoDB."""
 
@@ -143,21 +91,7 @@ class ExtractArxivPapersTask(Task):
                     if not paper.get("pdf_path") or not Path(paper["pdf_path"]).is_file():
                         raise FileNotFoundError(f"Missing PDF for {paper_id}")
                     markdown, images = _extract_pdf(Path(paper["pdf_path"]), paper_id, converter)
-                    record = {
-                        **paper,
-                        "processed_at": datetime.now(timezone.utc),
-                        "local_markdown_path": str(markdown),
-                        "local_image_paths": images,
-                        "status": "converted_successfully",
-                    }
-                    record.pop("_id", None)
-                    query = {"arxiv_id": paper_id}
-                    try:
-                        # Match old ObjectId-based records; give new records a stable primary key.
-                        collection.update_one(query, {"$set": record, "$setOnInsert": {"_id": paper_id}}, upsert=True)
-                    except DuplicateKeyError:
-                        if not collection.update_one(query, {"$set": record}).matched_count:
-                            raise
+                    upsert_paper(collection, paper, markdown, images)
                 except Exception:
                     logger.exception("Failed to archive {}", paper_id)
                     failures.append(paper_id)

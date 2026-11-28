@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 阅读已有笔记 | GitHub 或本地仓库 | 可直接浏览 Markdown |
 | 论文归档 | Python 3.10、Celery、Redis、MongoDB、arXiv 客户端、Marker | 提交端与 Worker 访问同一 Redis，转换 Worker 有本地目录写权限和可用权重 |
-| 善意样本 | 通用研究 Worker、数据库驱动、Torch 模型及种子文件 | 初始化涉及 Redis、MySQL 和 MongoDB，模型权重由 `DEFAULT_LLM_MODEL` 选择 |
+| 善意样本 | 专用 Worker、Redis、MongoDB、Torch 模型及种子文件 | 使用 `run_harmless_task:app` 时按需加载模型与 MongoDB；原通用 Worker 仍沿用 MySQL 等依赖 |
 | 内容审核代理 | FastAPI、Uvicorn、Pydantic、内部 RPC SDK | 代理启动时创建 RPC 客户端，环境需要能够访问其上游 |
 
 `environment.yml` 记录的是原 Linux x86-64 和 CUDA 环境。论文专用应用可按 README 的较小依赖集单独搭建。本机示例默认使用 Redis 6379 和 MongoDB 27017，MySQL 组件默认使用端口 3306，账户与密码由部署环境注入。[安装与配置](../README.md#配置与凭据) · [环境快照](../environment.yml) · [项目设置](../configs/settings.py)
@@ -21,7 +21,7 @@
 | 检索正常但没有新文件 | 提交端是否显示 `No matching papers`，同名 PDF 是否已经缓存 | 空清单会正常结束。命中缓存时会复用已有非空 PDF |
 | 部分论文失败 | 异常里的 `arxiv_id`、对应 PDF、转换日志、MongoDB 连接 | 其余已成功归档项会保留。按失败编号核对，无需清空整批数据 |
 | MongoDB 有路径，另一台机器打不开 | 在写入记录的 Worker 主机核对绝对路径 | 比较共享卷和挂载点。单独复制数据库不会复制正文与图片 |
-| 善意样本显示完成却找不到记录 | Worker 中的标签解析日志、写库错误和所选数据库 | 任务返回 `None` 也可被提交端计入完成。以集合中的实际记录为准 |
+| 善意样本未生成 | 任务结果、异常类型和所选数据库 | `None` 表示没有生成完整样本，数据库异常表示写入失败。旧 Worker 可能只记录写入错误，滚动部署时核对 Worker 版本 |
 | 审核代理在导入时退出 | 内部 SDK 是否可导入、RPC 客户端能否初始化 | 代理需要部署方的 SDK 和服务。论文归档可单独运行 |
 | HTTP 200，但无法解释审核结论 | 响应体中的 `code`、`msg`、`response` | 区分 HTTP 状态、上游业务结果与客户端生成的错误码。[审核接口](Samples-and-Moderation.md#http-内容审核) |
 

@@ -10,6 +10,16 @@
 | HTTP 审核协议 | [代理](../scripts/run_waf_proxy.py)、[客户端](../apps/core/shield/shield.py) | 请求字段、上游业务结果、客户端本地错误与意图识别的返回类型 |
 | 论文资料或分类 | [研究资料指南](Research-Notes.md) | 同编号文件、原文版本、结论依据 |
 
+## 防御模块与兼容入口
+
+| 边界 | 实现位置 | 保留的入口和数据 |
+| --- | --- | --- |
+| 论文采集与归档 | [文件发布](../apps/tasks/paper/files.py)、[MongoDB 研究记录](../apps/core/database/mongodb/research.py) | `run_arxiv_task:app`、两个原 Celery 任务名、历史 ObjectId 与按版本的 `arxiv_id` |
+| 善意样本 | [任务实现](../apps/tasks/harmless/tasks.py)、[按进程加载资源的专用 Worker](../apps/tasks/harmless/worker.py) | `run_harmless_task.py`、`harmless_content_generate_task`、已有队列与集合字段 |
+| 文本模型 | [生成接口与消息](../apps/core/models/messages.py)、[提供方适配器](../apps/core/models/) | Torch、Ollama、Gemini、Volcengine 的 `generate(user_prompt, system_prompt)`；意图审核支持注入同契约的模型 |
+| 内容审核 | [HTTP 客户端](../apps/core/shield/http_client.py)、[意图判定](../apps/core/shield/intent.py)、[RPC 传输](../apps/core/shield/rpc.py) | 原 `shield` 导入、`scripts.run_waf_proxy:app`、`POST /evaluate` 和原业务返回字段 |
+| 题目驱动的文献研究 | [研究入口](../apps/research/__main__.py)、[证据抽取](../apps/research/evidence.py) | GitHub Actions 独立执行；产物按数据集修订、题号和论文版本关联，独立于 Celery 与模型服务 |
+
 ## 一个独立模块的例子
 
 `Canvas` 只需要 NumPy 和 Python 标准库。可以直接给它一条全局画布描述，查看下游图像模块接收的初始数组和掩码。[Canvas 源码](../canvas.py)

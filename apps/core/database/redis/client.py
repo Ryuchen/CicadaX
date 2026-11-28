@@ -25,7 +25,7 @@ class RedisBase(object):
             socket_keepalive_options={socket.TCP_KEEPIDLE: 60, socket.TCP_KEEPINTVL: 30, socket.TCP_KEEPCNT: 3}
         )
 
-        if {REDIS_USERNAME, REDIS_PASSWORD} != {"", ""}:
+        if REDIS_USERNAME or REDIS_PASSWORD:
             redis_setting.update({
                 "username": REDIS_USERNAME,
                 "password": REDIS_PASSWORD

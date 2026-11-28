@@ -7,13 +7,13 @@
 # @File : local
 # @Desc : 
 # ==================================================
-import os
 import torch
 import threading
 
 from loguru import logger
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
+from apps.core.models.messages import chat_messages
 from configs.settings import GENERATION_SEED, MAX_GENERATION_TOKENS
 from configs.settings import GENERATION_TEMPERATURE, GENERATION_TOP_K, GENERATION_TOP_P, GENERATION_MIN_P
 
@@ -54,7 +54,6 @@ class Torch:
             logger.info("Using CPU device")
 
     def _load_model(self, model: str):
-        torch.inference_mode()
         torch.manual_seed(GENERATION_SEED)
 
         # 加载预训练因果语言模型（Causal LM）
@@ -72,10 +71,7 @@ class Torch:
 
     def _generate(self, user_prompt, system_prompt):
         # 构造对话列表（符合transformers对话模板规范）
-        conversation = [
-            {"role": "system", "content": system_prompt},  # 系统提示（设定模型行为）
-            {"role": "user", "content": user_prompt}       # 用户提示（具体问题）
-        ]
+        conversation = chat_messages(user_prompt, system_prompt)
 
         # 将对话列表转换为模型输入token（PyTorch张量格式）
         tokens = self.tokenizer.apply_chat_template(
@@ -111,5 +107,5 @@ class Torch:
             answer = self._generate(user_prompt=user_prompt, system_prompt=system_prompt)
             return answer
         except Exception as e:
-            logger.error("[!]{0}::API invoke fail => {1}".format("torch", e))
+            logger.error("Torch generation failed ({})", type(e).__name__)
             return ""

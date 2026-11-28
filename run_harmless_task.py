@@ -8,7 +8,6 @@
 # @Desc : 
 # ==================================================
 
-import os
 import sys
 import time
 import signal
@@ -16,32 +15,15 @@ import signal
 from tqdm import tqdm
 from typing import List, Optional
 
-project_root_parent_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-if project_root_parent_dir not in sys.path:
-    sys.path.insert(0, project_root_parent_dir)
-
-# 从你的 Celery 应用导入任务
-# 注意：这里导入的是任务类本身，而不是通过 celery_app.task 注册的函数
 from loguru import logger
-from celery import Celery
 
+from apps.tasks.harmless.worker import DedicatedHarmlessTask
+from cicadax.queues import research_app
 from configs.settings import RESOURCES_DIR
-from configs.settings import REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD
-from apps.tasks.harmless.tasks import HarmlessContentGenerateTask
 
-# Initialise the celery redis connection
-if {REDIS_USERNAME, REDIS_PASSWORD} != {"", ""}:
-    broker = f"redis://{REDIS_USERNAME}:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/4"
-    backend = f"redis://{REDIS_USERNAME}:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/5"
-else:
-    broker = f"redis://{REDIS_HOST}:{REDIS_PORT}/4"
-    backend = f"redis://{REDIS_HOST}:{REDIS_PORT}/5"
+app = research_app("cicadax")
+generate_sample = app.register_task(DedicatedHarmlessTask())
 
-app = Celery(main='cicadax', broker=broker, backend=backend)
-
-app.config_from_object('configs.envs')
-
-logger.info("Attempting to call harmful_content_generate_task...")
 
 # 运行参数配置
 #
@@ -99,10 +81,10 @@ def execute_task_with_retry(seed: str, max_retries: int = 1) -> bool:
     """
     for attempt in range(max_retries):
         try:
-            HarmlessContentGenerateTask().delay(seed=seed).get()
-            return True
+            sample = generate_sample.delay(seed=seed).get()
+            return sample is not None
         except Exception as e:
-            logger.warning(f"任务执行失败 (尝试 {attempt + 1}/{max_retries}): {e}")
+            logger.warning("任务执行失败（第 {}/{} 次，{}）", attempt + 1, max_retries, type(e).__name__)
             if attempt < max_retries - 1:
                 time.sleep(2 ** attempt)  # 指数退避
             else:

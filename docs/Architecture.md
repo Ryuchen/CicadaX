@@ -19,6 +19,8 @@ flowchart LR
     rpc -->|业务结果| proxy
 ```
 
+独立的善意样本 Worker 可以使用 `run_harmless_task:app` 订阅原队列。它按进程在首次使用时加载模型和 MongoDB。GitHub Actions 上的 AgentHarm 良性题研究只读取评测元数据与 arXiv 文献，在 Actions 产物里保存题号、证据和评估技能。[题目研究指南](research/2026-11-AgentHarm.md)
+
 ## 进程与职责
 
 | 边界 | 源码入口 | 行为 |

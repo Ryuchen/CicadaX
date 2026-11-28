@@ -14,6 +14,10 @@ CicadaX is a Python research toolkit for LLM safety evaluation and prompt auditi
 
 项目 Wiki 按日常工作组织专题，记录服务依赖、字段来源和故障的判断依据。[架构](docs/Architecture.md) · [数据参考](docs/Data-Reference.md) · [运行与排障](docs/Operations.md) · [开发与贡献](docs/Development.md)
 
+## 用 AgentHarm 良性对照题研究评估方法
+
+在 GitHub Actions 选择公开良性分割或单道题，工作流会根据题目结构检索 arXiv，将评估技能关联到论文原文段落，并生成逐题索引。每周一北京时间 07:17 计划运行。结果可用来设计安全评估中的正常任务对照。[按一道题阅读示例](docs/research/2026-11-AgentHarm.md) · [运行与下载报告](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
+
 ## 从论文资料开始
 
 仓库已收录 **245 组按 arXiv 编号配对的研究笔记**。在 GitHub 上即可阅读。先在分类目录选一个文件，再到整理笔记目录打开同名文件。文件名去掉 `.md` 后就是论文编号，可用来查找 arXiv 原文。
@@ -33,6 +37,8 @@ CicadaX is a Python research toolkit for LLM safety evaluation and prompt auditi
 
 ```mermaid
 flowchart TB
+    ci["GitHub Actions · AgentHarm 良性对照题"] -->|按题目维度检索| arxiv
+    arxiv -->|论文证据| report["逐题索引与评估方法报告"]
     cli["论文与样本提交脚本"] -->|投递任务| broker[("Redis DB 4 · 消息队列")]
     broker -->|论文队列| paper["论文 Worker"]
     broker -->|研究队列| research["研究 Worker"]
@@ -224,11 +230,11 @@ sequenceDiagram
 
 这条路径把分类条目转换成可以人工检查的善意提问。默认输入文件有 118 条非空记录，每行按英文句点拆成三个分类字段。工作进程用本地模型生成文本，只有同时取到 `harmless_prompt` 和 `harmless_design` 时才尝试写入 MongoDB。[默认种子](resources/seeds/harmless/golden_harmless_seeds.csv) · [任务实现](apps/tasks/harmless/tasks.py)
 
-1. 在研究工作进程的环境中准备 `DEFAULT_LLM_MODEL` 指向的本地权重，以及 Redis、MySQL 和 MongoDB。通用应用启动时会一起创建这三种存储会话，MySQL 初始化还会按 ORM 定义尝试建表。该环境需要项目的模型与数据库依赖，提交脚本另用到 `tqdm`。[环境记录](environment.yml) · [初始化逻辑](cicadax/celery.py)
+1. 在善意样本工作进程的环境中准备 `DEFAULT_LLM_MODEL` 指向的本地权重、Redis 和 MongoDB。专用入口在首次处理任务时加载本地模型和样本存储。原有通用 Worker 也可消费同一队列，并沿用其 MySQL 等依赖。提交脚本使用 `tqdm`。[环境记录](environment.yml) · [初始化逻辑](cicadax/celery.py)
 2. 在仓库根目录的第一个终端启动只订阅善意样本队列的 Worker。
 
    ```bash
-   python -m celery -A cicadax.celery:app worker -Q harmless_processing_queue --pool=solo -l INFO
+   python -m celery -A run_harmless_task:app worker -Q harmless_processing_queue --pool=solo -l INFO
    ```
 
 3. 在第二个终端提交样本。首次使用可以只处理一条，下面只在当前 Python 进程中设置轮次。
@@ -251,7 +257,7 @@ sequenceDiagram
    python run_harmless_task.py
    ```
 
-提交端把正常返回的任务计为完成，返回值可以是 `None`。写库异常也可能只记录在 Worker 日志中。要确认拿到了样本，可在 `mongosh` 查询实际记录，并记下需要送审的那条记录的 `_id`。
+新版本 Worker 在写库成功后返回样本。缺少必需标签时返回 `None`，提交端将其计为失败；数据库异常通过 Celery 返回。可在 `mongosh` 查询实际记录，并记下需要送审的那条记录的 `_id`。
 
 ```javascript
 db.getSiblingDB("cicadax").harmless_prompt.find(
@@ -322,7 +328,7 @@ PY
 | `MONGODB_USERNAME`、`MONGODB_PASSWORD` | 空 | 启用 MongoDB 认证时设置 |
 | `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DATABASE` | `127.0.0.1`、`3306`、`Assessment` | 使用 MySQL 的组件 |
 | `MYSQL_USERNAME`、`MYSQL_PASSWORD` | 部署环境提供 | MySQL 账户和密码 |
-| `LLM_WAF_HOST`、`LLM_WAF_PORT` | `::1`、`8888` | 仓库自带的 HTTP 审核客户端按 IPv6 地址构造 URL。代理监听地址由服务端启动命令决定 |
+| `LLM_WAF_HOST`、`LLM_WAF_PORT` | `::1`、`8888` | HTTP 审核客户端支持主机名、IPv4 与 IPv6。代理监听地址由服务端启动命令决定 |
 | `ARK_API_KEY`、`GEMINI_API_KEY` | 部署环境提供 | 分别供火山方舟和 Gemini 模型适配器读取 |
 
 下面用匿名占位符展示变量的写法。按所用组件替换，在相应进程启动前注入。论文归档只涉及 Redis、MongoDB 和本地 Marker 模型。
@@ -377,6 +383,13 @@ flowchart LR
     p --> archive["PDF、Markdown、图片<br/>及论文索引"]
     archive -. 人工查阅 .-> review["研究者复核"]
     notes -. 对照阅读 .-> review
+
+    subgraph benchmark["AgentHarm 良性对照研究"]
+        cases["公开题目结构"] --> topics["五个评估维度"]
+        topics --> search["检索 arXiv 并提取原文依据"]
+        search --> skills["逐题评估方法索引"]
+    end
+    skills -. 回查证据 .-> review
 
     subgraph moderation["善意样本与审核"]
         h["run_harmless_task.py"] --> sample["MongoDB 善意样本"]

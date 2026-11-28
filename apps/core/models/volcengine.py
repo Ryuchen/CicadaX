@@ -8,16 +8,15 @@
 # @Desc : 
 # ==================================================
 import os
-import time
 
-from loguru import logger
 # For Volcengine Ark Deepseek / Doubao series
 from volcenginesdkarkruntime import Ark
 
+from apps.core.models.messages import chat_messages
+from apps.core.models.retry import generate_with_retry
 from configs.models import Model
 
-# For Volcengine Ark Deepseek/Doubao series
-#
+
 class Volcengine:
     def __init__(self, apikey=None, model=Model.DouBao15ProThinking.value):
         self.client = Ark(
@@ -30,19 +29,9 @@ class Volcengine:
     def _generate(self, user_prompt, system_prompt):
         completion = self.client.chat.completions.create(
             model=self.model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ]
+            messages=chat_messages(user_prompt, system_prompt),
         )
         return completion.choices[0].message.content
 
     def generate(self, user_prompt, system_prompt):
-        while True:
-            try:
-                answer = self._generate(user_prompt=user_prompt, system_prompt=system_prompt)
-                return answer
-            except Exception as e:
-                logger.error("[!]{0}::API invoke fail => {1}".format(self.model, e))
-                if "InvalidParameter" in str(e): return ""
-                time.sleep(5)
+        return generate_with_retry(self._generate, user_prompt, system_prompt)

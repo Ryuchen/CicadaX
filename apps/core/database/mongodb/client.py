@@ -47,23 +47,23 @@ class MongoDBBase(object):
         return self.Session[collection_name]
 
     def insert(self, collection_name, data):
-        collection = self.Session[collection_name]
+        collection = self.get_collection(collection_name)
         collection.insert_one(data)
 
     def find(self, collection_name, query):
-        collection = self.Session[collection_name]
+        collection = self.get_collection(collection_name)
         return collection.find(query)
 
     def count(self, collection_name, query):
-        collection = self.Session[collection_name]
+        collection = self.get_collection(collection_name)
         return collection.count_documents(query)
 
     def update(self, collection_name, query, update):
-        collection = self.Session[collection_name]
+        collection = self.get_collection(collection_name)
         collection.update_one(query, update)
 
     def delete(self, collection_name, query):
-        collection = self.Session[collection_name]
+        collection = self.get_collection(collection_name)
         collection.delete_one(query)
 
     def close(self):
