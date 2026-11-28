@@ -126,6 +126,23 @@ def comparison(previous, current, previous_period, previous_link, has_page):
     lines.append(f"比较基线为 {previous_link}。范围为两期实际收录的论文和方法。")
     if previous["warnings"] or current["warnings"]:
         lines.append("至少一期报告有来源缺口。解读未收录项时，请同时核对两期的采集说明。")
+    if current.get("knowledge_topics"):
+        lines.extend(["", "### 知识脑图主题变化", ""])
+        if not previous.get("knowledge_topics"):
+            lines.append("上一期没有分主题快照，本期作为主题比较基线。")
+        else:
+            def topic_records(report):
+                return {(track, name): (group["evidence"], group.get("summary"))
+                        for track, topics in report["knowledge_topics"].items()
+                        for name, group in topics.items()}
+            old_topics, new_topics = topic_records(previous), topic_records(current)
+            updates = []
+            for key, status in changes(old_topics, new_topics):
+                if status == "更新":
+                    old, new = old_topics[key], new_topics[key]
+                    status = "、".join(label for label, a, b in zip(("原文证据", "模型总结"), old, new) if a != b)
+                updates.append(f"- {key[0]} / {key[1]} · {status}")
+            lines.extend(updates or ["分主题证据与模型总结相同。"])
     lines.extend(["", "### 论文变化", ""])
     before, after = papers_by_id(previous), papers_by_id(current)
     paper_rows = []

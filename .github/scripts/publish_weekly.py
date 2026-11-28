@@ -161,8 +161,8 @@ def publish(artifact, wiki):
     weeks = sorted((p.stem for p in wiki.glob(f"{ARCHIVE}-*.md")
                     if re.fullmatch(rf"{ARCHIVE}-[0-9]{{4}}-W[0-9]{{2}}", p.stem)
                     and p.read_text().startswith(MARKER + "\n")), reverse=True)
-    lines = ["# AgentHarm 每周论文研究", "",
-             "按北京时间的 ISO 周归档。选定一周和数据分割，在题号下查看适用的方法、验收条件与原文证据。",
+    lines = ["# Security for AI 与 AI for Security · 每周主题研究", "",
+             "按北京时间的 ISO 周归档。新版周报按两大学习方向的知识脑图主题组织论文原句和模型总结，题号索引保留方法与验收条件。",
              "", "| 周次与论文报告 | 评估技能 | 按题号查证据 |", "| --- | --- | --- |"]
     for item in weeks:
         cases = " · ".join(link(f"{item}-{s}", label) for s, label in SPLITS.items())

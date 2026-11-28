@@ -1,4 +1,4 @@
-# Security for AI 研究追踪
+# Security for AI 与 AI for Security 研究追踪
 
 从这里查阅有日期的研究简报、持续更新的检索入口和项目已有的文献。每期简报保留实际核对的版本、作者测量的对象、适用范围，以及与 CicadaX 的关系。
 
@@ -7,6 +7,19 @@
 | [AgentHarm 每周论文报告与评估技能](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) | 按周选择验证集或公开测试集，从题号查验收条件与论文原文 |
 | [历史资料与代表作](archive.md) | 2023–2025 年 245 组配对笔记的覆盖范围与专题阅读路径 |
 | [Security for AI 知识库](../security/README.md) | 进入相应的控制、评估、运行或事件响应专题 |
+
+## 每周主题目录
+
+以英文课程的 `track` 和 `concepts` 为准，同名概念在两个方向分别设问。下表中的主题共享一套桌面脑图、GitHub Actions 周报和每周简报目录。[课程数据](../learn/en.json) · [逐主题问题与检索词](../../apps/research/knowledge.py)
+
+| 方向 | 当前每周主题 |
+| --- | --- |
+| Security for AI | Access control、Agent state、Trace evidence、Evaluation design、Canary signals、Retrieval and grounding |
+| AI for Security | Retrieval and grounding、Incident analysis、Trace evidence、Artifact assurance、Evaluation design |
+
+GitHub Actions 于北京时间每周一 07:17 运行。每个分支按方向词和主题词查询 arXiv，API 不可用或未命中时再筛选公告 RSS。结果按版本去重，从摘要或正文中选取含主题词的原文，保存章节、段落号、链接及整段 SHA-256。提炼阶段标记方法、发现、局限和其他观察，并列出尚未定位的证据类型。查询按最近提交排序，也允许沿用有明确标记的基准参考文献。[每周工作流](../../.github/workflows/benign-research.yml)
+
+每个有可定位原文的分支由 Actions 在 CPU 上运行固定版本的 FLAN-T5-base，生成英文模型综合。周报把模型文字与原文分开展示，附本次模型实际读取的论文链接。摘要属于待复核的模型解读。无证据的主题照常列出；网络故障写入覆盖说明。Wiki 快照的 `knowledge_topics[方向][概念]` 保存课程 ID、查询、候选、原文和模型版本。原有题号、评估技能和桌面 1.5 的段落入口继续使用原快照格式。[模型版本](https://huggingface.co/google/flan-t5-base/tree/7bcac572ce56db69c1ea7c8af255c5d7c9672fc2)
 
 ## 研究简报
 
@@ -30,7 +43,7 @@
 
 本项目的 Codex 研究追踪安排在每周一 09:00（北京时间），更新结果写入此目录。GitHub 读者也可以直接使用上表的查询和订阅源。
 
-1. 查阅本周 AgentHarm 良性对照题工作流的采集结果，沿报告的论文版本与段落链接复核候选。[读报告的方法](2026-11-AgentHarm.md)
+1. 从两大方向的主题目录逐项查阅周报，沿原文定位复核证据与模型综合，记录每个主题的覆盖情况。AgentHarm 良性对照题用于补充可追溯的评估案例。[读报告的方法](2026-11-AgentHarm.md)
 2. 从上期**核对日期**起检索，窗口向前重叠七天，兼顾索引延迟；首次维护或中断多周时从最后一次成功核对的日期补齐。研究集选择新提交、修订或正式发表且确实改变专题判断的条目。
 3. 回到作者的版本页、出版社或标准发布方。用不带版本的 arXiv ID 或 DOI 去重，另记核对的版本与日期。同篇会议版与预印本并列，修订或撤稿在旧条目旁留下更正。只看过摘要的条目标注“摘要级”；引用具体实验配置应定位至正文表格或章节。
 4. 写明任务、样本或环境、如何观察结果，以及至少一项外推限制。有相反结果时先比对测量对象、对照组和模型版本。来源不可访问时记录缺口，留待下一期复核。

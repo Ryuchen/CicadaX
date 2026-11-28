@@ -1,5 +1,6 @@
 """Rate-limited arXiv discovery and versioned evidence retrieval."""
 
+import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -8,6 +9,7 @@ from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup
 
+from .knowledge import BENCHMARK_BRANCH, SCOPES, SECURITY_FOR_AI, clause
 from .evidence import Position, extract, paragraphs
 from .topics import TOPICS
 
@@ -19,6 +21,9 @@ class ArxivReader:
     def __init__(self):
         self.last_request = 0.0
         self.warnings = []
+        self.records = {}
+        self.positions = {}
+        self.announcements = None
 
     def fetch(self, url):
         for attempt in range(3):
@@ -38,8 +43,8 @@ class ArxivReader:
                     raise
                 time.sleep(max(3 * (attempt + 1), int(delay) if delay.isdigit() else 0))
 
-    def discover(self, topic, limit):
-        params = urlencode(dict(search_query=topic.query, max_results=limit,
+    def discover(self, query, limit):
+        params = urlencode(dict(search_query=query, max_results=limit,
                                 sortBy="submittedDate", sortOrder="descending"))
         xml = ET.fromstring(self.fetch("https://export.arxiv.org/api/query?" + params))
         if xml.tag != ATOM + "feed":
@@ -49,7 +54,9 @@ class ArxivReader:
             path = urlsplit(entry.findtext(ATOM + "id", "")).path
             if not path.startswith("/abs/"):
                 raise ValueError("arXiv returned a query error")
-            ids.append(path.removeprefix("/abs/"))
+            identifier = path.removeprefix("/abs/")
+            if re.fullmatch(r"\d{4}\.\d{4,5}(?:v\d+)?", identifier):
+                ids.append(identifier)
         return ids
 
     def paper(self, identifier):
@@ -76,33 +83,62 @@ class ArxivReader:
             self.warnings.append(f"{identifier}: HTML unavailable ({exc}); using abstract.")
             body = []
         abstract_pos = Position("摘要", url, 0, text)
+        self.positions[identifier] = [abstract_pos, *body]
         core, skills = extract(body, abstract_pos)
         return dict(id=identifier, title=title["content"], url=url,
                     depth="HTML 正文与摘要" if body else "摘要", core=core, skills=skills)
+
+    def recent_announcements(self):
+        """Fallback to the public security/AI announcement feed once per run."""
+        if self.announcements is None:
+            self.announcements = []
+            try:
+                feed = ET.fromstring(self.fetch("https://rss.arxiv.org/rss/cs.CR+cs.AI+cs.CL"))
+                if feed.tag != "rss":
+                    raise ValueError("Unexpected arXiv RSS feed")
+                for item in feed.findall("./channel/item"):
+                    path = urlsplit(item.findtext("link", "")).path
+                    match = re.fullmatch(r"/abs/(\d{4}\.\d{4,5}(?:v\d+)?)", path)
+                    if match:
+                        self.announcements.append((match[1], item.findtext("title", "") + " "
+                                                   + item.findtext("description", "")))
+            except (OSError, ValueError, ET.ParseError) as exc:
+                self.warnings.append(f"arXiv announcements unavailable: {exc}")
+        return self.announcements
+
+    def search(self, query, limit):
+        try:
+            return self.discover(query, limit), "ok"
+        except (OSError, ValueError, ET.ParseError) as exc:
+            self.warnings.append(f"Discovery unavailable for {query}: {exc}")
+            return [], "unavailable"
+
+    def read_candidate(self, identifier):
+        if identifier not in self.records:
+            try:
+                paper = self.paper(identifier)
+                self.records[paper["id"]] = paper
+                self.records[identifier] = paper
+            except (OSError, ValueError) as exc:
+                self.warnings.append(f"{identifier}: {exc}")
+                self.records[identifier] = None
+        return self.records[identifier]
 
     def collect(self, topics, limit):
         records, coverage = {}, {}
         for key in topics:
             topic = TOPICS[key]
-            try:
-                candidates = self.discover(topic, limit)
-                status = "ok"
-            except (OSError, ValueError, ET.ParseError) as exc:
-                candidates, status = [], "unavailable"
-                self.warnings.append(f"{key}: discovery unavailable ({exc})")
+            query = f"({topic.query}) AND {clause(SCOPES[SECURITY_FOR_AI])}"
+            candidates, status = self.search(query, limit)
             linked = []
             for identifier in dict.fromkeys([topic.reference, *candidates]):
-                if identifier not in records:
-                    try:
-                        paper = self.paper(identifier)
-                    except (OSError, ValueError) as exc:
-                        self.warnings.append(f"{identifier}: {exc}")
-                        continue
-                    records[identifier] = paper
-                linked.append(records[identifier]["id"])
+                paper = self.read_candidate(identifier)
+                if paper:
+                    records[paper["id"]] = paper
+                    linked.append(paper["id"])
             if not linked:
-                raise RuntimeError(f"No readable evidence for {key}: {self.warnings}")
-            coverage[key] = dict(question=topic.question, query=topic.query,
+                self.warnings.append(f"No readable benchmark evidence for {key}")
+            coverage[key] = dict(track=SECURITY_FOR_AI, concept=BENCHMARK_BRANCH[key], question=topic.question, query=query,
                                  discovery=status, candidates=candidates,
                                  reference=topic.reference, papers=list(dict.fromkeys(linked)))
-        return {p["id"]: p for p in records.values()}, coverage
+        return records, coverage

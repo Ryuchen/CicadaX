@@ -1,4 +1,4 @@
-name: AgentHarm benign research
+name: Weekly AI security topic research
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'apps/research/**'
+      - 'docs/learn/en.json'
       - '.github/scripts/publish_weekly.py'
       - '.github/scripts/weekly_changes.py'
       - '.github/scripts/publish_wiki.sh'
@@ -28,19 +29,24 @@ permissions:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install the literature reader
-        run: python3 -m pip install 'beautifulsoup4==4.13.4'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+      - name: Install the literature reader and CPU summarizer
+        run: |
+          python3 -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python3 -m pip install 'beautifulsoup4==4.13.4' 'transformers==4.57.3' 'sentencepiece==0.2.1'
       - name: Collect benchmark metadata and research evidence
         env:
           SPLIT: ${{ inputs.split || 'both' }}
           CASE_ID: ${{ inputs.case_id }}
         run: |
-          args=(--split "$SPLIT" --papers-per-topic 1 --output "$RUNNER_TEMP/agentharm-report")
+          args=(--split "$SPLIT" --papers-per-topic 2 --model-summaries --output "$RUNNER_TEMP/agentharm-report")
           if [[ -n "$CASE_ID" ]]; then args+=(--case-id "$CASE_ID"); fi
           python3 -m apps.research "${args[@]}"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

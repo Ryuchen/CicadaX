@@ -26,6 +26,8 @@ CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI�
 
 在 GitHub Actions 选择公开良性分割或单道题，工作流会根据题目结构检索 arXiv，将评估技能关联到论文原文段落，并生成逐题索引。每周一北京时间 07:17 计划运行。结果可用来设计安全评估中的正常任务对照。[按周查论文、方法和题号证据变化](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [按一道题阅读示例](docs/research/2026-11-AgentHarm.md) · [运行与下载报告](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
 
+每周采集、段落抽取、证据提炼和模型总结均按桌面知识脑图的 **Security for AI** 与 **AI for Security** 两大方向组织。同名主题分别使用各自的研究问题，每份模型总结都附有实际输入的论文来源。[每周主题目录与工作流程](docs/research/README.md#每周主题目录)
+
 ## 从论文资料开始
 
 仓库已收录 **245 组按 arXiv 编号配对的研究笔记**。在 GitHub 上即可阅读。先在分类目录选一个文件，再到整理笔记目录打开同名文件。文件名去掉 `.md` 后就是论文编号，可用来查找 arXiv 原文。
