@@ -90,6 +90,15 @@ class StudyStore {
   final graphs = <String, StudyGraph>{};
   final researchStudies = <String, EvidenceStudy>{};
   String? lastLesson;
+  final canvasLinks = <String, Set<String>>{};
+  final canvasPositions = <String, (double, double)>{};
+  static const canvasOverview = {
+    'root',
+    'track/Security for AI',
+    'track/AI for Security',
+  };
+  final canvasExpanded = {...canvasOverview};
+  (double, double, double)? canvasCamera;
   Future<void> _pending = Future.value();
   File get _file => File('${directory.path}/study.json');
 
@@ -107,6 +116,29 @@ class StudyStore {
       final study = EvidenceStudy.fromJson(item);
       researchStudies[study.id] = study;
     }
+    final canvas = data['canvas'] as Json?;
+    if (canvas != null) {
+      for (final entry in (canvas['positions'] as Json? ?? {}).entries) {
+        if (entry.value case [final num x, final num y]
+            when x.isFinite && y.isFinite) {
+          canvasPositions[entry.key] = (x.toDouble(), y.toDouble());
+        }
+      }
+      for (final e in (canvas['links'] as Json? ?? {}).entries) {
+        if (e.value case final List targets) {
+          canvasLinks[e.key] = targets.whereType<String>().toSet();
+        }
+      }
+      if (canvas['expanded'] case final List expanded) {
+        canvasExpanded
+          ..clear()
+          ..addAll(expanded.whereType<String>());
+      }
+      if (canvas['camera'] case [final num x, final num y, final num zoom]
+          when x.isFinite && y.isFinite && zoom.isFinite && zoom > 0) {
+        canvasCamera = (x.toDouble(), y.toDouble(), zoom.toDouble());
+      }
+    }
     completed.addAll(List<String>.from(data['completed'] ?? []));
     notes.addAll(Map<String, String>.from(data['notes'] ?? {}));
     lastLesson = data['lastLesson'] as String?;
@@ -115,6 +147,16 @@ class StudyStore {
   Future<void> save() {
     final contents = jsonEncode({
       'version': 2,
+      'canvas': {
+        'links': {for (final e in canvasLinks.entries) e.key: e.value.toList()},
+        'expanded': canvasExpanded.toList(),
+        'positions': {
+          for (final e in canvasPositions.entries)
+            e.key: [e.value.$1, e.value.$2],
+        },
+        if (canvasCamera case final camera?)
+          'camera': [camera.$1, camera.$2, camera.$3],
+      },
       'graphs': {
         for (final entry in graphs.entries) entry.key: entry.value.toJson(),
       },

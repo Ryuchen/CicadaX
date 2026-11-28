@@ -13,6 +13,7 @@ class TopicResearchPage extends StatefulWidget {
   const TopicResearchPage({
     super.key,
     required this.track,
+    this.initialWeek,
     required this.topic,
     required this.directory,
     required this.indexReport,
@@ -22,6 +23,7 @@ class TopicResearchPage extends StatefulWidget {
     required this.discuss,
   });
   final String track, topic;
+  final String? initialWeek;
   final Directory directory;
   final ValueChanged<WeeklyReport> indexReport;
   final List<Lesson> lessons;
@@ -46,7 +48,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
   @override
   void initState() {
     super.initState();
-    load();
+    load(widget.initialWeek);
   }
 
   @override

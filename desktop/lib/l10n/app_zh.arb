@@ -186,5 +186,18 @@
   "manualModel": "从上方选择对话模型，或在此手动输入模型标识。",
   "modelListEmpty": "服务返回的模型列表为空。",
   "modelListFormat": "无法读取模型列表，可手动输入模型标识。",
-  "apiConnection": "API 连接"
+  "apiConnection": "API 连接",
+  "canvasDetails": "查看详情",
+  "canvasZoomIn": "放大",
+  "canvasZoomOut": "缩小",
+  "canvasFit": "适应当前节点",
+  "canvasHome": "回到全图概览",
+  "canvasHint": "拖动空白处平移，滚动或捏合缩放。点击节点展开，拖动左侧图标移动卡片。",
+  "canvasArchiveUnavailable": "周归档暂时无法读取，点击重试",
+  "canvasFlow": "流程",
+  "canvasSolution": "答案与解析",
+  "canvasLibrary": "知识文档",
+  "canvasDocsUnavailable": "知识文档未全部同步，点击重试",
+  "canvasLink": "连接或断开两个节点",
+  "canvasLinkHint": "点另一个节点或搜索结果来创建个人连线。再次连接同一对节点可移除虚线。"
 }

@@ -111,7 +111,8 @@ class _WorkspaceState extends State<Workspace> {
   StudyController get session => _controller!;
   int index = 0;
   String track = '', mapQuery = '';
-  DeskView view = DeskView.reader;
+  String? mapNode;
+  DeskView view = DeskView.knowledge;
   bool tutorVisible = true;
   bool get notebook => view == DeskView.notebook;
   Lesson get lesson => lessons[index];
@@ -203,15 +204,38 @@ class _WorkspaceState extends State<Workspace> {
 
   void openConcept(String concept) => setState(() {
     mapQuery = concept;
+    mapNode = null;
     view = DeskView.knowledge;
   });
 
-  Future<void> openTopic(String direction, String concept) async {
+  void showCanvasTopic(String direction, String concept) => setState(() {
+    mapQuery = '';
+    mapNode = 'track/$direction/$concept';
+    view = DeskView.knowledge;
+  });
+
+  Future<void> openCanvasTurn(Lesson target, int id) async {
+    await session.select(target.id, id);
+    if (!mounted) return;
+    if (target.isResearch) {
+      await openKnowledge(target);
+      return;
+    }
+    select(lessons.indexWhere((l) => l.id == target.id));
+    displayTutor();
+  }
+
+  Future<void> openTopic(
+    String direction,
+    String concept, [
+    String? week,
+  ]) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (ctx) => TopicResearchPage(
           track: direction,
           topic: concept,
+          initialWeek: week,
           directory: Directory('${store.directory.path}/weekly-research'),
           indexReport: (report) => report.indexPapers(session.engine.knowledge),
           lessons: lessons
@@ -433,16 +457,16 @@ class _WorkspaceState extends State<Workspace> {
               padding: const EdgeInsets.symmetric(horizontal: 9),
               children: [
                 _RailAction(
-                  icon: Icons.menu_book_outlined,
-                  label: tr.courseReader,
-                  active: view == DeskView.reader,
-                  onTap: () => setState(() => view = DeskView.reader),
-                ),
-                _RailAction(
                   icon: Icons.hub_outlined,
                   label: tr.knowledgeMap,
                   active: view == DeskView.knowledge,
                   onTap: () => openConcept(''),
+                ),
+                _RailAction(
+                  icon: Icons.menu_book_outlined,
+                  label: tr.courseReader,
+                  active: view == DeskView.reader,
+                  onTap: () => setState(() => view = DeskView.reader),
                 ),
                 _RailAction(
                   icon: Icons.account_tree_outlined,
@@ -456,41 +480,45 @@ class _WorkspaceState extends State<Workspace> {
                   active: notebook,
                   onTap: () => setState(() => view = DeskView.notebook),
                 ),
-                const Divider(color: Color(0xff386162), height: 29),
-                Padding(
-                  padding: EdgeInsets.only(left: 9, bottom: 7),
-                  child: Text(
-                    tr.syllabus,
-                    style: TextStyle(
-                      color: faint,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                if (view != DeskView.knowledge) ...[
+                  const Divider(color: Color(0xff386162), height: 29),
+                  Padding(
+                    padding: EdgeInsets.only(left: 9, bottom: 7),
+                    child: Text(
+                      tr.syllabus,
+                      style: TextStyle(
+                        color: faint,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                for (final t in tracks) ...[
-                  _RailAction(
-                    icon: track == t ? Icons.expand_more : Icons.chevron_right,
-                    label: t,
-                    active: false,
-                    onTap: () => setState(() => track = track == t ? '' : t),
-                  ),
-                  if (track == t)
-                    for (final (i, l) in lessons.indexed.where(
-                      (entry) => entry.$2.track == t,
-                    ))
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: _RailAction(
-                          icon: store.completed.contains(l.id)
-                              ? Icons.check_circle_outline
-                              : Icons.circle_outlined,
-                          small: true,
-                          label: l.title,
-                          active: index == i && view == DeskView.reader,
-                          onTap: () => select(i),
+                  for (final t in tracks) ...[
+                    _RailAction(
+                      icon: track == t
+                          ? Icons.expand_more
+                          : Icons.chevron_right,
+                      label: t,
+                      active: false,
+                      onTap: () => setState(() => track = track == t ? '' : t),
+                    ),
+                    if (track == t)
+                      for (final (i, l) in lessons.indexed.where(
+                        (entry) => entry.$2.track == t,
+                      ))
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: _RailAction(
+                            icon: store.completed.contains(l.id)
+                                ? Icons.check_circle_outline
+                                : Icons.circle_outlined,
+                            small: true,
+                            label: l.title,
+                            active: index == i && view == DeskView.reader,
+                            onTap: () => select(i),
+                          ),
                         ),
-                      ),
+                  ],
                 ],
               ],
             ),
@@ -739,12 +767,15 @@ class _WorkspaceState extends State<Workspace> {
                                     ? notebookView()
                                     : view == DeskView.knowledge
                                     ? KnowledgeMap(
-                                        key: ValueKey(mapQuery),
+                                        key: ValueKey((mapQuery, mapNode)),
+                                        initialNode: mapNode,
+                                        store: store,
+                                        save: persist,
+                                        openTurn: openCanvasTurn,
                                         initialQuery: mapQuery,
                                         index: session.engine.knowledge,
                                         open: openKnowledge,
                                         busy: session.workingLesson != null,
-                                        research: research,
                                         openTopic: openTopic,
                                       )
                                     : view == DeskView.map
@@ -768,7 +799,10 @@ class _WorkspaceState extends State<Workspace> {
                                         ),
                                         onNote: note,
                                         openConcept: (concept) =>
-                                            openTopic(lesson.track, concept),
+                                            showCanvasTopic(
+                                              lesson.track,
+                                              concept,
+                                            ),
                                         discuss: discuss,
                                         onComplete: () {
                                           setState(() {

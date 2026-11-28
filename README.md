@@ -8,7 +8,9 @@ CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI�
 
 在“每周研究”选择周次和题号，可直接打开论文证据、向导师提问，并从已有回答创建学习分支。学习记录保存在本机。支持 Apple 智能且系统模型就绪的 Mac 可在设备上生成回答，其余设备使用本地段落检索。也可在“设置”（⌘,）切换界面语言，从 OpenAI、DeepSeek、本地 Ollama 或自定义 API 获取模型列表，为课程与研究导师选择对话模型。[周报与题号证据](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [学习地图架构](desktop/docs/session-architecture.md)
 
-桌面版的**知识脑图**将两条路径的 20 门课程关联到 8 个概念。点击概念即可按周查看新增论文、原文、模型总结和 X 动态，并围绕所选论文证据向导师追问。回答中的来源编号连接到该轮保存的材料，后续学习分支沿用自己的对话历史。[脑图与 RAG 数据流](desktop/PRODUCT.md) · [使用步骤](desktop/README.md#从知识脑图检索并追问)
+桌面版启动后进入可平移、缩放的**知识画布**。从任一方向展开 topic，可以沿连线读到课程原段、某一周的论文和引用它的模型总结，也可以从题号找到该周的评估方法和证据。拖动卡片可重新排列材料，虚线可记录自己的跨主题关联。仓库知识文档按原文标题拆成节点，笔记和导师问答也能在图上找回。[画布操作与使用示例](desktop/README.md#从知识脑图检索并追问) · [脑图与 RAG 数据流](desktop/PRODUCT.md)
+
+![蝉知知识画布的初始视图，两侧展开 Security for AI 和 AI for Security 的主题节点。](desktop/docs/images/knowledge-canvas.png)
 
 ## Security for AI 研究工具集
 

@@ -400,5 +400,18 @@
   "manualModel": "Choose a chat model above or enter its ID here.",
   "modelListEmpty": "The service returned no models.",
   "modelListFormat": "Could not read the model list. You can enter a model ID manually.",
-  "apiConnection": "API connection"
+  "apiConnection": "API connection",
+  "canvasDetails": "Details",
+  "canvasZoomIn": "Zoom in",
+  "canvasZoomOut": "Zoom out",
+  "canvasFit": "Fit visible nodes",
+  "canvasHome": "Return to overview",
+  "canvasHint": "Drag the background to pan. Scroll or pinch to zoom. Click a node to expand it, or drag its icon to move it.",
+  "canvasArchiveUnavailable": "Weekly archive unavailable. Retry",
+  "canvasFlow": "Approach",
+  "canvasSolution": "Answer and rationale",
+  "canvasLibrary": "Knowledge library",
+  "canvasDocsUnavailable": "Some documents could not sync. Retry",
+  "canvasLink": "Link or unlink nodes",
+  "canvasLinkHint": "Select another node or search result to draw a personal link. Repeat the connection to remove its dashed line."
 }
