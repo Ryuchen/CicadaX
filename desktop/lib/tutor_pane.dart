@@ -18,7 +18,9 @@ class TutorPane extends StatefulWidget {
     this.agentMode = false,
     this.nodeId,
     this.showPassage,
+    this.onResumeTurn,
   });
+  final ValueChanged<StudyTurn>? onResumeTurn;
   final Lesson lesson;
   final StudyController controller;
   final VoidCallback openMap;
@@ -47,6 +49,12 @@ class _TutorPaneState extends State<TutorPane> {
     input.dispose();
     scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.agentMode && graph.cursor != null) toEnd();
   }
 
   void toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -265,8 +273,12 @@ class _TutorPaneState extends State<TutorPane> {
                               : tr.branchHere,
                         ),
                         onPressed: () {
-                          widget.controller.select(widget.lesson.id, turn.id);
-                          focus.requestFocus();
+                          if (widget.onResumeTurn case final resume?) {
+                            resume(turn);
+                          } else {
+                            widget.controller.select(widget.lesson.id, turn.id);
+                            focus.requestFocus();
+                          }
                         },
                       ),
                       IconButton(

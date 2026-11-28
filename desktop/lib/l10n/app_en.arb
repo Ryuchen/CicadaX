@@ -480,5 +480,99 @@
         "type": "String"
       }
     }
+  },
+  "coachPickReading": "Choose a reading below. The guide will use that material for your exercise.",
+  "coachNoText": "This node has no local reading yet. Open its source if available, or select a passage on the canvas.",
+  "coachReadStep": "Read",
+  "coachPracticeStep": "Practice",
+  "coachReviewStep": "Feedback",
+  "coachEvidencePrompt": "What does this passage establish? Identify one claim and the exact words that support it.",
+  "coachPaperPrompt": "What did the authors actually observe? Find a result and note the conditions under which it held.",
+  "coachSummaryPrompt": "Pick one conclusion in this synthesis. Which words state the finding, and what still needs checking in the paper?",
+  "coachPersonalPrompt": "Revisit one judgment in this note. Which part records an observation, and which part is an interpretation?",
+  "coachStartPractice": "Try the exercise",
+  "coachMyClaim": "My claim, in my own words",
+  "coachMyQuote": "Supporting words from the passage",
+  "coachCheck": "Check my answer",
+  "coachWrong": "Try another option. Use this distinction: {reason}",
+  "@coachWrong": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "coachQuoteMiss": "Find a continuous excerpt in the reading below. Keep its wording and punctuation, and include at least eight characters, or the entire passage if shorter.",
+  "coachReread": "Return to the reading",
+  "coachYourAnswer": "Your answer",
+  "coachLessonDone": "Lesson marked complete",
+  "coachQuoteFound": "Your quotation occurs in this passage.",
+  "coachReviewLimit": "Compare the scope of your claim with the quotation. Under what conditions would you need more evidence?",
+  "coachCopied": "Your claim repeats the source. Try explaining in your own words what decision this observation supports.",
+  "coachNumbers": "Your claim mentions {values}. These figures do not appear in the quotation. Check their source or narrow your claim.",
+  "@coachNumbers": {
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
+  "coachGetAdvice": "Ask the tutor for feedback",
+  "coachRevise": "Revise my answer",
+  "coachAssessClaim": "Give brief feedback on my claim: {claim}. My supporting quote is: {quote}. Say what it supports, identify one gap, and ask me a follow-up.",
+  "@coachAssessClaim": {
+    "placeholders": {
+      "claim": {
+        "type": "String"
+      },
+      "quote": {
+        "type": "String"
+      }
+    }
+  },
+  "coachAssessChoice": "I answered {answer} to this question: {question}. The course rationale is: {reason}. Explain the deciding evidence and give me one transfer question.",
+  "@coachAssessChoice": {
+    "placeholders": {
+      "question": {
+        "type": "String"
+      },
+      "answer": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "coachReadingPage": "Passage {page} of {total}",
+  "coachPrevPassage": "Previous passage",
+  "coachNextPassage": "Next passage",
+  "@coachReadingPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "historyBlank": "Start a blank topic",
+  "historyActive": "In Agent",
+  "historyResume": "Continue here",
+  "historyLocateAnswer": "Locate saved answer",
+  "historyLocateEvidence": "Locate evidence",
+  "historyTurns": "{count, plural, =1{1 turn} other{{count} turns}}",
+  "historyAll": "All topics",
+  "historyNotes": "Lesson notes",
+  "historyPins": "Saved answers",
+  "historyEmpty": "Send a question in the Agent window to start a topic. Follow-ups stay with the opening question.",
+  "historyNotebookEmpty": "Bookmark a turn in a topic, or save a note in the course reader. Both appear here.",
+  "@historyTurns": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

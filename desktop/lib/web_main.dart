@@ -17,6 +17,7 @@ import 'browser/floating_window.dart';
 import 'browser/knowledge_card.dart';
 import 'browser/platform.dart';
 import 'browser/study_coach.dart';
+import 'browser/topic_history.dart';
 import 'knowledge_graph.dart';
 import 'knowledge_map.dart';
 import 'language.dart';
@@ -63,7 +64,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   final stack = <_Panel>[];
   final layouts = {for (final p in _Panel.values) p: WindowLayout()};
   String? agentNode, restoreNode, savedNodeWeek;
-  int jumpSerial = 0;
+  int jumpSerial = 0, composerSession = 0;
   Map readMap(String key) {
     try {
       final v = jsonDecode(readPreference(key) ?? '{}');
@@ -78,6 +79,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     jsonEncode({
       'order': [for (final p in stack) p.name],
       'historyTab': showHistory,
+      'historyNotebook': pinsOnly,
       'frames': {for (final e in layouts.entries) e.key.name: e.value.toJson()},
     }),
   );
@@ -142,6 +144,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     tutor.profile = (await ModelSettings.read()).active;
     final state = readMap('windows'), ctx = readMap('deskContext');
     showHistory = state['historyTab'] == true;
+    pinsOnly = state['historyNotebook'] == true;
     if (state['frames'] case final Map frames) {
       for (final p in _Panel.values) {
         layouts[p]!.restore(frames[p.name]);
@@ -244,6 +247,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   };
   void inspect(KnowledgeNode n, List<KnowledgeNode> related) {
     setState(() {
+      jumpSerial++;
       selected = n;
       cardOpen = false;
       restoreNode = null;
@@ -255,6 +259,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   }
 
   Future<void> discuss(Lesson l, [Passage? p, String? origin]) async {
+    jumpSerial++;
     if (l.isResearch) {
       store.researchStudies.putIfAbsent(
         l.id,
@@ -278,6 +283,18 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   void source(Passage p, [int? turnId, int? index]) {
     final map = canvas.currentState;
+    final graph = store.graphs[conversation.id];
+    final active = graph?.turns[graph.cursor];
+    final saved = active?.evidence ?? active?.reply.passages.firstOrNull;
+    if (turnId == null &&
+        active != null &&
+        identical(p, focus) &&
+        saved?.text == p.text &&
+        saved?.url == p.url &&
+        (active.nodeId == null || active.nodeId == agentNode)) {
+      unawaited(locateTurn(conversation, active));
+      return;
+    }
     if (turnId == null &&
         identical(p, focus) &&
         map != null &&
@@ -310,7 +327,13 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   Future<void> fromNode(KnowledgeNode n, {CardEvidence? evidence}) async {
     if (n.turn case final id?) {
-      await session.select(n.lesson!.id, id);
+      final lesson = n.lesson!;
+      final turn = store.graphs[lesson.id]?.turns[id];
+      if (evidence == null && turn != null) {
+        resumeTurn(lesson, turn);
+        return;
+      }
+      await session.select(lesson.id, id);
     }
     if (!mounted) return;
     final origin = evidence?.node ?? n;
@@ -325,56 +348,101 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     await discuss(lesson, passage, origin.id);
   }
 
-  Future<void> jumpToTurn(
-    Lesson lesson,
-    StudyTurn turn, {
-    required bool resume,
-  }) async {
+  String turnNodeId(Lesson lesson, StudyTurn turn) =>
+      '${lesson.isResearch ? 'study' : 'lesson'}/${lesson.id}/turn/${turn.id}';
+
+  void openHistoryAgent(Lesson lesson, StudyTurn? turn) {
+    jumpSerial++;
+    unawaited(session.select(lesson.id, turn?.id));
+    setState(() {
+      if (turn == null) pinsOnly = false;
+      conversation = lesson;
+      focus = turn?.evidence ?? turn?.reply.passages.firstOrNull;
+      agentNode = turn?.nodeId;
+      if (turn != null && agentNode == null && focus != null) {
+        final suffix = turn.evidence == null ? 'source/0' : 'evidence';
+        agentNode = '${turnNodeId(lesson, turn)}/$suffix';
+      }
+      composerSession++;
+    });
+    raise(_Panel.agent, expand: true);
+    if (turn == null) saveLayout();
+    saveContext();
+  }
+
+  void resumeTurn(Lesson lesson, StudyTurn turn) =>
+      openHistoryAgent(lesson, turn);
+
+  Future<void> locateTurn(Lesson lesson, StudyTurn turn) async {
     final map = canvas.currentState;
     if (map == null) return;
     final serial = ++jumpSerial;
     final source = turn.evidence ?? turn.reply.passages.firstOrNull;
     final origin = turn.nodeId;
-    final match = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
-        .firstMatch(origin ?? '');
-    if (origin != null) await map.hydrate(origin);
-    if (origin != null &&
-        !map.graph.nodes.containsKey(origin) &&
-        match != null) {
-      await map.loadWeek(match[1]!);
+    if (origin != null) {
+      final week = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
+          .firstMatch(origin)?[1];
+      if (!map.graph.nodes.containsKey(origin) && week != null) {
+        await map.loadWeek(week);
+      }
+      if (!mounted || serial != jumpSerial) return;
+      await map.hydrate(origin);
     }
     if (!mounted || serial != jumpSerial) return;
-    // Older turns have no origin ID; resolve their saved passage, then the turn snapshot.
-    final turnNode =
-        '${lesson.isResearch ? 'study' : 'lesson'}/${lesson.id}/turn/${turn.id}';
-    final candidates = [
-      ?origin,
-      if (source != null) ?map.graph.passageNode(lesson, source),
-      if (source != null) '$turnNode/source/0',
-      turnNode,
-    ];
-    final target = candidates.where(map.graph.nodes.containsKey).firstOrNull;
+    final original = map.graph.nodes[origin];
+    if (original != null &&
+        (source == null ||
+            original.evidence.any(
+              (p) =>
+                  p.text.contains(source.text) &&
+                  (source.url == null || source.url == (p.url ?? original.url)),
+            ))) {
+      map.locate(original.id);
+      return;
+    }
+    final turnId = turnNodeId(lesson, turn);
+    final target = [
+      if (origin == null && source != null)
+        ?map.graph.passageNode(lesson, source),
+      if (turn.evidence != null) '$turnId/evidence',
+      if (turn.evidence == null && source != null) '$turnId/source/0',
+      if (source == null) turnId,
+    ].where(map.graph.nodes.containsKey).firstOrNull;
     if (target != null) {
       map.locate(target);
+    } else {
+      inspect(
+        KnowledgeNode(
+          turnId,
+          source?.title ?? turn.question,
+          NodeKind.passage,
+          body: source?.text ?? turn.reply.text,
+          focus: source,
+          url: source?.url,
+          lesson: lesson,
+        ),
+        [],
+      );
     }
-    if (origin != null && target != origin) {
+    if (origin != null && source != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(tr.archivedNode)));
-    }
-    if (resume) {
-      await session.select(lesson.id, turn.id);
-      if (mounted && serial == jumpSerial) {
-        await discuss(lesson, source, origin ?? target);
-      }
     }
   }
 
   Lesson? lookup(String id) {
     if (id == general.id) return Lesson.evidence(general);
     final study = store.researchStudies[id];
-    return study == null
-        ? courses.where((l) => l.id == id).firstOrNull
-        : Lesson.evidence(study);
+    if (study != null) return Lesson.evidence(study);
+    final course = courses.where((l) => l.id == id).firstOrNull;
+    if (course != null) return course;
+    // A course can disappear from the catalog while its local threads remain.
+    final first = store.graphs[id]?.turns.values.firstOrNull;
+    if (first == null) return null;
+    final citation = first.evidence ?? first.reply.passages.firstOrNull;
+    return Lesson.evidence(
+      EvidenceStudy(id, citation?.origin ?? id, [?citation]),
+    );
   }
 
   Future<void> note(Lesson l) async {
@@ -594,20 +662,99 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     saveLayout();
   }
 
+  Widget guidedStudy() {
+    final map = canvas.currentState, n = selected;
+    final remaining = courses.where((l) => !store.completed.contains(l.id));
+    final course = n == null
+        ? remaining.firstOrNull ?? courses.first
+        : n.kind == NodeKind.lesson && n.lesson?.isResearch == false
+        ? n.lesson
+        : null;
+    final id = n?.id ?? 'lesson/${course!.id}';
+    if (n != null && map?.needsBody(id) == true) {
+      return Center(
+        child: map!.bodyFailed(id)
+            ? TextButton(
+                onPressed: () => map.hydrate(id),
+                child: Text(tr.retry),
+              )
+            : const CircularProgressIndicator(),
+      );
+    }
+    final record = n != null && map != null
+        ? KnowledgeRecord(map.graph, n, store.canvasLinks)
+        : null;
+    final isCaseIndex =
+        id.startsWith('week/') &&
+        id.contains('/cases/') &&
+        n?.kind == NodeKind.topic;
+    final excerpt = course == null && !isCaseIndex
+        ? record?.excerpts
+              .where(
+                (e) =>
+                    e.passage.text.trim().isNotEmpty &&
+                    !RegExp(r'^#{1,6} [^\n]+$').hasMatch(e.passage.text.trim()),
+              )
+              .firstOrNull
+        : null;
+    final passage = course?.sections.firstOrNull ?? excerpt?.passage;
+    if (passage == null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(n?.label ?? tr.knowledgeMap, style: heading(21)),
+          const SizedBox(height: 10),
+          Text(
+            neighbors.isEmpty ? tr.coachNoText : tr.coachPickReading,
+            style: const TextStyle(color: muted),
+          ),
+          if (n?.url case final url?)
+            TextButton.icon(
+              onPressed: () => openStudySource(context, url),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text(tr.openOriginal),
+            ),
+          for (final child in neighbors)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(child.label),
+              trailing: const Icon(Icons.chevron_right, size: 16),
+              onTap: () => map?.locate(child.id),
+            ),
+        ],
+      );
+    }
+    final following = remaining.where((l) => l.id != course?.id);
+    final nextCourse =
+        following.where((l) => l.track == course?.track).firstOrNull ??
+        following.firstOrNull;
+    final nextNode = neighbors.where((child) => child.id != id).firstOrNull;
+    final nextTitle = course != null ? nextCourse?.title : nextNode?.label;
+    return StudyCoach(
+      key: ValueKey((id, passage.text, course?.question)),
+      nodeId: id,
+      title: n?.label ?? course!.title,
+      course: course,
+      passage: passage,
+      kind: n?.kind ?? NodeKind.lesson,
+      engine: tutor,
+      completed: course != null && store.completed.contains(course.id),
+      onComplete: () {
+        if (course == null) return;
+        setState(() {
+          store.completed.add(course.id);
+          revision++;
+        });
+        session.save();
+      },
+      nextTitle: nextTitle,
+      onNext: () => canvas.currentState?.locate(
+        course != null ? 'lesson/${nextCourse!.id}' : nextNode!.id,
+      ),
+    );
+  }
+
   Widget coachDesk() {
-    final next =
-        courses.where((l) => !store.completed.contains(l.id)).firstOrNull ??
-        courses.first;
-    final n = selected;
-    final passage = n == null
-        ? next.sections.firstOrNull
-        : canvas.currentState?.graph.reading(n)?.$2;
-    final lesson = n == null
-        ? next
-        : n.lesson ??
-              Lesson.evidence(
-                EvidenceStudy('wiki|canvas|${n.id}', n.label, [?passage]),
-              );
     return Column(
       children: [
         Padding(
@@ -623,121 +770,49 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           ),
         ),
         const Divider(height: 1, color: line),
-        Expanded(
-          child: IndexedStack(
-            index: showHistory ? 1 : 0,
-            sizing: StackFit.expand,
-            children: [
-              StudyCoach(
-                key: ValueKey((
-                  n?.id,
-                  lesson.id,
-                  passage?.text,
-                  language.value.languageCode,
-                )),
-                lesson: lesson,
-                evidence: passage,
-                engine: tutor,
-                suggestedLesson: next,
-                openLesson: (l) =>
-                    canvas.currentState?.locate('lesson/${l.id}'),
-              ),
-              history(),
-            ],
-          ),
-        ),
+        Expanded(child: showHistory ? history() : guidedStudy()),
       ],
     );
   }
 
-  Widget history() {
-    final groups = [
-      for (final e in store.graphs.entries)
-        if (e.value.turns.isNotEmpty && lookup(e.key) != null) e,
-    ];
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        OutlinedButton.icon(
-          onPressed: () {
-            session.select(conversation.id, null);
-            raise(_Panel.agent, expand: true);
-          },
-          icon: const Icon(Icons.add),
-          label: Text(tr.startThread),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilterChip(
-            selected: pinsOnly,
-            label: Text(tr.notebook),
-            avatar: const Icon(Icons.bookmark_outline, size: 16),
-            onSelected: (v) => setState(() => pinsOnly = v),
+  Widget history() => TopicHistory(
+    controller: session,
+    lookup: lookup,
+    activeLesson: conversation.id,
+    notebook: pinsOnly,
+    onNotebook: (v) {
+      setState(() => pinsOnly = v);
+      saveLayout();
+    },
+    onNew: () => openHistoryAgent(Lesson.evidence(general), null),
+    onResume: resumeTurn,
+    onLocate: locateTurn,
+    onNote: (id) {
+      final key = 'lesson/$id/note';
+      final map = canvas.currentState;
+      if (map != null && map.graph.nodes.containsKey(key)) {
+        map.locate(key);
+      } else {
+        inspect(
+          KnowledgeNode(
+            key,
+            lookup(id)?.title ?? id,
+            NodeKind.personal,
+            body: store.notes[id] ?? '',
           ),
-        ),
-        if (pinsOnly)
-          for (final l in courses.where((l) => store.notes.containsKey(l.id)))
-            ListTile(
-              leading: const Icon(Icons.edit_note),
-              title: Text(l.title),
-              subtitle: Text(
-                store.notes[l.id]!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onTap: () => canvas.currentState?.locate('lesson/${l.id}/note'),
-            ),
-        if (groups.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(tr.noTopics, style: const TextStyle(color: muted)),
-          ),
-        for (final e in groups.reversed.where(
-          (e) => !pinsOnly || e.value.turns.values.any((t) => t.pinned),
-        )) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
-            child: Text(
-              lookup(e.key)!.title,
-              style: const TextStyle(color: teal, fontWeight: FontWeight.w600),
-            ),
-          ),
-          for (final t in e.value.turns.values.toList().reversed.where(
-            (t) => !pinsOnly || t.pinned,
-          ))
-            ListTile(
-              dense: true,
-              leading: Icon(
-                t.pinned
-                    ? Icons.bookmark
-                    : t.parent == null
-                    ? Icons.chat_bubble_outline
-                    : Icons.call_split,
-                size: 16,
-              ),
-              title: Text(
-                t.question,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                tooltip: tr.locateNode,
-                icon: const Icon(Icons.my_location, size: 17),
-                onPressed: () => jumpToTurn(lookup(e.key)!, t, resume: false),
-              ),
-              onTap: () => jumpToTurn(lookup(e.key)!, t, resume: true),
-            ),
-        ],
-      ],
-    );
-  }
+          [],
+        );
+      }
+    },
+  );
 
   Widget panel(_Panel p) => switch (p) {
     _Panel.content => content(),
     _Panel.history => coachDesk(),
     _Panel.settings => SettingsPage(engine: tutor),
     _Panel.agent => TutorPane(
-      key: ValueKey(conversation.id),
+      key: ValueKey((conversation.id, composerSession)),
+      onResumeTurn: (turn) => resumeTurn(conversation, turn),
       lesson: conversation,
       controller: session,
       openMap: () => leftTab(true),
@@ -840,8 +915,8 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                         openTopic: (t, c, [w]) =>
                             canvas.currentState?.locate('track/$t/$c'),
                         openTurn: (l, id) {
-                          session.select(l.id, id);
-                          discuss(l);
+                          final turn = store.graphs[l.id]?.turns[id];
+                          if (turn != null) resumeTurn(l, turn);
                         },
                       ),
                     ),
@@ -896,12 +971,17 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                       FloatingWindow(
                         key: ValueKey(p),
                         title: title(p),
-                        headerAction:
-                            p == _Panel.content &&
-                                canvas.currentState?.graph.nodes.containsKey(
-                                      selected?.id,
-                                    ) ==
-                                    true
+                        headerAction: p == _Panel.agent
+                            ? IconButton(
+                                tooltip: tr.coachHistory,
+                                icon: const Icon(Icons.history, size: 18),
+                                onPressed: () => leftTab(true),
+                              )
+                            : p == _Panel.content &&
+                                  canvas.currentState?.graph.nodes.containsKey(
+                                        selected?.id,
+                                      ) ==
+                                      true
                             ? IconButton(
                                 tooltip: cardOpen
                                     ? tr.cardRead

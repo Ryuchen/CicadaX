@@ -82,8 +82,8 @@ class KnowledgeRecord {
     }
   }
 
-  late final evidence = _evidence().toList();
-  Iterable<CardEvidence> _evidence() sync* {
+  late final evidence = excerpts.toList();
+  Iterable<CardEvidence> get excerpts sync* {
     final parts = <(KnowledgeNode, Passage)>[];
     final sourcedChildren = node.children
         .map((id) => graph.nodes[id])

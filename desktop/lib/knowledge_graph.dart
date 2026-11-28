@@ -367,6 +367,20 @@ class KnowledgeGraph {
           turn: turn.id,
         ),
       );
+      if (turn.evidence case final p?) {
+        put(
+          id,
+          KnowledgeNode(
+            '$id/evidence',
+            p.title,
+            NodeKind.passage,
+            body: p.text,
+            url: p.url,
+            lesson: l,
+            focus: p,
+          ),
+        );
+      }
       for (final (i, p) in turn.reply.passages.indexed) {
         put(
           id,
