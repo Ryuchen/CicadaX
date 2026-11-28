@@ -75,6 +75,10 @@ Set<String> _terms(String text) {
   return result;
 }
 
+final _queryWeek = RegExp(r'\b\d{4}-W\d{2}\b', caseSensitive: false);
+String? queryWeek(String query) =>
+    _queryWeek.firstMatch(query)?[0]?.toUpperCase();
+
 String? caseSplit(String query) {
   final terms = query.toLowerCase();
   final validation = terms.contains('validation') || terms.contains('验证集');
@@ -101,15 +105,25 @@ class KnowledgeHit {
 class KnowledgeIndex {
   List<Lesson> courses = [];
   Map<String, EvidenceStudy> saved = {};
-  List<EvidenceStudy> archive = [];
-  String? archiveStamp;
-  Iterable<EvidenceStudy> Function(Set<String> ids, String query)? caseLookup;
+  final archives =
+      <
+        String,
+        ({
+          DateTime stamp,
+          List<EvidenceStudy> papers,
+          Iterable<EvidenceStudy> Function(Set<String> ids, String query) cases,
+        })
+      >{};
   List<Lesson> documents = [];
   final _hits = <KnowledgeHit>[];
   final _frequency = <String, int>{};
 
   void rebuild() {
-    final studies = {for (final study in archive) study.id: study, ...saved};
+    final studies = {
+      for (final archive in archives.values)
+        for (final study in archive.papers) study.id: study,
+      ...saved,
+    };
     documents = [...courses, ...studies.values.map(Lesson.evidence)];
     _hits.clear();
     _frequency.clear();
@@ -136,6 +150,8 @@ class KnowledgeIndex {
   }
 
   static final _caseId = RegExp(r'(?<![a-zA-Z0-9.-])\d+-\d+(?![a-zA-Z0-9.-])');
+  static bool isWeeklyCaseQuery(String query) =>
+      queryWeek(query) != null && _caseId.hasMatch(query);
 
   List<KnowledgeHit> search(
     String query, {
@@ -153,14 +169,19 @@ class KnowledgeIndex {
     // Resolve an explicit case against the indexed snapshot on demand. Indexing
     // every case × method × paper tuple would duplicate many paper passages.
     final caseIds = _caseId.allMatches(query).map((m) => m[0]!).toSet();
+    final week = queryWeek(query);
     final exact = <KnowledgeHit>[];
-    if (caseIds.isNotEmpty && caseLookup != null) {
-      for (final study in caseLookup!(caseIds, query)) {
-        final lesson = Lesson.evidence(saved[study.id] ?? study);
-        final p = lesson.sections.first;
-        exact.add(
-          KnowledgeHit(lesson, Passage(p.title, p.text, p.url, lesson.title)),
-        );
+    if (caseIds.isNotEmpty) {
+      final weeks = archives.keys.toList()..sort((a, b) => b.compareTo(a));
+      for (final key in weeks) {
+        if (week != null && week != key) continue;
+        for (final study in archives[key]!.cases(caseIds, query)) {
+          final lesson = Lesson.evidence(saved[study.id] ?? study);
+          final p = lesson.sections.first;
+          exact.add(
+            KnowledgeHit(lesson, Passage(p.title, p.text, p.url, lesson.title)),
+          );
+        }
       }
     }
     if (caseIds.isNotEmpty && exact.isEmpty) {
@@ -177,6 +198,7 @@ class KnowledgeIndex {
     final candidates = caseIds.isEmpty ? _hits : exact;
     final ranked = <(double, int, KnowledgeHit)>[];
     for (final (i, hit) in candidates.indexed) {
+      if (week != null && !hit.lesson.id.startsWith('wiki|$week|')) continue;
       if (researchOnly && !hit.lesson.isResearch) continue;
       var score = exact.isEmpty ? 0.0 : 1.0;
       for (final w in words) {

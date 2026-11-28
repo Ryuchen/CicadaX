@@ -34,6 +34,7 @@ class KnowledgeNode {
     this.week,
     this.turn,
     this.author,
+    this.caseEvidence,
   });
   final String id, label, body;
   final NodeKind kind;
@@ -43,6 +44,7 @@ class KnowledgeNode {
   final Passage? focus;
   final int? turn;
   final String? author;
+  final CaseEvidence? caseEvidence;
   final children = <String>{};
 
   Iterable<Passage> get evidence sync* {
@@ -549,7 +551,7 @@ class KnowledgeGraph {
             '$id/$paper',
             r.papers[paper]['title'],
             NodeKind.passage,
-            body: record['signal'],
+            body: record['excerpt'] ?? record['signal'],
             url: record['source'],
           ),
         );
@@ -592,12 +594,13 @@ class KnowledgeGraph {
           id,
           KnowledgeNode(
             'case/${study.id}',
-            p.title,
+            '${item.name} · ${item.paperId}',
             NodeKind.passage,
             body: p.text,
             url: p.url,
             lesson: Lesson.evidence(study),
             focus: p,
+            caseEvidence: item,
           ),
         );
         nodes[source]!.children.add('$methods/${item.method}');

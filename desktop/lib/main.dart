@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
+
+import 'package:flutter_localizations/flutter_localizations.dart'
+    as flutter_l10n;
 
 import 'backend/curriculum.dart';
 import 'backend/model_api.dart';
@@ -189,10 +191,10 @@ class _WorkspaceState extends State<Workspace> {
       }
       weeks.sort((a, b) => b.compareTo(a));
       for (final week in weeks) {
-        if (!mounted || knowledge.archiveStamp != null) return;
+        if (!mounted || knowledge.archives.isNotEmpty) return;
         try {
           final report = await shelf.report(week, online: false);
-          if (mounted && knowledge.archiveStamp == null) {
+          if (mounted && knowledge.archives.isEmpty) {
             report.indexPapers(knowledge);
             setState(() {});
           }

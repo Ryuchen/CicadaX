@@ -1,4 +1,5 @@
 import 'document_text.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'dart:io';
@@ -93,8 +94,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
         weeks = available..sort((a, b) => b.compareTo(a));
       }
       if (weeks.isEmpty) throw const FormatException('Empty week index');
-      final week =
-          choice ?? (weeks.contains(selected) ? selected! : weeks.first);
+      final week = choice ?? weeks.first;
       setState(() => selected = week);
       final (report, local) = await fetch(week);
       if (!mounted) return;

@@ -340,7 +340,7 @@
   "sourceObservation": "Observation",
   "topicSummary": "Weekly model synthesis",
   "topicEvidence": "Papers and source evidence",
-  "noTopicSummary": "No model synthesis was archived for this topic this week.",
+  "noTopicSummary": "No model synthesis is available this week. See the paper evidence below.",
   "noTopicWeek": "This snapshot has no record for this topic in this track.",
   "noTopicBaseline": "No comparable topic record for the preceding week. This week’s papers are listed below.",
   "onlyNewPapers": "Only additions since last week",

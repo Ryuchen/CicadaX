@@ -26,15 +26,15 @@ class TopicPaper {
 }
 
 class TopicWeek {
-  TopicWeek(this.report, this.track, this.name, Json group)
+  TopicWeek._(this.report, this.track, this.name, Json group, Json? synthesis)
     : question = group['question'],
       papers = [
         for (final entry in (group['evidence'] as Json).entries)
           TopicPaper(entry.key, report.papers[entry.key]['title'], entry.value),
       ],
-      summary = group['summary']?['text'],
-      model = group['summary']?['model'],
-      citedIds = List<String>.from(group['summary']?['papers'] ?? []),
+      summary = synthesis?['text'],
+      model = synthesis?['model'],
+      citedIds = List<String>.from(synthesis?['papers'] ?? []),
       xQuery =
           group['x_recent']?['query'] ??
           (group['query'] as String?)
@@ -52,7 +52,33 @@ class TopicWeek {
 
   static TopicWeek? read(WeeklyReport report, String track, String name) {
     final group = report.data['knowledge_topics']?[track]?[name];
-    return group == null ? null : TopicWeek(report, track, name, group);
+    if (group == null) return null;
+    // Published snapshots predate screening of degenerate model output.
+    final summary = group['summary'];
+    final text = summary?['text'];
+    final sources = summary?['papers'];
+    Json? synthesis;
+    if (text is String &&
+        sources is List &&
+        sources.isNotEmpty &&
+        sources.every((id) => (group['evidence'] as Json).containsKey(id))) {
+      final lower = text.trim().toLowerCase();
+      final words = RegExp(r'[a-z]+')
+          .allMatches(lower)
+          .map((m) => m[0])
+          .toSet();
+      final sentences = lower
+          .split(RegExp(r'[.!?]+'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty);
+      if (words.length >= 5 &&
+          !lower.endsWith('?') &&
+          sentences.length == sentences.toSet().length &&
+          !RegExp(r'\b\d{4}\.\d{4,5}v\d+:').hasMatch(lower)) {
+        synthesis = summary;
+      }
+    }
+    return TopicWeek._(report, track, name, group, synthesis);
   }
 
   EvidenceStudy study(TopicPaper paper) {

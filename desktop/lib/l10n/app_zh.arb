@@ -140,7 +140,7 @@
   "sourceObservation": "原文观察",
   "topicSummary": "本周模型总结",
   "topicEvidence": "论文与原文证据",
-  "noTopicSummary": "本主题本周没有归档模型总结。",
+  "noTopicSummary": "本周暂无可用的模型总结。可在下方查看论文证据。",
   "noTopicWeek": "该周快照没有收录此方向的主题记录。",
   "noTopicBaseline": "缺少可比较的上周主题记录。本周收录的论文列在下方。",
   "onlyNewPapers": "仅看较上周新增",

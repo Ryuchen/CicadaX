@@ -1,34 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
-import 'package:crypto/crypto.dart';
-import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html;
-
-import 'workbench.dart';
 import '../language.dart';
+import 'paper_excerpt.dart';
+import 'workbench.dart';
+
+export 'paper_excerpt.dart' show paperUrl;
 
 const archiveRoot = 'https://raw.githubusercontent.com/wiki/Ryuchen/CicadaX';
 const wikiRoot = 'https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly';
 
 final weekPattern = RegExp(r'^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$');
-
-String paperUrl(String value, String id) {
-  final uri = Uri.tryParse(value);
-  if (!RegExp(r'^\d{4}\.\d{4,5}v\d+$').hasMatch(id) ||
-      uri == null ||
-      uri.scheme != 'https' ||
-      uri.host != 'arxiv.org' ||
-      uri.hasPort ||
-      uri.userInfo.isNotEmpty ||
-      !['/abs/$id', '/html/$id', '/pdf/$id'].contains(uri.path) ||
-      uri.hasQuery) {
-    throw const FormatException('Unexpected paper link');
-  }
-  return value;
-}
 
 class WeeklyReport {
   WeeklyReport(this.week, this.data) {
@@ -71,7 +54,9 @@ class WeeklyReport {
 
   void indexPapers(KnowledgeIndex index) {
     final revision = '$week|$stamp';
-    if (index.archiveStamp == revision) return;
+    final current = index.archives[week];
+    final generated = DateTime.parse(stamp);
+    if (current != null && !generated.isAfter(current.stamp)) return;
     final studies = <EvidenceStudy>[];
     for (final entry in papers.entries) {
       final passages = <Passage>[];
@@ -97,7 +82,7 @@ class WeeklyReport {
         );
       }
     }
-    index.caseLookup = (ids, query) sync* {
+    Iterable<EvidenceStudy> casesFor(Set<String> ids, String query) sync* {
       final split = caseSplit(query);
       for (final row in cases) {
         if (!ids.contains(row['id']) ||
@@ -108,9 +93,9 @@ class WeeklyReport {
           yield item.study(null);
         }
       }
-    };
-    index.archiveStamp = revision;
-    index.archive = studies;
+    }
+
+    index.archives[week] = (stamp: generated, papers: studies, cases: casesFor);
     index.rebuild();
   }
 
@@ -184,7 +169,10 @@ class CaseEvidence {
       paperId,
       record['passage_sha256'] ?? url,
     ].join('|');
+    final excerpt = quote ?? record['excerpt'] as String?;
     return EvidenceStudy(key, title, [
+      if (excerpt != null && excerpt.trim().isNotEmpty)
+        Passage('$paperId · $location · $locator', excerpt, url),
       main,
       if (extra != null)
         Passage(
@@ -287,51 +275,26 @@ class ResearchShelf implements WeeklySource {
     return parsed;
   }
 
-  Iterable<String> _parts(dom.Node n) sync* {
-    if (n is dom.Text) {
-      final s = n.data.trim();
-      if (s.isNotEmpty) yield s;
-    } else {
-      for (final child in n.nodes) {
-        yield* _parts(child);
-      }
-    }
-  }
-
   Future<String?> excerpt(CaseEvidence item) async {
     final digest = item.record['passage_sha256'];
     if (digest is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest)) {
       return null;
     }
     final signal = item.record['signal'] as String;
-    final phraseKey = sha256.convert(utf8.encode(signal));
-    final file = 'quote-$digest-$phraseKey.txt';
+    final file = quoteCacheName(digest, signal);
     try {
       return await File('${directory.path}/$file').readAsString();
     } on FileSystemException {
       /* First lookup. */
     }
     final uri = Uri.parse(item.url).removeFragment();
-    final page = html.parse(await readUrl(uri.toString(), 12 << 20));
-    final number = item.record['paragraph'] as int;
-    final nodes = number == 0
-        ? page.querySelectorAll('blockquote.abstract')
-        : page.querySelectorAll('article p.ltx_p');
-    final index = number == 0 ? 0 : number - 1;
-    if (index < 0 || index >= nodes.length) return null;
-    var text = _parts(nodes[index])
-        .join(' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (number == 0) text = text.replaceFirst(RegExp(r'^Abstract:\s*'), '');
-    if (sha256.convert(utf8.encode(text)).toString() != digest) return null;
-    final words = text.split(' ');
-    final pos = text.toLowerCase().indexOf(signal.toLowerCase());
-    final before = pos < 1
-        ? 0
-        : text.substring(0, pos).trimRight().split(' ').length;
-    final start = math.max(0, before - 8);
-    final quote = words.skip(start).take(24).join(' ');
+    final quote = verifiedPaperExcerpt(
+      await readUrl(uri.toString(), 12 << 20),
+      item.record['paragraph'],
+      digest,
+      signal,
+    );
+    if (quote == null) return null;
     await cache(file, quote);
     return quote;
   }

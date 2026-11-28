@@ -38,6 +38,8 @@ def topic_sections(report):
             if summary:
                 sources = " · ".join(f"[{p}]({group['evidence'][p]['source']})" for p in summary["papers"])
                 lines.extend(["", f"**Model synthesis** ({summary['model']}) · {sources}", "", plain(summary["text"])])
+            elif group.get("summary_status") == "unavailable":
+                lines.extend(["", "Model synthesis unavailable. Read the cited excerpts above."])
             elif group["evidence"]:
                 lines.extend(["", "Model synthesis was not requested for this run."])
             else:

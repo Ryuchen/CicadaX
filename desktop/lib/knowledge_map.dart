@@ -126,12 +126,10 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     remoteTerm = '';
     lastSearch = null;
     final term = value.trim().toLowerCase(), source = docs;
-    if (source is! LazyDocumentSource || term.isEmpty) return;
+    if (term.isEmpty) return;
     searchTimer = Timer(const Duration(milliseconds: 180), () async {
-      if (weeks.isNotEmpty) {
-        final latest = (weeks.toList()..sort()).last;
-        if (!reports.containsKey(latest)) unawaited(loadWeek(latest));
-      }
+      unawaited(loadSearchWeek(term));
+      if (source is! LazyDocumentSource) return;
       try {
         final hits = await source.searchSections(term);
         if (!mounted || query.trim().toLowerCase() != term) return;
@@ -144,6 +142,14 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         /* The local title index remains available. */
       }
     });
+  }
+
+  Future<void> loadSearchWeek(String term) async {
+    if (weeks.isEmpty) return;
+    final week = queryWeek(term) ?? (weeks.toList()..sort()).last;
+    if (weeks.contains(week) && !reports.containsKey(week)) {
+      await loadWeek(week);
+    }
   }
 
   Set<String> get expanded => widget.store.canvasExpanded;
@@ -242,17 +248,13 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         rebuild();
       });
     }
+    if (cached.isNotEmpty && query.isNotEmpty) unawaited(loadSearchWeek(query));
     if (cached.isNotEmpty && !lazy) {
       final latest = (cached.toList()..sort()).last;
       try {
         final report = await shelf.report(latest, online: false);
         if (!mounted) return;
-        setState(() {
-          reports[latest] = report;
-          report.indexPapers(widget.index);
-          rebuild();
-          widget.onSourcesChanged?.call();
-        });
+        useReport(report);
       } catch (_) {
         /* Remote lookup follows. */
       }
@@ -268,11 +270,9 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         });
         widget.onSourcesChanged?.call();
       }
-      if (lazy &&
-          weeks.isNotEmpty &&
-          (graph.nodes[selected]?.topic != null || query.isNotEmpty)) {
-        final latest = (weeks.toList()..sort()).last;
-        if (!reports.containsKey(latest)) await loadWeek(latest);
+      if (weeks.isNotEmpty &&
+          (query.isNotEmpty || lazy && graph.nodes[selected]?.topic != null)) {
+        await loadSearchWeek(query);
       }
       if (remote.isNotEmpty && !lazy) await loadWeek(remote.first);
     } catch (_) {
@@ -289,6 +289,25 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         await loadWeek(week);
       }
     }
+  }
+
+  void useReport(WeeklyReport report) {
+    if (!mounted) return;
+    final current = reports[report.week];
+    // A cached or slower request must not replace a newer weekly snapshot.
+    if (current != null &&
+        DateTime.parse(current.stamp).isAfter(DateTime.parse(report.stamp))) {
+      return;
+    }
+    report.indexPapers(widget.index);
+    if (current?.stamp == report.stamp) return;
+    setState(() {
+      weeks.add(report.week);
+      reports[report.week] = report;
+      notice = null;
+      rebuild();
+    });
+    widget.onSourcesChanged?.call();
   }
 
   final loadingWeeks = <String, Future<void>>{};
@@ -308,15 +327,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       } catch (_) {
         r = await shelf.report(week, online: false);
       }
-      if (mounted) {
-        setState(() {
-          reports[week] = r;
-          r.indexPapers(widget.index);
-          notice = null;
-          rebuild();
-          widget.onSourcesChanged?.call();
-        });
-      }
+      if (mounted) useReport(r);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -899,8 +910,14 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       }
     }
     for (final hit in sources) {
-      final n = passages[(hit.lesson.id, hit.passage.text)];
+      final n =
+          graph.nodes['case/${hit.lesson.id}'] ??
+          passages[(hit.lesson.id, hit.passage.text)];
       if (n != null) found[n.id] = n;
+    }
+    if (KnowledgeIndex.isWeeklyCaseQuery(term)) {
+      lastSearch = key;
+      return results = found.values.toList();
     }
     for (final n in candidates) {
       if (n.label.toLowerCase().contains(term) ||

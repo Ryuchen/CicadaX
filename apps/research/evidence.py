@@ -80,8 +80,10 @@ def extract(positions: list[Position], abstract: Position) -> tuple[dict, list[d
         for p in [*usable, abstract]:
             found = re.search(pattern, p.text, re.I)
             if found:
+                start = max(0, len(p.text[:found.start()].split()) - 8)
+                excerpt = " ".join(p.text.split()[start:start + 24])
                 skills.append(dict(id=key, name=skill, acceptance=criterion, signal=found[0],
-                                   section=p.section, paragraph=p.paragraph, source=p.url,
+                                   section=p.section, paragraph=p.paragraph, source=p.url, excerpt=excerpt,
                                    passage_sha256=hashlib.sha256(" ".join(p.text.split()).encode()).hexdigest()))
                 break
 

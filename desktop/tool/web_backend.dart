@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 
 import 'package:cicadax/backend/document_outline.dart';
 
+import 'package:cicadax/backend/paper_excerpt.dart';
+
 const webOrigin = 'http://127.0.0.1:8417';
 const archive = 'https://raw.githubusercontent.com/wiki/Ryuchen/CicadaX';
 final weekId = RegExp(r'^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$');
@@ -72,15 +74,57 @@ Future<String> weekly(String? week, bool online) async {
     } else if (jsonDecode(text)['schema_version'] != 2) {
       throw const FormatException('Unknown archive');
     }
-    await cache.create(recursive: true);
-    final tmp = await cache.createTemp('incoming-');
-    try {
-      await (await File('${tmp.path}/data').writeAsString(text))
-          .rename('${cache.path}/$name');
-    } finally {
-      await tmp.delete(recursive: true);
-    }
+    await writeCache(name, text);
     return text;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<void> writeCache(String name, String text) async {
+  await cache.create(recursive: true);
+  final tmp = await cache.createTemp('incoming-');
+  try {
+    await (await File('${tmp.path}/data').writeAsString(text))
+        .rename('${cache.path}/$name');
+  } finally {
+    await tmp.delete(recursive: true);
+  }
+}
+
+Future<String?> caseExcerpt(Map<String, String> query) async {
+  final week = query['week'] ?? '';
+  final report = jsonDecode(await weekly(week, false));
+  if (report['generated_at'] != query['stamp']) return null;
+  final paper = query['paper'] ?? '';
+  final record = report['skills']?[query['method']]?['evidence']?[paper];
+  if (record == null) return null;
+  final digest = record['passage_sha256'];
+  if (digest is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest)) {
+    return null;
+  }
+  final signal = record['signal'] as String;
+  final file = quoteCacheName(digest, signal);
+  try {
+    return await cached(file);
+  } on HttpException {
+    // Older reports store a paragraph fingerprint and the matching phrase.
+  }
+  final uri = Uri.parse(paperUrl(record['source'], paper)).removeFragment();
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  try {
+    final request = await client.getUrl(uri);
+    request.followRedirects = false;
+    final response = await request.close().timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) return null;
+    final quote = verifiedPaperExcerpt(
+      await readBody(response, 12 << 20),
+      record['paragraph'],
+      digest,
+      signal,
+    );
+    if (quote != null) await writeCache(file, quote);
+    return quote;
   } finally {
     client.close(force: true);
   }
@@ -289,6 +333,8 @@ Future<void> handle(HttpRequest req) async {
         res.write(await documents(req.uri));
       case '/weeks':
         res.write(await weekly(null, online));
+      case '/case-excerpt':
+        res.write(jsonEncode(await caseExcerpt(req.uri.queryParameters)));
       case '/report':
         res.write(await weekly(req.uri.queryParameters['week'] ?? '', online));
       default:

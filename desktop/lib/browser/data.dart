@@ -37,6 +37,21 @@ class BrowserWeeks implements WeeklySource {
         week,
         jsonDecode(await data('report', {'week': week, 'online': '$online'})),
       );
+  Future<String?> excerpt(CaseEvidence item) async {
+    try {
+      return jsonDecode(
+        await data('case-excerpt', {
+          'week': item.report.week,
+          'stamp': item.report.stamp,
+          'paper': item.paperId,
+          'method': item.method,
+        }),
+      ) as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void close() {}
 }

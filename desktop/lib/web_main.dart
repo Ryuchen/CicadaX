@@ -88,6 +88,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     'deskContext',
     jsonEncode({
       'node': selected?.id,
+      'readingWeek': readingWeek,
+      'readerWeek': readerWeek,
+      'cardOpen': cardOpen,
       if (selected != null)
         'nodeWeek': canvas.currentState?.graph
             .path(selected!.id)
@@ -106,6 +109,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   KnowledgeNode? selected;
   List<KnowledgeNode> neighbors = [];
   int revision = 0;
+  String? readerWeek;
   bool readingWeek = false;
   bool cardOpen = false;
   @override
@@ -166,6 +170,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     agentNode = ctx['agentNode'] as String?;
     restoreNode = ctx['node'] as String?;
     savedNodeWeek = ctx['nodeWeek'] as String?;
+    readingWeek = ctx['readingWeek'] == true;
+    readerWeek = ctx['readerWeek'] as String?;
+    cardOpen = ctx['cardOpen'] == true;
     if (ctx['focus'] case final Json p) {
       focus = Passage.fromJson(p);
     }
@@ -253,6 +260,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       cardOpen = false;
       restoreNode = null;
       readingWeek = false;
+      readerWeek = null;
       neighbors = related;
     });
     raise(_Panel.content, expand: true);
@@ -353,6 +361,19 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     final reading = evidence == null ? graph?.reading(n) : null;
     final origin = evidence?.node ?? graph?.nodes[reading?.$1] ?? n;
     final passage = evidence?.passage ?? reading?.$2;
+    final item = origin.caseEvidence;
+    if (item != null &&
+        item.record['excerpt'] == null &&
+        passage == origin.focus) {
+      final serial = ++jumpSerial;
+      final quote = await weekly.excerpt(item);
+      if (!mounted || serial != jumpSerial) return;
+      if (quote != null) {
+        final study = item.study(quote);
+        await discuss(Lesson.evidence(study), study.passages.first, origin.id);
+        return;
+      }
+    }
     final lesson =
         origin.lesson ??
         n.lesson ??
@@ -567,14 +588,21 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         key: ValueKey((track, topic, n.week)),
         track: track,
         topic: topic,
-        initialWeek: n.week,
+        initialWeek: readerWeek ?? n.week,
         weeklySource: weekly,
-        indexReport: (r) => r.indexPapers(tutor.knowledge),
+        indexReport: (report) {
+          readerWeek = report.week;
+          map?.useReport(report);
+          saveContext();
+        },
         lessons: courses
             .where((l) => l.track == track && l.concepts.contains(topic))
             .toList(),
         readLesson: (l) => canvas.currentState?.locate('lesson/${l.id}'),
-        related: () => setState(() => readingWeek = false),
+        related: () {
+          setState(() => readingWeek = false);
+          saveContext();
+        },
         discuss: (s) {
           final parts = s.id.split('|');
           final id = parts.length == 7
@@ -611,7 +639,10 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       children: [
         if (n.topic != null)
           TextButton.icon(
-            onPressed: () => setState(() => readingWeek = true),
+            onPressed: () {
+              setState(() => readingWeek = true);
+              saveContext();
+            },
             icon: const Icon(Icons.date_range, size: 16),
             label: Text(tr.weeklyResearch),
           ),
@@ -1054,6 +1085,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                                 ),
                                 onPressed: () {
                                   setState(() => cardOpen = !cardOpen);
+                                  saveContext();
                                   raise(_Panel.content, expand: true);
                                 },
                               )

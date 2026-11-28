@@ -43,7 +43,7 @@ bash desktop/tool/run_web.sh
 
 画布先载入文档目录和章节索引，打开节点时再读取正文。未打开的文档也能按正文搜索。平移和缩放时，画布会复用布局并按可见区域绘制节点与连线。[知识记录与懒加载设计](desktop/docs/session-architecture.md#web-knowledge-records-and-lazy-loading)
 
-课程和知识文档来自当前 Git 工作副本，按周归档的研究证据来自原生 Wiki。默认可用本地段落检索，连接模型后可生成回答。Web 版将学习记录和布局保存在当前浏览器中，API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
+课程和知识文档来自当前 Git 工作副本，按周归档的研究证据来自原生 Wiki。在画布搜索框输入 `2026-W48 validation 2-3` 可以找到该周的题号证据，点「打开原文」可前往对应论文。默认可用本地段落检索，连接模型后可生成回答。Web 版将学习记录和布局保存在当前浏览器中，API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
 
 ## CicadaX（蝉知）桌面版
 

@@ -1,7 +1,18 @@
 """Generate an English reading note from the cited excerpts of one curriculum branch."""
 
+import re
+
 MODEL = "google/flan-t5-base"
 REVISION = "7bcac572ce56db69c1ea7c8af255c5d7c9672fc2"
+
+
+def readable_summary(text):
+    """Detect empty prose, echoed questions, repeated sentences and stitched source labels."""
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    sentences = [s.strip().lower() for s in re.split(r"[.!?]+", text) if s.strip()]
+    return (len(words) >= 5 and not text.rstrip().endswith("?")
+            and len(sentences) == len(set(sentences))
+            and not re.search(r"\b\d{4}\.\d{4,5}v\d+:", text))
 
 
 def summarize(groups):
@@ -21,14 +32,19 @@ def summarize(groups):
                 sources = []
                 for paper, note in group["evidence"].items():
                     candidate = prompt + f"\n{paper}: {note['excerpt']}\n"
-                    if len(tokenizer.encode(candidate)) <= 512:
+                    if not sources or len(tokenizer.encode(candidate)) <= 512:
                         prompt = candidate
                         sources.append(paper)
-                if not sources:
-                    raise ValueError(f"Evidence exceeds model input budget for {track} / {name}")
-                tokens = tokenizer(prompt, return_tensors="pt")
-                output = model.generate(**tokens, max_new_tokens=90, num_beams=3, do_sample=False)
-                text = tokenizer.decode(output[0], skip_special_tokens=True).strip()
-                if not text:
-                    raise ValueError(f"Empty model summary for {track} / {name}")
-                group["summary"] = dict(text=text, model=MODEL, revision=REVISION, papers=sources)
+                # Retry a degenerate multi-source response with one excerpt. Its
+                # provenance must then name only the paper used on that attempt.
+                single = group["evidence"][sources[0]]["excerpt"]
+                for instruction, cited in [(prompt, sources), (f"Summarize: {single}", sources[:1])]:
+                    tokens = tokenizer(instruction, return_tensors="pt", truncation=True, max_length=512)
+                    output = model.generate(**tokens, max_new_tokens=90, num_beams=3,
+                                            no_repeat_ngram_size=4, do_sample=False)
+                    text = tokenizer.decode(output[0], skip_special_tokens=True).strip()
+                    if readable_summary(text):
+                        group["summary"] = dict(text=text, model=MODEL, revision=REVISION, papers=cited)
+                        break
+                else:
+                    group["summary_status"] = "unavailable"
