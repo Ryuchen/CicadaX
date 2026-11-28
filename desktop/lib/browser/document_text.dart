@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../visuals.dart';
 import 'mermaid_diagram.dart';
+import 'document_navigation.dart';
 
 class _DiagramFence extends md.FencedCodeBlockSyntax {
   const _DiagramFence();
@@ -93,7 +94,24 @@ class DocumentText extends StatelessWidget {
       builders: {'mermaid-diagram': _DiagramBuilder()},
       onTapLink: (_, href, _) {
         final link = resolve(href);
-        if (link != null) open(link);
+        if (link == null) return;
+        final relative = Uri.tryParse(href ?? '');
+        if (relative != null && !relative.hasScheme && !relative.hasAuthority) {
+          var target = link;
+          if (relative.path.startsWith('/') &&
+              baseUrl?.startsWith(
+                    'https://github.com/Ryuchen/CicadaX/blob/main/',
+                  ) ==
+                  true) {
+            target = Uri.parse(
+              'https://github.com/Ryuchen/CicadaX/blob/main$relative',
+            );
+          }
+          if (DocumentNavigation.follow(context, target)) return;
+          open(target);
+        } else {
+          open(link);
+        }
       },
       imageBuilder: image,
       styleSheet: MarkdownStyleSheet(

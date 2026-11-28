@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'document_outline.dart';
 import 'weekly_research.dart';
 import 'workbench.dart';
 
@@ -117,50 +118,24 @@ class RepositoryDocs implements DocumentSource {
   }
 }
 
+abstract interface class LazyDocumentSource implements DocumentSource {
+  Future<void> hydrate(String path);
+  Future<List<String>> searchSections(String term);
+}
+
 class RepositoryDoc {
-  RepositoryDoc(this.path, this.sha, this.text);
+  RepositoryDoc(this.path, this.sha, this.text) : _outline = null;
+  RepositoryDoc.outline(this.path, this.sha, List<DocSection> sections)
+    : text = '',
+      _outline = sections;
+  final List<DocSection>? _outline;
   final String path, sha, text;
+  bool get loaded => _outline == null;
   String get url => Uri.https(
     'github.com',
     '/${RepositoryDocs.repo}/blob/main/$path',
   ).toString();
-  late final List<Passage> sections = _sections();
+  late final List<DocSection> sections =
+      _outline ?? documentSections(path, text);
   String get title => sections.first.title;
-
-  List<Passage> _sections() {
-    final headings = RegExp(r'^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$');
-    final fences = RegExp(r'^ {0,3}(`{3,}|~{3,})');
-    String? fence;
-    final parts = <Passage>[], body = <String>[];
-    String? heading;
-    void finish() {
-      if (heading != null || body.any((line) => line.trim().isNotEmpty)) {
-        parts.add(
-          Passage(heading ?? path.split('/').last, body.join('\n').trim(), url),
-        );
-      }
-      body.clear();
-    }
-
-    for (final line in const LineSplitter().convert(text)) {
-      final marker = fences.firstMatch(line)?.group(1);
-      if (marker != null) {
-        if (fence == null) {
-          fence = marker;
-        } else if (marker.startsWith(fence) && line.trim() == marker) {
-          fence = null;
-        }
-      } else if (fence == null) {
-        final match = headings.firstMatch(line);
-        if (match != null) {
-          finish();
-          heading = match.group(1);
-          continue;
-        }
-      }
-      body.add(line);
-    }
-    finish();
-    return parts.isEmpty ? [Passage(path, '', url)] : parts;
-  }
 }

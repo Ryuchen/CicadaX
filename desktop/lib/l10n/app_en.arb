@@ -440,5 +440,7 @@
   "coachCourse": "Continue learning",
   "showDiagram": "Show diagram",
   "diagramSource": "Mermaid source",
-  "diagramUnavailable": "Diagram unavailable. Read its source below."
+  "diagramUnavailable": "Diagram unavailable. Read its source below.",
+  "expandDiagram": "Full screen",
+  "knowledgeRecord": "Structured knowledge record"
 }

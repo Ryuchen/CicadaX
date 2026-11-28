@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'package:cicadax/backend/document_outline.dart';
+
 const webOrigin = 'http://127.0.0.1:8417';
 const archive = 'https://raw.githubusercontent.com/wiki/Ryuchen/CicadaX';
 final weekId = RegExp(r'^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$');
@@ -84,36 +86,123 @@ Future<String> weekly(String? week, bool online) async {
   }
 }
 
-Future<String> documents() async {
+class IndexedDocument {
+  IndexedDocument(this.stat, this.sha, this.text, this.sections);
+  final FileStat stat;
+  final String sha, text;
+  final List<DocSection> sections;
+}
+
+final library = <String, IndexedDocument>{};
+Future<void>? indexing;
+Future<void> indexDocuments() =>
+    indexing ??= refreshDocuments().whenComplete(() => indexing = null);
+Future<void> refreshDocuments() async {
   final result = await Process.run('git', [
     'ls-files',
     '-z',
     '--',
-    'docs',
+    '*.md',
   ], workingDirectory: repo.path);
   if (result.exitCode != 0) {
     throw const FileSystemException('Cannot read repository');
   }
-  final docs = <String, Object>{};
-  for (final path
-      in (result.stdout as String)
-          .split('\x00')
-          .where((p) => p.endsWith('.md'))) {
-    final f = File('${repo.path}/$path');
-    if (await FileSystemEntity.type(f.path, followLinks: false) !=
+  final next = <String, IndexedDocument>{};
+  final tracked = (result.stdout as String)
+      .split('\x00')
+      .where((p) => p.endsWith('.md'))
+      .toSet();
+  final queue = tracked
+      .where(
+        (p) =>
+            p == 'README.md' ||
+            p == 'desktop/README.md' ||
+            p.startsWith('docs/') ||
+            p.startsWith('desktop/docs/'),
+      )
+      .toList();
+  final seen = queue.toSet();
+  for (var i = 0; i < queue.length; i++) {
+    final path = queue[i];
+    final file = File('${repo.path}/$path');
+    if (await FileSystemEntity.type(file.path, followLinks: false) !=
         FileSystemEntityType.file) {
       continue;
     }
-    final bytes = await f.readAsBytes();
-    docs[path] = {
-      'sha': sha1.convert([
+    final stat = await file.stat(), old = library[path];
+    if (old != null &&
+        old.stat.modified == stat.modified &&
+        old.stat.size == stat.size) {
+      next[path] = old;
+    } else {
+      final bytes = await file.readAsBytes(), text = utf8.decode(bytes);
+      final sha = sha1.convert([
         ...ascii.encode('blob ${bytes.length}\x00'),
         ...bytes,
-      ]).toString(),
-      'text': utf8.decode(bytes),
-    };
+      ]).toString();
+      next[path] = IndexedDocument(
+        stat,
+        sha,
+        text,
+        documentSections(path, text),
+      );
+    }
+    final base = Uri(path: '/$path');
+    for (final section in next[path]!.sections) {
+      for (final href in section.links.keys) {
+        final url = base.resolve(href);
+        if (url.hasScheme || url.hasAuthority) continue;
+        final target = url.pathSegments
+            .join('/')
+            .replaceFirst(RegExp(r'/$'), '');
+        final file = tracked.contains(target) ? target : '$target/README.md';
+        if (tracked.contains(file) && seen.add(file)) queue.add(file);
+      }
+    }
   }
-  return jsonEncode(docs);
+  library
+    ..clear()
+    ..addAll(next);
+}
+
+Future<String> documents(Uri uri) async {
+  if (library.isEmpty || uri.path == '/doc-index' || uri.path == '/docs') {
+    await indexDocuments();
+  }
+  switch (uri.path) {
+    case '/document':
+      final d = library[uri.queryParameters['path']];
+      if (d == null) throw const FormatException('Unknown document');
+      return jsonEncode({'sha': d.sha, 'text': d.text});
+    case '/doc-search':
+      final term = (uri.queryParameters['q'] ?? '').trim().toLowerCase();
+      if (term.isEmpty || term.length > 512) return '[]';
+      return jsonEncode(
+        library.entries
+            .expand(
+              (e) => e.value.sections
+                  .where(
+                    (s) =>
+                        s.title.toLowerCase().contains(term) ||
+                        s.text.toLowerCase().contains(term),
+                  )
+                  .map((s) => 'doc/${e.key}/${s.key}'),
+            )
+            .take(30)
+            .toList(),
+      );
+    default:
+      return jsonEncode({
+        for (final e in library.entries)
+          e.key: {
+            'sha': e.value.sha,
+            if (uri.path == '/docs')
+              'text': e.value.text
+            else
+              'sections': [for (final s in e.value.sections) s.outline],
+          },
+      });
+  }
 }
 
 Future<void> model(HttpRequest req) async {
@@ -194,7 +283,10 @@ Future<void> handle(HttpRequest req) async {
       case '/catalog':
         res.write(await File('${repo.path}/docs/learn/en.json').readAsString());
       case '/docs':
-        res.write(await documents());
+      case '/doc-index':
+      case '/document':
+      case '/doc-search':
+        res.write(await documents(req.uri));
       case '/weeks':
         res.write(await weekly(null, online));
       case '/report':

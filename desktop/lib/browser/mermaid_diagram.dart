@@ -22,20 +22,13 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
 
   void attach(Object element) {
     final frame = element as web.HTMLIFrameElement;
-    frame.setAttribute('sandbox', 'allow-scripts');
-    frame.setAttribute('referrerpolicy', 'no-referrer');
-    frame.style
-      ..border = '0'
-      ..pointerEvents = 'none'
-      ..width = '100%'
-      ..height = '100%';
-    frame.title = 'Mermaid';
+    configureDiagramFrame(frame);
     messages?.cancel();
     timeout?.cancel();
     messages = web.window.onMessage.listen((event) {
       // Different sandboxed frames share the serialized origin "null".
       if (frame.contentWindow == null ||
-          event.source != frame.contentWindow ||
+          event.source.strictNotEquals(frame.contentWindow).toDart ||
           event.data == null ||
           !event.data!.isA<JSNumber>()) {
         return;
@@ -63,6 +56,14 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
     super.dispose();
   }
 
+  void openViewer() {
+    showDialog<void>(
+      context: context,
+      useSafeArea: false,
+      builder: (_) => _DiagramViewer(source: widget.source),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final invalid = failed || widget.source.length > 50000;
@@ -73,9 +74,27 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
           LayoutBuilder(
             builder: (_, box) => SizedBox(
               height: (box.maxWidth / ratio).clamp(90, 740).toDouble(),
-              child: HtmlElementView.fromTagName(
-                tagName: 'iframe',
-                onElementCreated: attach,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    child: HtmlElementView.fromTagName(
+                      tagName: 'iframe',
+                      onElementCreated: attach,
+                    ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: tr.expandDiagram,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.zoomIn,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: openViewer,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -85,6 +104,15 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
           SelectableText(
             widget.source,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          ),
+        if (!invalid && !showSource)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: openViewer,
+              icon: const Icon(Icons.fullscreen, size: 17),
+              label: Text(tr.expandDiagram),
+            ),
           ),
         if (!invalid)
           Align(
@@ -104,4 +132,116 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
       ],
     );
   }
+}
+
+void configureDiagramFrame(web.HTMLIFrameElement frame) {
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.style
+    ..border = '0'
+    ..pointerEvents = 'none'
+    ..width = '100%'
+    ..height = '100%';
+  frame.title = 'Mermaid';
+}
+
+class _DiagramViewer extends StatefulWidget {
+  const _DiagramViewer({required this.source});
+  final String source;
+  @override
+  State<_DiagramViewer> createState() => _DiagramViewerState();
+}
+
+class _DiagramViewerState extends State<_DiagramViewer> {
+  final camera = TransformationController();
+  Size viewport = Size.zero;
+  @override
+  void dispose() {
+    camera.dispose();
+    super.dispose();
+  }
+
+  void zoom(double factor) {
+    final old = camera.value.getMaxScaleOnAxis();
+    final size = (old * factor).clamp(.25, 8.0);
+    final center = viewport.center(Offset.zero);
+    final anchor = camera.toScene(center);
+    camera.value = Matrix4.identity()
+      ..translateByDouble(
+        center.dx - anchor.dx * size,
+        center.dy - anchor.dy * size,
+        0,
+        1,
+      )
+      ..scaleByDouble(size, size, 1, 1);
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    backgroundColor: paper,
+    child: SafeArea(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: 16),
+              const Expanded(child: Text('Mermaid')),
+              IconButton(
+                tooltip: tr.canvasZoomOut,
+                onPressed: () => zoom(.8),
+                icon: const Icon(Icons.zoom_out),
+              ),
+              ValueListenableBuilder(
+                valueListenable: camera,
+                builder: (_, matrix, _) =>
+                    Text('${(matrix.getMaxScaleOnAxis() * 100).round()}%'),
+              ),
+              IconButton(
+                tooltip: tr.canvasZoomIn,
+                onPressed: () => zoom(1.25),
+                icon: const Icon(Icons.zoom_in),
+              ),
+              IconButton(
+                tooltip: tr.canvasFit,
+                onPressed: () => camera.value = Matrix4.identity(),
+                icon: const Icon(Icons.fit_screen),
+              ),
+              IconButton(
+                tooltip: tr.close,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (_, box) {
+                viewport = box.biggest;
+                return InteractiveViewer(
+                  transformationController: camera,
+                  minScale: .25,
+                  maxScale: 8,
+                  boundaryMargin: const EdgeInsets.all(double.infinity),
+                  child: SizedBox.expand(
+                    child: IgnorePointer(
+                      child: HtmlElementView.fromTagName(
+                        tagName: 'iframe',
+                        onElementCreated: (element) {
+                          final frame = element as web.HTMLIFrameElement;
+                          configureDiagramFrame(frame);
+                          frame.src =
+                              "${Uri.base.resolve('diagram.html')}#${Uri.encodeComponent(widget.source)}";
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

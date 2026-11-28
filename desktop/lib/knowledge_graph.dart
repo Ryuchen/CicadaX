@@ -1,3 +1,7 @@
+import 'backend/document_outline.dart';
+
+import 'package:markdown/markdown.dart' as md;
+
 import 'backend/topic_week.dart';
 import 'backend/repository_docs.dart';
 import 'backend/weekly_research.dart';
@@ -38,14 +42,220 @@ class KnowledgeNode {
   final Passage? focus;
   final int? turn;
   final children = <String>{};
+
+  Iterable<Passage> get evidence sync* {
+    if (focus case final p?) {
+      yield p;
+    } else if (body.isNotEmpty) {
+      yield Passage(label, body, url);
+    }
+    final course = lesson;
+    if (kind == NodeKind.lesson && course != null && !course.isResearch) {
+      yield* course.sections;
+    }
+  }
 }
 
 /// One node per source identity. Multiple concepts and summaries can link to it.
 class KnowledgeGraph {
   final nodes = <String, KnowledgeNode>{};
+  final documentRevisions = <String, String>{};
+  final loadedDocuments = <String>{};
+  final owners = <String, String>{};
+  final documentPaths = <String, String>{};
+  final _targets = <(String, String), String>{};
+  late final Map<String, Set<String>> incoming = _incoming();
+  Map<String, Set<String>> _incoming() {
+    final result = <String, Set<String>>{};
+    for (final n in nodes.values) {
+      for (final child in n.children) {
+        (result[child] ??= {}).add(n.id);
+      }
+    }
+    return result;
+  }
+
+  String? documentTarget(Uri url) {
+    final parts = url.pathSegments;
+    if (url.scheme != 'https' ||
+        url.host != 'github.com' ||
+        parts.length < 5 ||
+        parts.take(4).join('/') != '${RepositoryDocs.repo}/blob/main') {
+      return null;
+    }
+    final path = parts.skip(4).join('/').replaceFirst(RegExp(r'/$'), '');
+    final anchor = Uri.decodeComponent(url.fragment);
+    return _targets[(path, anchor)] ??
+        _targets[('$path/README.md', anchor)] ??
+        _targets[(path, '')] ??
+        _targets[('$path/README.md', '')];
+  }
+
+  /// Resolve IDs and recorded sources before projecting Markdown blocks for the inspector.
+  Map<String, Object?> record(String id) {
+    final n = nodes[id]!;
+    final lineage = <KnowledgeNode>[];
+    for (String? key = id; key != null; key = owners[key]) {
+      lineage.add(nodes[key]!);
+    }
+    final l = n.lesson ?? lineage.map((e) => e.lesson).nonNulls.firstOrNull;
+    final doc = documentPaths[id];
+    final week = lineage.map((e) => e.week).nonNulls.firstOrNull;
+    final topic = lineage.map((node) => node.topic).nonNulls.firstOrNull;
+    final private =
+        n.kind == NodeKind.personal ||
+        id.contains('/turn/') ||
+        id.startsWith('study/');
+    final parser = md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+    );
+    return {
+      'id': id,
+      'kind': n.kind.name,
+      'title': n.label,
+      'lineage': lineage.reversed.map((n) => n.id).toList(),
+      if (topic != null) 'topic': {'track': topic.$1, 'name': topic.$2},
+      'source': {
+        'type': doc != null || id.startsWith('reference/')
+            ? 'repository'
+            : private
+            ? 'study'
+            : week != null || id.startsWith('case/') || id.startsWith('x/')
+            ? 'weekly-archive'
+            : l != null || id.startsWith('lesson/')
+            ? 'curriculum'
+            : 'collection',
+        'path': ?doc,
+        if (doc != null) 'revision': documentRevisions[doc],
+        if (id.startsWith('lesson/') || (l != null && !l.isResearch))
+          'catalog': 'docs/learn/en.json',
+        if (n.url != null || n.focus?.url != null) 'url': n.url ?? n.focus!.url,
+        'week': ?week,
+        if (l != null) 'studyId': l.id,
+        if (n.turn != null) 'turn': n.turn,
+      },
+      'relations': {
+        'parents': [...?incoming[id]],
+        'children': n.children.toList(),
+        'contains': [
+          for (final key in n.children)
+            if (owners[key] == id) key,
+        ],
+        'references': [
+          for (final key in n.children)
+            if (owners[key] != id) key,
+        ],
+      },
+      'evidence': [
+        for (final p in n.evidence)
+          {
+            'title': p.title,
+            if (p.url != null) 'url': p.url,
+            'blocks': [
+              for (final b
+                  in parser
+                      .parseLines(p.text.split('\n'))
+                      .whereType<md.Element>())
+                blockRecord(b),
+            ],
+          },
+      ],
+    };
+  }
+
+  Map<String, Object?> blockRecord(md.Element b) {
+    final children =
+        b.children?.whereType<md.Element>() ?? const <md.Element>[];
+    if (b.tag == 'pre') {
+      final language = children.firstOrNull?.attributes['class']?.replaceFirst(
+        'language-',
+        '',
+      );
+      return {
+        'type': language == 'mermaid' ? 'diagram' : 'code',
+        'language': ?language,
+        'text': b.textContent.trimRight(),
+      };
+    }
+    return {
+      'type': switch (b.tag) {
+        'p' => 'paragraph',
+        'ul' || 'ol' => 'list',
+        'li' => 'item',
+        'a' => 'link',
+        'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6' => 'heading',
+        _ => b.tag,
+      },
+      if (b.tag.startsWith('h') && int.tryParse(b.tag.substring(1)) != null)
+        'level': int.parse(b.tag.substring(1)),
+      if (b.tag == 'a') 'url': b.attributes['href'],
+      if (['ul', 'ol', 'table', 'thead', 'tbody', 'tr'].contains(b.tag))
+        'items': children.map(blockRecord).toList()
+      else
+        'text': b.textContent.trimRight(),
+      if (['p', 'li', 'td', 'th', 'blockquote'].contains(b.tag) &&
+          children.isNotEmpty)
+        'elements': children.map(blockRecord).toList(),
+    };
+  }
+
+  KnowledgeNode sectionNode(RepositoryDoc doc, DocSection s, String id) {
+    final p = Passage(s.title, s.text, doc.url);
+    return KnowledgeNode(
+      id,
+      p.title,
+      NodeKind.passage,
+      body: s.text,
+      url: doc.url,
+      focus: doc.loaded && s.text.isNotEmpty ? p : null,
+      lesson: doc.loaded
+          ? Lesson.evidence(
+              EvidenceStudy('wiki|docs|${doc.sha}|$id', p.title, [p]),
+            )
+          : null,
+    );
+  }
+
+  // Hydrating or evicting a body does not change the indexed outline or layout.
+  bool updateDocumentBodies(Map<String, RepositoryDoc> docs, String path) {
+    for (final key in {path, ...loadedDocuments}.toList()) {
+      final doc = docs[key];
+      if (doc == null || documentRevisions[key] != doc.sha) return false;
+      if (doc.loaded == loadedDocuments.contains(key)) continue;
+      final id = 'doc/$key';
+      void replace(KnowledgeNode n) {
+        n.children.addAll(nodes[n.id]!.children);
+        nodes[n.id] = n;
+      }
+
+      replace(
+        KnowledgeNode(
+          id,
+          doc.title,
+          NodeKind.lesson,
+          url: doc.url,
+          body: doc.text,
+        ),
+      );
+      for (final s in doc.sections) {
+        replace(sectionNode(doc, s, '$id/${s.key}'));
+      }
+      if (doc.loaded) {
+        loadedDocuments.add(key);
+      } else {
+        loadedDocuments.remove(key);
+      }
+    }
+    return true;
+  }
+
   String put(String? parent, KnowledgeNode item) {
     nodes.putIfAbsent(item.id, () => item);
-    if (parent != null) nodes[parent]!.children.add(item.id);
+    if (parent != null) {
+      owners.putIfAbsent(item.id, () => parent);
+      nodes[parent]!.children.add(item.id);
+    }
     return item.id;
   }
 
@@ -170,10 +380,10 @@ class KnowledgeGraph {
       'root',
       KnowledgeNode('docs', tr.canvasLibrary, NodeKind.archive),
     );
-    final links = <String, Set<String>>{};
+    final links = <(String, Uri, String)>[];
     for (final path in docs.keys.toList()..sort()) {
       final doc = docs[path]!, id = 'doc/$path';
-      final anchor = put(
+      put(
         library,
         KnowledgeNode(
           id,
@@ -183,49 +393,50 @@ class KnowledgeGraph {
           body: doc.text,
         ),
       );
+      documentRevisions[path] = doc.sha;
+      if (doc.loaded) loadedDocuments.add(path);
+      _targets[(path, '')] = id;
+      documentPaths[id] = path;
       if (path == 'docs/security/README.md') {
-        nodes['track/Security for AI']?.children.add(anchor);
+        nodes['track/Security for AI']?.children.add(id);
       }
-      final ordinals = <String, int>{};
-      for (final p in doc.sections) {
-        if (p.text.isEmpty) continue;
-        final key = Uri.encodeComponent(p.title);
-        final number = ordinals.update(key, (n) => n + 1, ifAbsent: () => 1);
-        final section = '$id/$key/$number';
-        final l = Lesson.evidence(
-          EvidenceStudy('wiki|docs|${doc.sha}|$section', p.title, [p]),
-        );
-        put(
-          anchor,
-          KnowledgeNode(
-            section,
-            p.title,
-            NodeKind.passage,
-            body: p.text,
-            url: p.url,
-            focus: p,
-            lesson: l,
-          ),
-        );
-        for (final match in RegExp(
-          r'\]\(([^)\s]+\.md)(?:#[^)]*)?\)',
-        ).allMatches(p.text)) {
-          final target = Uri.tryParse(match.group(1)!);
-          if (target == null || target.hasScheme || target.hasAuthority) {
-            continue;
-          }
-          final resolved = Uri(path: '/$path')
-              .resolveUri(target)
-              .path
-              .substring(1);
-          if (resolved != path && docs.containsKey(resolved)) {
-            (links[section] ??= {}).add('doc/$resolved');
-          }
+      for (final s in doc.sections) {
+        final section = '$id/${s.key}';
+        put(id, sectionNode(doc, s, section));
+        _targets[(path, s.anchor)] = section;
+        documentPaths[section] = path;
+        for (final link in s.links.entries) {
+          final ref = Uri.tryParse(link.key);
+          if (ref == null || ref.hasScheme || ref.hasAuthority) continue;
+          final base = Uri.parse(doc.url);
+          final url = ref.path.startsWith('/')
+              ? Uri.parse(
+                  'https://github.com/${RepositoryDocs.repo}/blob/main${ref.toString()}',
+                )
+              : base.resolveUri(ref);
+          links.add((section, url, link.value));
         }
       }
     }
-    for (final e in links.entries) {
-      nodes[e.key]!.children.addAll(e.value);
+    for (final (section, url, label) in links) {
+      final target = documentTarget(url);
+      if (target != null) {
+        if (section != target) nodes[section]!.children.add(target);
+      } else if (url.pathSegments.take(4).join('/') ==
+          '${RepositoryDocs.repo}/blob/main') {
+        final path = url.pathSegments.skip(4).join('/');
+        final refId = 'reference/$path';
+        put(
+          section,
+          KnowledgeNode(
+            refId,
+            label,
+            NodeKind.passage,
+            url: url.replace(fragment: '').toString(),
+          ),
+        );
+        _targets[(path.replaceFirst(RegExp(r'/$'), ''), '')] = refId;
+      }
     }
   }
 
@@ -492,10 +703,7 @@ class KnowledgeGraph {
     final queue = [start], seen = {start.id};
     for (var i = 0; i < queue.length; i++) {
       final n = queue[i];
-      if (n.focus case final p?) return (n.id, p);
-      if (n.body.trim().isNotEmpty) {
-        return (n.id, Passage(n.label, n.body, n.url));
-      }
+      if (n.evidence.firstOrNull case final p?) return (n.id, p);
       for (final id in n.children) {
         if (seen.add(id) && nodes[id] != null) queue.add(nodes[id]!);
       }
@@ -515,18 +723,9 @@ class KnowledgeGraph {
   }
 
   List<String> path(String target) {
-    final parents = <String, String?>{'root': null}, pending = ['root'];
-    for (var i = 0; i < pending.length && !parents.containsKey(target); i++) {
-      for (final child in nodes[pending[i]]!.children) {
-        if (!parents.containsKey(child)) {
-          parents[child] = pending[i];
-          pending.add(child);
-        }
-      }
-    }
-    if (!parents.containsKey(target)) return [];
+    if (!nodes.containsKey(target)) return [];
     final path = <String>[];
-    for (String? id = target; id != null; id = parents[id]) {
+    for (String? id = target; id != null; id = owners[id]) {
       path.add(id);
     }
     return path.reversed.toList();

@@ -12,6 +12,7 @@ import 'backend/curriculum.dart';
 import 'backend/model_api.dart';
 import 'backend/workbench.dart';
 import 'browser/data.dart';
+import 'browser/document_navigation.dart';
 import 'browser/floating_window.dart';
 import 'browser/platform.dart';
 import 'browser/study_coach.dart';
@@ -60,7 +61,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   final weekly = BrowserWeeks(), documents = BrowserDocs();
   final stack = <_Panel>[];
   final layouts = {for (final p in _Panel.values) p: WindowLayout()};
-  String? agentNode, restoreNode;
+  String? agentNode, restoreNode, savedNodeWeek;
   int jumpSerial = 0;
   Map readMap(String key) {
     try {
@@ -83,6 +84,12 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     'deskContext',
     jsonEncode({
       'node': selected?.id,
+      if (selected != null)
+        'nodeWeek': canvas.currentState?.graph
+            .path(selected!.id)
+            .map((id) => canvas.currentState?.graph.nodes[id]?.week)
+            .nonNulls
+            .firstOrNull,
       'lesson': conversation.id,
       'agentNode': agentNode,
       'focus': focus?.toJson(),
@@ -152,6 +159,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         Lesson.evidence(general);
     agentNode = ctx['agentNode'] as String?;
     restoreNode = ctx['node'] as String?;
+    savedNodeWeek = ctx['nodeWeek'] as String?;
     if (ctx['focus'] case final Json p) {
       focus = Passage.fromJson(p);
     }
@@ -178,6 +186,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     super.dispose();
   }
 
+  String? restoringWeek;
   void restoreSelection() {
     final map = canvas.currentState, id = restoreNode;
     if (map == null || id == null) return;
@@ -187,7 +196,22 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         selected = n;
         neighbors = map.relatedTo(id);
         restoreNode = null;
+        map.selected = id;
       });
+      unawaited(map.hydrate(id));
+    } else {
+      final week =
+          RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d{2})').firstMatch(id)?[1] ??
+          savedNodeWeek ??
+          (id.startsWith('x/')
+              ? (map.weeks.toList()..sort()).lastOrNull
+              : null);
+      if (week != null &&
+          restoringWeek != week &&
+          !map.reports.containsKey(week)) {
+        restoringWeek = week;
+        unawaited(map.loadWeek(week));
+      }
     }
   }
 
@@ -301,6 +325,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     final origin = turn.nodeId;
     final match = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
         .firstMatch(origin ?? '');
+    if (origin != null) await map.hydrate(origin);
     if (origin != null &&
         !map.graph.nodes.containsKey(origin) &&
         match != null) {
@@ -375,6 +400,40 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     await session.save();
   }
 
+  Future<void> showRecord(String id) async {
+    final map = canvas.currentState;
+    if (map == null) return;
+    await map.hydrate(id);
+    if (!mounted || selected?.id != id || !map.graph.nodes.containsKey(id)) {
+      return;
+    }
+    final value = map.graph.record(id);
+    final manual = store.canvasLinks[id];
+    if (manual != null) {
+      (value['relations'] as Map)['personal'] = manual.toList();
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr.knowledgeRecord),
+        content: SizedBox(
+          width: 620,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              const JsonEncoder.withIndent('  ').convert(value),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr.close),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget content() {
     final n = selected;
     if (n == null) {
@@ -398,6 +457,17 @@ class _WebWorkspaceState extends State<WebWorkspace> {
               onTap: () => canvas.currentState?.locate(item.$1),
             ),
         ],
+      );
+    }
+    final map = canvas.currentState;
+    if (map?.needsBody(n.id) == true) {
+      return Center(
+        child: map!.bodyFailed(n.id)
+            ? TextButton(
+                onPressed: () => map.hydrate(n.id),
+                child: Text(tr.retry),
+              )
+            : const CircularProgressIndicator(),
       );
     }
     final l = n.lesson;
@@ -726,107 +796,127 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (stack.isNotEmpty) close(stack.last);
-            },
+        return DocumentNavigation(
+          locate: (url) {
+            final map = canvas.currentState,
+                id = map?.graph.documentTarget(url);
+            if (id == null) return false;
+            map!.locate(id);
+            return true;
           },
-          child: Focus(
-            autofocus: true,
-            child: LayoutBuilder(
-              builder: (_, box) => Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  Positioned.fill(
-                    child: KnowledgeMap(
-                      key: canvas,
-                      index: tutor.knowledge,
-                      store: store,
-                      save: session.save,
-                      revision: revision,
-                      open: discuss,
-                      busy: session.workingLesson != null,
-                      initialQuery: '',
-                      weeklySource: weekly,
-                      documentSource: documents,
-                      topBar: bar(),
-                      inspectNode: inspect,
-                      onSourcesChanged: syncSelection,
-                      openTopic: (t, c, [w]) =>
-                          canvas.currentState?.locate('track/$t/$c'),
-                      openTurn: (l, id) {
-                        session.select(l.id, id);
-                        discuss(l);
-                      },
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (stack.isNotEmpty) close(stack.last);
+              },
+            },
+            child: Focus(
+              autofocus: true,
+              child: LayoutBuilder(
+                builder: (_, box) => Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned.fill(
+                      child: KnowledgeMap(
+                        key: canvas,
+                        index: tutor.knowledge,
+                        store: store,
+                        save: session.save,
+                        revision: revision,
+                        open: discuss,
+                        busy: session.workingLesson != null,
+                        initialQuery: '',
+                        weeklySource: weekly,
+                        documentSource: documents,
+                        topBar: bar(),
+                        inspectNode: inspect,
+                        onSourcesChanged: syncSelection,
+                        openTopic: (t, c, [w]) =>
+                            canvas.currentState?.locate('track/$t/$c'),
+                        openTurn: (l, id) {
+                          session.select(l.id, id);
+                          discuss(l);
+                        },
+                      ),
                     ),
-                  ),
-                  if (!stack.contains(_Panel.content))
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: box.maxWidth * .34,
-                        ),
-                        child: FilledButton.tonalIcon(
-                          onPressed: () => raise(_Panel.content, expand: true),
-                          icon: const Icon(Icons.menu_book_outlined, size: 16),
-                          label: Text(
-                            title(_Panel.content),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                    if (!stack.contains(_Panel.content))
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: box.maxWidth * .34,
+                          ),
+                          child: FilledButton.tonalIcon(
+                            onPressed: () =>
+                                raise(_Panel.content, expand: true),
+                            icon: const Icon(
+                              Icons.menu_book_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              title(_Panel.content),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  if (!stack.contains(_Panel.agent))
-                    Positioned(
-                      bottom: 12,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: FilledButton.icon(
-                          onPressed: () => raise(_Panel.agent, expand: true),
-                          icon: const Icon(Icons.forum_outlined, size: 18),
-                          label: Text(tr.agentChat),
+                    if (!stack.contains(_Panel.agent))
+                      Positioned(
+                        bottom: 12,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: FilledButton.icon(
+                            onPressed: () => raise(_Panel.agent, expand: true),
+                            icon: const Icon(Icons.forum_outlined, size: 18),
+                            label: Text(tr.agentChat),
+                          ),
                         ),
                       ),
-                    ),
-                  if (session.storageError != null)
-                    Positioned(
-                      top: 138,
-                      left: 12,
-                      child: Material(
-                        child: TextButton(
-                          onPressed: session.save,
-                          child: Text(session.storageError!),
+                    if (session.storageError != null)
+                      Positioned(
+                        top: 138,
+                        left: 12,
+                        child: Material(
+                          child: TextButton(
+                            onPressed: session.save,
+                            child: Text(session.storageError!),
+                          ),
                         ),
                       ),
-                    ),
-                  for (final p in stack)
-                    FloatingWindow(
-                      key: ValueKey(p),
-                      title: title(p),
-                      viewport: box.biggest,
-                      layout: layouts[p]!,
-                      persist: saveLayout,
-                      size: switch (p) {
-                        _Panel.history => const Size(300, 425),
-                        _Panel.agent => const Size(560, 300),
-                        _Panel.content => const Size(374, 605),
-                        _Panel.settings => const Size(580, 604),
-                      },
-                      side: switch (p) {
-                        _Panel.history => WindowSide.left,
-                        _Panel.content => WindowSide.right,
-                        _ => WindowSide.center,
-                      },
-                      close: () => close(p),
-                      raise: () => raise(p),
-                      child: panel(p),
-                    ),
-                ],
+                    for (final p in stack)
+                      FloatingWindow(
+                        key: ValueKey(p),
+                        title: title(p),
+                        headerAction: p == _Panel.content && selected != null
+                            ? IconButton(
+                                tooltip: tr.knowledgeRecord,
+                                icon: const Icon(Icons.data_object, size: 18),
+                                onPressed: () => showRecord(selected!.id),
+                              )
+                            : null,
+                        viewport: box.biggest,
+                        layout: layouts[p]!,
+                        persist: saveLayout,
+                        size: switch (p) {
+                          _Panel.history => const Size(300, 425),
+                          _Panel.agent => const Size(560, 300),
+                          _Panel.content => const Size(374, 605),
+                          _Panel.settings => const Size(580, 604),
+                        },
+                        side: switch (p) {
+                          _Panel.history => WindowSide.left,
+                          _Panel.content => WindowSide.right,
+                          _ => WindowSide.center,
+                        },
+                        close: () => close(p),
+                        raise: () => raise(p),
+                        child: panel(p),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

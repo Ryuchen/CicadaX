@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../backend/repository_docs.dart';
+import '../backend/document_outline.dart';
 import '../backend/weekly_research.dart';
 import '../backend/workbench.dart';
 import 'platform.dart';
@@ -40,20 +41,66 @@ class BrowserWeeks implements WeeklySource {
   void close() {}
 }
 
-class BrowserDocs implements DocumentSource {
+class BrowserDocs implements LazyDocumentSource {
   @override
   final files = <String, RepositoryDoc>{};
+  final _manifest = <String, RepositoryDoc>{}, _lru = <String>[];
+  final _pending = <String, Future<void>>{};
   @override
   Future<void> restore() async {}
   @override
   Future<void> refresh() async {
-    final docs = jsonDecode(await data('docs')) as Json;
-    files.clear();
+    final docs = jsonDecode(await data('doc-index')) as Json;
+    _manifest.clear();
     for (final e in docs.entries) {
-      files[e.key] = RepositoryDoc(e.key, e.value['sha'], e.value['text']);
+      final row = e.value;
+      final outline = RepositoryDoc.outline(e.key, row['sha'], [
+        for (final s in row['sections']) DocSection.fromOutline(s),
+      ]);
+      _manifest[e.key] = outline;
+      if (files[e.key]?.sha != outline.sha) files[e.key] = outline;
+    }
+    files.removeWhere((path, _) => !_manifest.containsKey(path));
+    _lru.removeWhere((path) => files[path]?.loaded != true);
+  }
+
+  @override
+  Future<void> hydrate(String path) async {
+    final entry = files[path];
+    if (entry == null) return;
+    if (entry.loaded) {
+      _lru
+        ..remove(path)
+        ..add(path);
+      return;
+    }
+    await (_pending[path] ??= _load(path, entry).whenComplete(() {
+      _pending.remove(path);
+    }));
+  }
+
+  Future<void> _load(String path, RepositoryDoc entry) async {
+    final row = jsonDecode(await data('document', {'path': path}));
+    if (files[path]?.sha != entry.sha) return;
+    final doc = RepositoryDoc(path, row['sha'], row['text']);
+    if (doc.sha != entry.sha) {
+      _manifest[path] = RepositoryDoc.outline(path, doc.sha, [
+        for (final s in doc.sections) DocSection.fromOutline(s.outline),
+      ]);
+    }
+    files[path] = doc;
+    _lru
+      ..remove(path)
+      ..add(path);
+    while (_lru.length > 12) {
+      final old = _lru.removeAt(0);
+      files[old] = _manifest[old]!;
     }
   }
 
+  @override
+  Future<List<String>> searchSections(String term) async =>
+      List<String>.from(jsonDecode(await data('doc-search', {'q': term})));
   @override
   void close() {}
 }

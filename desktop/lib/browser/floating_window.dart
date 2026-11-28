@@ -43,6 +43,7 @@ class FloatingWindow extends StatefulWidget {
     required this.raise,
     required this.close,
     required this.child,
+    this.headerAction,
     required this.layout,
     required this.persist,
   });
@@ -52,6 +53,7 @@ class FloatingWindow extends StatefulWidget {
   final VoidCallback raise, close, persist;
   final WindowLayout layout;
   final Widget child;
+  final Widget? headerAction;
   @override
   State<FloatingWindow> createState() => _FloatingWindowState();
 }
@@ -278,6 +280,7 @@ class _FloatingWindowState extends State<FloatingWindow> {
                           ),
                         ),
                       ),
+                      ?widget.headerAction,
                       IconButton(
                         tooltip: layout.folded
                             ? tr.unfoldWindow

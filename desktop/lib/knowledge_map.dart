@@ -81,7 +81,71 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   bool initialFit = true, searchFocused = false, researchOnly = false;
   (KnowledgeGraph, String, bool)? lastSearch;
   List<KnowledgeNode> results = [];
-  Timer? saveTimer;
+  Timer? saveTimer, searchTimer;
+  List<String> remoteHits = [];
+  String remoteTerm = '';
+  int readRequest = 0;
+  bool get lazy => docs is LazyDocumentSource;
+  final loadingBodies = <String, Future<void>>{};
+  final failedBodies = <String>{};
+  Future<void> hydrate(String id) async {
+    final source = docs, path = graph.documentPaths[id];
+    if (source is! LazyDocumentSource || path == null) return;
+    if (source.files[path]?.loaded == true) {
+      await source.hydrate(path); // Touch the resident body in the LRU.
+      return;
+    }
+    await (loadingBodies[path] ??= _hydrate(source, path).whenComplete(() {
+      loadingBodies.remove(path);
+    }));
+  }
+
+  Future<void> _hydrate(LazyDocumentSource source, String path) async {
+    try {
+      await source.hydrate(path);
+      if (!mounted) return;
+      failedBodies.remove(path);
+      setState(() {
+        lastSearch = null;
+        if (!graph.updateDocumentBodies(source.files, path)) rebuild();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => failedBodies.add(path));
+    }
+    widget.onSourcesChanged?.call();
+  }
+
+  bool needsBody(String id) =>
+      docs.files[graph.documentPaths[id]]?.loaded == false;
+  bool bodyFailed(String id) => failedBodies.contains(graph.documentPaths[id]);
+
+  void searchDocuments(String value) {
+    searchTimer?.cancel();
+    remoteHits = [];
+    remoteTerm = '';
+    lastSearch = null;
+    final term = value.trim().toLowerCase(), source = docs;
+    if (source is! LazyDocumentSource || term.isEmpty) return;
+    searchTimer = Timer(const Duration(milliseconds: 180), () async {
+      if (weeks.isNotEmpty) {
+        final latest = (weeks.toList()..sort()).last;
+        if (!reports.containsKey(latest)) unawaited(loadWeek(latest));
+      }
+      try {
+        final hits = await source.searchSections(term);
+        if (!mounted || query.trim().toLowerCase() != term) return;
+        setState(() {
+          remoteHits = hits;
+          remoteTerm = term;
+          lastSearch = null;
+        });
+      } catch (_) {
+        /* The local title index remains available. */
+      }
+    });
+  }
+
   Set<String> get expanded => widget.store.canvasExpanded;
 
   @override
@@ -121,12 +185,14 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     }
     shelf.close();
     docs.close();
+    searchTimer?.cancel();
     search.dispose();
     super.dispose();
   }
 
   String graphLanguage = "";
   void rebuild() {
+    cachedLayout = null;
     graphLanguage = language.value.languageCode;
     graph = KnowledgeGraph(
       widget.index,
@@ -145,7 +211,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         await docs.restore();
       }
       if (!mounted) return;
-      setState(rebuild);
+      if (docs.files.isNotEmpty) setState(rebuild);
       await docs.refresh();
       if (mounted) {
         setState(() {
@@ -170,11 +236,13 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   Future<void> loadWeeks() async {
     final cached = await shelf.cachedWeeks();
     if (!mounted) return;
-    setState(() {
-      weeks.addAll(cached);
-      rebuild();
-    });
-    if (cached.isNotEmpty) {
+    if (cached.any((w) => !weeks.contains(w))) {
+      setState(() {
+        weeks.addAll(cached);
+        rebuild();
+      });
+    }
+    if (cached.isNotEmpty && !lazy) {
       final latest = (cached.toList()..sort()).last;
       try {
         final report = await shelf.report(latest, online: false);
@@ -193,11 +261,20 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     try {
       final remote = await shelf.weeks();
       if (!mounted) return;
-      setState(() {
-        weeks.addAll(remote);
-        rebuild();
-      });
-      if (remote.isNotEmpty) await loadWeek(remote.first);
+      if (remote.any((w) => !weeks.contains(w))) {
+        setState(() {
+          weeks.addAll(remote);
+          rebuild();
+        });
+        widget.onSourcesChanged?.call();
+      }
+      if (lazy &&
+          weeks.isNotEmpty &&
+          (graph.nodes[selected]?.topic != null || query.isNotEmpty)) {
+        final latest = (weeks.toList()..sort()).last;
+        if (!reports.containsKey(latest)) await loadWeek(latest);
+      }
+      if (remote.isNotEmpty && !lazy) await loadWeek(remote.first);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -263,6 +340,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   }
 
   void toggleLink(String target) {
+    cachedLayout = null;
     final from = linkFrom!;
     setState(() {
       linkFrom = null;
@@ -276,7 +354,32 @@ class KnowledgeMapState extends State<KnowledgeMap> {
     remember();
   }
 
+  Map<String, Offset>? cachedLayout;
+  final edgeCells = <(int, int), List<(Offset, Offset, bool)>>{};
+  final longEdges = <(Offset, Offset, bool)>[];
+  Set<(Offset, Offset, bool)> visibleEdges(Rect r) {
+    final edges = longEdges.toSet();
+    for (int x = (r.left / 768).floor(); x <= (r.right / 768).floor(); x++) {
+      for (int y = (r.top / 768).floor(); y <= (r.bottom / 768).floor(); y++) {
+        if (edgeCells[(x, y)] case final bucket?) edges.addAll(bucket);
+      }
+    }
+    return edges;
+  }
+
+  final regions = <(int, int), List<String>>{};
+  Iterable<String> visibleNodes(Rect r) sync* {
+    for (int x = (r.left / 768).floor(); x <= (r.right / 768).floor(); x++) {
+      for (int y = (r.top / 768).floor(); y <= (r.bottom / 768).floor(); y++) {
+        for (final id in regions[(x, y)] ?? const <String>[]) {
+          if (r.contains(cachedLayout![id]!)) yield id;
+        }
+      }
+    }
+  }
+
   Map<String, Offset> layout() {
+    if (cachedLayout != null) return cachedLayout!;
     // Lay out a spanning tree, then draw all additional relationships over it.
     // Count leaves first so sibling subtrees occupy disjoint vertical bands.
     final queue = ['root'], seen = {'root'}, tree = <String, List<String>>{};
@@ -324,7 +427,45 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         result[id] = Offset(x, y);
       }
     }
-    return result;
+    regions.clear();
+    for (final e in result.entries) {
+      final p = e.value;
+      (regions[((p.dx / 768).floor(), (p.dy / 768).floor())] ??= []).add(e.key);
+    }
+    edgeCells.clear();
+    longEdges.clear();
+    void indexEdge(String from, String to, bool personal) {
+      final a = result[from], b = result[to];
+      if (a == null || b == null) return;
+      final bounds = Rect.fromPoints(a, b);
+      final x1 = (bounds.left / 768).floor(),
+          x2 = (bounds.right / 768).floor(),
+          y1 = (bounds.top / 768).floor(),
+          y2 = (bounds.bottom / 768).floor();
+      final edge = (a, b, personal);
+      if ((x2 - x1 + 1) * (y2 - y1 + 1) > 64) {
+        longEdges.add(edge);
+        return;
+      }
+      for (var x = x1; x <= x2; x++) {
+        for (var y = y1; y <= y2; y++) {
+          (edgeCells[(x, y)] ??= []).add(edge);
+        }
+      }
+    }
+
+    for (final id in expanded) {
+      if (!result.containsKey(id)) continue;
+      for (final child in graph.nodes[id]!.children) {
+        indexEdge(id, child, false);
+      }
+    }
+    for (final e in widget.store.canvasLinks.entries) {
+      for (final child in e.value) {
+        indexEdge(e.key, child, true);
+      }
+    }
+    return cachedLayout = result;
   }
 
   void remember() {
@@ -360,6 +501,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   void reveal(String id) {
     final path = graph.path(id);
     if (path.isEmpty) return;
+    cachedLayout = null;
     expanded.addAll(path.take(path.length - 1));
     selected = id;
     center = layout()[id]!;
@@ -369,7 +511,14 @@ class KnowledgeMapState extends State<KnowledgeMap> {
 
   Future<void> inspect(KnowledgeNode n) async {
     if (widget.inspectNode != null) {
-      widget.inspectNode!(n, [for (final c in children(n.id)) graph.nodes[c]!]);
+      final serial = ++readRequest;
+      widget.inspectNode!(n, relatedTo(n.id));
+      await hydrate(n.id);
+      if (!mounted || serial != readRequest) return;
+      if (lazy && n.topic != null && n.week == null && weeks.isNotEmpty) {
+        final latest = (weeks.toList()..sort()).last;
+        if (!reports.containsKey(latest)) await loadWeek(latest);
+      }
       return;
     }
     final action = await showDialog<String>(
@@ -450,6 +599,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
   }
 
   void tap(KnowledgeNode n) {
+    cachedLayout = null;
     if (linkFrom != null) {
       toggleLink(n.id);
       return;
@@ -579,6 +729,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                       final next =
                           (old == null ? pos : Offset(old.$1, old.$2)) +
                           d.delta;
+                      cachedLayout = null;
                       setState(
                         () => widget.store.canvasPositions[n.id] = (
                           next.dx,
@@ -697,18 +848,15 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                 children: [
                   CustomPaint(
                     painter: _CanvasLines(
-                      graph,
+                      visibleEdges(visible),
                       pos,
-                      expanded,
                       center,
                       zoom,
-                      widget.store.canvasLinks,
                       widget.topBar != null,
                     ),
                   ),
-                  for (final entry in pos.entries)
-                    if (visible.contains(entry.value))
-                      card(graph.nodes[entry.key]!, entry.value),
+                  for (final id in visibleNodes(visible))
+                    card(graph.nodes[id]!, pos[id]!),
                 ],
               ),
             ),
@@ -755,6 +903,11 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       }
       if (found.length >= 30) break;
     }
+    if (!researchOnly && remoteTerm == term) {
+      for (final id in remoteHits) {
+        if (graph.nodes[id] case final node?) found[id] = node;
+      }
+    }
     lastSearch = key;
     return results = found.values.take(30).toList();
   }
@@ -775,6 +928,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                   onTap: () => setState(() => searchFocused = true),
                   onChanged: (v) => setState(() {
                     query = v;
+                    searchDocuments(v);
                     searchFocused = true;
                   }),
                   decoration: InputDecoration(
@@ -823,6 +977,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
               IconButton(
                 tooltip: tr.canvasHome,
                 onPressed: () => setState(() {
+                  cachedLayout = null;
                   expanded
                     ..clear()
                     ..addAll(StudyStore.canvasOverview);
@@ -977,20 +1132,10 @@ class KnowledgeMapState extends State<KnowledgeMap> {
 }
 
 class _CanvasLines extends CustomPainter {
-  _CanvasLines(
-    this.graph,
-    this.positions,
-    this.expanded,
-    this.center,
-    this.zoom,
-    this.links,
-    this.sketch,
-  );
+  _CanvasLines(this.edges, this.positions, this.center, this.zoom, this.sketch);
   final bool sketch;
-  final KnowledgeGraph graph;
+  final Set<(Offset, Offset, bool)> edges;
   final Map<String, Offset> positions;
-  final Set<String> expanded;
-  final Map<String, Set<String>> links;
   final Offset center;
   final double zoom;
   @override
@@ -1052,24 +1197,15 @@ class _CanvasLines extends CustomPainter {
       }
     }
 
-    for (final parent in expanded) {
-      final from = positions[parent];
-      if (from == null) continue;
-      for (final id in graph.nodes[parent]!.children) {
-        final to = positions[id];
-        if (to != null) edge(from, to);
-      }
-    }
-    for (final e in links.entries) {
-      final from = positions[e.key];
-      if (from == null) continue;
-      for (final id in e.value) {
-        final to = positions[id];
-        if (to != null) edge(from, to, personal: true);
-      }
+    for (final (a, b, personal) in edges) {
+      edge(a, b, personal: personal);
     }
   }
 
   @override
-  bool shouldRepaint(_CanvasLines old) => true;
+  bool shouldRepaint(_CanvasLines old) =>
+      positions != old.positions ||
+      center != old.center ||
+      zoom != old.zoom ||
+      sketch != old.sketch;
 }

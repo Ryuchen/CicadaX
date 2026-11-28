@@ -226,5 +226,7 @@
   "coachCourse": "继续学习",
   "showDiagram": "查看图表",
   "diagramSource": "Mermaid 源码",
-  "diagramUnavailable": "图表暂时无法显示，可阅读下方源码。"
+  "diagramUnavailable": "图表暂时无法显示，可阅读下方源码。",
+  "expandDiagram": "全屏查看",
+  "knowledgeRecord": "结构化知识记录"
 }
