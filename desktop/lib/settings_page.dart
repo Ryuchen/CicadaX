@@ -25,13 +25,13 @@ class _SettingsPageState extends State<SettingsPage> {
   final base = TextEditingController(),
       model = TextEditingController(),
       keyInput = TextEditingController();
-  ModelProfile saved = const ModelProfile();
+  ModelSettings settings = const ModelSettings();
+  ModelProfile get saved => settings.forProvider(provider);
   bool remote = false, busy = true, loaded = false;
   String? status, catalogMessage;
   NoticeTone statusTone = NoticeTone.information;
   bool catalogFailed = false;
   ApiProvider provider = ApiProvider.openAI;
-  String customBase = '', customModel = '';
   List<String> models = [];
   int catalogRevision = 0;
   bool listing = false, keyEdited = false;
@@ -53,17 +53,20 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
-  void display(ModelProfile p) {
-    saved = p;
-    widget.engine.profile = p;
-    remote = p.enabled;
+  void displayProvider(ApiProvider next) {
     invalidateCatalog();
-    provider = ApiProvider.fromBase(p.base);
-    customBase = provider == ApiProvider.custom ? p.base : '';
-    customModel = provider == ApiProvider.custom ? p.model : '';
-    base.text = p.base.isEmpty ? provider.base : p.base;
-    model.text = p.model;
+    provider = next;
+    base.text = saved.base.isEmpty ? next.base : saved.base;
+    model.text = saved.model;
     keyInput.clear();
+    status = null;
+  }
+
+  void display(ModelSettings next) {
+    settings = next;
+    widget.engine.profile = next.active;
+    remote = next.active.enabled;
+    displayProvider(next.selected);
     loaded = true;
   }
 
@@ -73,7 +76,7 @@ class _SettingsPageState extends State<SettingsPage> {
       status = null;
     });
     try {
-      final p = await ModelProfile.read();
+      final p = await ModelSettings.read();
       if (mounted) setState(() => display(p));
     } on PlatformException {
       if (mounted) {
@@ -117,22 +120,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void selectProvider(ApiProvider next) {
     if (next == provider) return;
-    if (provider == ApiProvider.custom) {
-      customBase = base.text;
-      customModel = model.text;
-    }
-    setState(() {
-      invalidateCatalog();
-      provider = next;
-      base.text = next == ApiProvider.custom ? customBase : next.base;
-      model.text = sameBase
-          ? saved.model
-          : next == ApiProvider.custom
-          ? customModel
-          : '';
-      keyInput.clear();
-      status = null;
-    });
+    setState(() => displayProvider(next));
     autoList();
   }
 
@@ -147,6 +135,7 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     try {
       final result = await ModelApi.listModels(
+        provider: provider,
         base: base.text,
         newKey: keyInput.text.trim(),
       );
@@ -231,6 +220,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     if (probe) {
       await ModelApi.complete(
+        provider: provider,
         base: endpoint,
         model: id,
         newKey: token,
@@ -240,16 +230,17 @@ class _SettingsPageState extends State<SettingsPage> {
       );
       return tr.probeSuccess;
     }
-    final p = await ModelProfile.save(
+    final p = await ModelSettings.save(
+      provider: provider,
       enabled: remote,
       base: endpoint,
       model: id,
       newKey: token,
     );
-    widget.engine.profile = p;
+    widget.engine.profile = p.active;
     if (mounted) {
       if (remote) {
-        saved = p;
+        settings = p;
         keyInput.clear();
         keyEdited = false;
       } else {
@@ -279,9 +270,13 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (ok != true || !mounted) return;
     await run(() async {
-      await ModelProfile.forget();
-      widget.engine.profile = const ModelProfile();
-      if (mounted) display(const ModelProfile());
+      final next = await ModelSettings.forget(provider);
+      widget.engine.profile = next.active;
+      if (mounted) {
+        settings = next;
+        if (provider == next.selected) remote = false;
+        displayProvider(provider);
+      }
       return tr.settingsSaved;
     });
   }
@@ -357,6 +352,7 @@ class _SettingsPageState extends State<SettingsPage> {
       InputDecorator(
         decoration: InputDecoration(
           labelText: tr.provider,
+          helperText: tr.providerRestore,
           border: const OutlineInputBorder(),
         ),
         child: DropdownButtonHideUnderline(
@@ -385,37 +381,22 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       const SizedBox(height: 12),
-      if (provider != ApiProvider.custom)
-        Row(
-          children: [
-            const Icon(Icons.link, size: 18, color: muted),
-            const SizedBox(width: 8),
-            Flexible(
-              child: SelectableText(
-                base.text,
-                style: const TextStyle(color: muted, fontSize: 14),
-              ),
-            ),
-          ],
-        )
-      else
-        TextField(
-          controller: base,
-          enabled: !busy,
-          readOnly: provider != ApiProvider.custom,
-          autocorrect: false,
-          decoration: InputDecoration(
-            labelText: tr.apiBase,
-            hintText: 'https://example.com/v1',
-            border: const OutlineInputBorder(),
-          ),
-          onChanged: (_) => setState(() {
-            invalidateCatalog();
-            keyInput.clear();
-            model.clear();
-            status = null;
-          }),
+      TextField(
+        controller: base,
+        enabled: !busy,
+        autocorrect: false,
+        decoration: InputDecoration(
+          labelText: tr.apiBase,
+          hintText: 'https://example.com/v1',
+          border: const OutlineInputBorder(),
         ),
+        onChanged: (_) => setState(() {
+          invalidateCatalog();
+          keyInput.clear();
+          model.clear();
+          status = null;
+        }),
+      ),
       const SizedBox(height: 12),
       TextField(
         controller: keyInput,
@@ -558,7 +539,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   spacing: 10,
                   runSpacing: 6,
                   children: [
-                    if (saved.base.isNotEmpty)
+                    if (remote && saved.base.isNotEmpty)
                       TextButton(
                         onPressed: busy ? null : forget,
                         child: Text(tr.forgetProfile),

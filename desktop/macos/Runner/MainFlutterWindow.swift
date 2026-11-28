@@ -25,7 +25,7 @@ class MainFlutterWindow: NSWindow {
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "modelProfile", "keyForModelBase", "saveModelProfile", "forgetModelProfile":
-        ModelProfile.handle(call, result)
+        ModelSettings.handle(call, result)
       case "storage":
         do {
           let url = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -86,14 +86,55 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-private struct ModelProfile: Codable {
-  var enabled = false
-  var base = ""
-  var model = ""
-  var key = ""
+private struct ProviderProfile: Codable {
+  let base: String
+  let model: String
+  let key: String
 
   var metadata: [String: Any] {
-    ["enabled": enabled, "base": base, "model": model, "hasKey": !key.isEmpty]
+    ["base": base, "model": model, "hasKey": !key.isEmpty]
+  }
+}
+
+private enum TutorProvider: String, Codable {
+  case openAI, deepSeek, ollama, custom
+
+  init(legacyBase: String) {
+    switch legacyBase {
+    case "", "https://api.openai.com/v1": self = .openAI
+    case "https://api.deepseek.com": self = .deepSeek
+    case "http://127.0.0.1:11434/v1": self = .ollama
+    default: self = .custom
+    }
+  }
+}
+
+private struct ModelSettings: Codable {
+  var enabled = false
+  var activeProvider = TutorProvider.openAI
+  var profiles: [String: ProviderProfile] = [:]
+
+  private enum CodingKeys: String, CodingKey { case enabled, activeProvider, profiles }
+
+  init() {}
+
+  init(from decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    enabled = try values.decode(Bool.self, forKey: .enabled)
+    if values.contains(.profiles) {
+      activeProvider = try values.decode(TutorProvider.self, forKey: .activeProvider)
+      profiles = try values.decode([String: ProviderProfile].self, forKey: .profiles)
+    } else {
+      // Existing installations have one flat profile in this same Keychain item.
+      let legacy = try ProviderProfile(from: decoder)
+      activeProvider = TutorProvider(legacyBase: legacy.base)
+      if !legacy.base.isEmpty { profiles[activeProvider.rawValue] = legacy }
+    }
+  }
+
+  var metadata: [String: Any] {
+    ["enabled": enabled, "provider": activeProvider.rawValue,
+     "profiles": profiles.mapValues { $0.metadata }]
   }
 
   static var query: [String: Any] {
@@ -102,17 +143,17 @@ private struct ModelProfile: Codable {
      kSecAttrAccount as String: "model-api"]
   }
 
-  static func read() throws -> ModelProfile {
+  static func read() throws -> ModelSettings {
     var q = query
     q[kSecReturnData as String] = true
     q[kSecMatchLimit as String] = kSecMatchLimitOne
     var item: CFTypeRef?
     let status = SecItemCopyMatching(q as CFDictionary, &item)
-    if status == errSecItemNotFound { return ModelProfile() }
+    if status == errSecItemNotFound { return ModelSettings() }
     guard status == errSecSuccess, let data = item as? Data else {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
     }
-    return try JSONDecoder().decode(ModelProfile.self, from: data)
+    return try JSONDecoder().decode(ModelSettings.self, from: data)
   }
 
   func store() throws {
@@ -132,39 +173,47 @@ private struct ModelProfile: Codable {
 
   static func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
     do {
-      if call.method == "forgetModelProfile" {
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-          throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
-        }
-        result(nil)
+      var settings = try read()
+      if call.method == "modelProfile" {
+        result(settings.metadata)
         return
       }
-      var p = try read()
+      guard let args = call.arguments as? [String: Any],
+            let id = args["provider"] as? String,
+            let provider = TutorProvider(rawValue: id) else {
+        result(FlutterError(code: "arguments", message: nil, details: nil))
+        return
+      }
+      let previous = settings.profiles[id]
       switch call.method {
-      case "modelProfile":
-        result(p.metadata)
       case "keyForModelBase":
-        result(call.arguments as? String == p.base ? p.key : nil)
+        guard let previous = previous, let base = args["base"] as? String,
+              base == previous.base else { result(nil); return }
+        result(previous.key)
       case "saveModelProfile":
-        guard let args = call.arguments as? [String: Any], let enabled = args["enabled"] as? Bool else {
+        guard let enabled = args["enabled"] as? Bool else {
           result(FlutterError(code: "arguments", message: nil, details: nil))
           return
         }
         if enabled {
-          guard let base = args["base"] as? String, let model = args["model"] as? String else {
+          guard let base = args["base"] as? String, !base.isEmpty,
+                let model = args["model"] as? String, !model.isEmpty else {
             result(FlutterError(code: "arguments", message: nil, details: nil))
             return
           }
-          p.key = (args["key"] as? String) ?? (base == p.base ? p.key : "")
-          p.base = base
-          p.model = model
+          let savedKey = previous?.base == base ? previous?.key : nil
+          let key = (args["key"] as? String) ?? savedKey ?? ""
+          settings.profiles[id] = ProviderProfile(base: base, model: model, key: key)
+          settings.activeProvider = provider
         }
-        if enabled || p.enabled {
-          p.enabled = enabled
-          try p.store()
-        }
-        result(p.metadata)
+        settings.enabled = enabled
+        try settings.store()
+        result(settings.metadata)
+      case "forgetModelProfile":
+        settings.profiles.removeValue(forKey: id)
+        if settings.activeProvider == provider { settings.enabled = false }
+        try settings.store()
+        result(settings.metadata)
       default: result(FlutterMethodNotImplemented)
       }
     } catch {

@@ -138,7 +138,7 @@ class _WorkspaceState extends State<Workspace> {
     final tutor = LocalTutor();
     await tutor.initialize();
     try {
-      tutor.profile = await ModelProfile.read();
+      tutor.profile = (await ModelSettings.read()).active;
     } on PlatformException {
       /* Settings can retry a locked keychain. */
     }

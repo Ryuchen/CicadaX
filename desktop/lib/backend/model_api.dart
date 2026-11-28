@@ -15,41 +15,15 @@ class ApiFailure implements Exception {
 
 class ModelProfile {
   const ModelProfile({
+    this.provider = ApiProvider.openAI,
     this.enabled = false,
     this.base = '',
     this.model = '',
     this.hasKey = false,
   });
+  final ApiProvider provider;
   final bool enabled, hasKey;
   final String base, model;
-
-  factory ModelProfile._fromMap(Map<String, dynamic>? data) => ModelProfile(
-    enabled: data?['enabled'] == true,
-    base: data?['base'] ?? '',
-    model: data?['model'] ?? '',
-    hasKey: data?['hasKey'] == true,
-  );
-
-  static Future<ModelProfile> read() async => ModelProfile._fromMap(
-    await _channel.invokeMapMethod<String, dynamic>('modelProfile'),
-  );
-
-  static Future<ModelProfile> save({
-    required bool enabled,
-    required String base,
-    required String model,
-    required String newKey,
-  }) async => ModelProfile._fromMap(
-    await _channel.invokeMapMethod<String, dynamic>('saveModelProfile', {
-      'enabled': enabled,
-      'base': base,
-      'model': model,
-      if (newKey.isNotEmpty) 'key': newKey,
-    }),
-  );
-
-  static Future<void> forget() =>
-      _channel.invokeMethod<void>('forgetModelProfile');
 
   static String normalizeBase(String input) {
     final uri = Uri.tryParse(input.trim());
@@ -82,19 +56,80 @@ enum ApiProvider {
   const ApiProvider(this.base);
   final String base;
   bool get needsKey => this == openAI || this == deepSeek;
+}
 
-  static ApiProvider fromBase(String base) {
-    if (base.isEmpty) return openAI;
-    return values.firstWhere((p) => p.base == base, orElse: () => custom);
+class ModelSettings {
+  const ModelSettings({
+    this.selected = ApiProvider.openAI,
+    this.profiles = const {},
+  });
+  final ApiProvider selected;
+  final Map<ApiProvider, ModelProfile> profiles;
+
+  ModelProfile forProvider(ApiProvider provider) =>
+      profiles[provider] ?? ModelProfile(provider: provider);
+  ModelProfile get active => forProvider(selected);
+
+  factory ModelSettings._fromMap(Map<String, dynamic> data) {
+    final selected = ApiProvider.values.byName(data['provider'] as String);
+    final entries = data['profiles'] as Map;
+    return ModelSettings(
+      selected: selected,
+      profiles: {
+        for (final provider in ApiProvider.values)
+          if (entries[provider.name] case final Map entry)
+            provider: ModelProfile(
+              provider: provider,
+              enabled: provider == selected && data['enabled'] == true,
+              base: entry['base'] as String,
+              model: entry['model'] as String,
+              hasKey: entry['hasKey'] == true,
+            ),
+      },
+    );
   }
+
+  static Future<ModelSettings> _invoke(
+    String method, [
+    Map<String, Object>? args,
+  ]) async {
+    final data = await _channel.invokeMapMethod<String, dynamic>(method, args);
+    if (data == null) throw PlatformException(code: 'keychain');
+    return ModelSettings._fromMap(data);
+  }
+
+  static Future<ModelSettings> read() => _invoke('modelProfile');
+
+  static Future<ModelSettings> save({
+    required ApiProvider provider,
+    required bool enabled,
+    required String base,
+    required String model,
+    required String newKey,
+  }) => _invoke('saveModelProfile', {
+    'provider': provider.name,
+    'enabled': enabled,
+    'base': base,
+    'model': model,
+    if (enabled && newKey.isNotEmpty) 'key': newKey,
+  });
+
+  static Future<ModelSettings> forget(ApiProvider provider) =>
+      _invoke('forgetModelProfile', {'provider': provider.name});
 }
 
 class ModelApi {
   static Future<List<String>> listModels({
+    required ApiProvider provider,
     required String base,
     String newKey = '',
   }) async {
-    final json = await _request(base: base, path: 'models', newKey: newKey);
+    final json = await _request(
+      provider: provider,
+      base: base,
+      path: 'models',
+      newKey: newKey,
+    );
     final rows = json is Map ? json['data'] : null;
     if (rows is! List) throw ApiFailure(tr.modelListFormat);
     final ids = <String>{};
@@ -107,6 +142,7 @@ class ModelApi {
   }
 
   static Future<String> complete({
+    required ApiProvider provider,
     required String base,
     required String model,
     required List<Map<String, String>> messages,
@@ -114,6 +150,7 @@ class ModelApi {
   }) async {
     if (model.trim().isEmpty) throw ApiFailure(tr.modelRequired);
     final data = await _request(
+      provider: provider,
       base: base,
       path: 'chat/completions',
       newKey: newKey,
@@ -130,6 +167,7 @@ class ModelApi {
   }
 
   static Future<Object?> _request({
+    required ApiProvider provider,
     required String base,
     required String path,
     required String newKey,
@@ -143,7 +181,10 @@ class ModelApi {
       // The saved credential belongs to one exact API base, including its path.
       final key = newKey.isNotEmpty
           ? newKey
-          : await _channel.invokeMethod<String>('keyForModelBase', endpoint) ??
+          : await _channel.invokeMethod<String>('keyForModelBase', {
+                  'provider': provider.name,
+                  'base': endpoint,
+                }) ??
                 '';
       if (key.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
         throw ApiFailure(tr.invalidKey);

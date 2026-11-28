@@ -220,6 +220,7 @@ class LocalTutor {
     final active = profile;
     if (active.enabled) {
       final reply = await ModelApi.complete(
+        provider: active.provider,
         base: active.base,
         model: active.model,
         messages: [
