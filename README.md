@@ -2,6 +2,8 @@
 
 **AI 安全学习工作台与 Security for AI 研究工具集**
 
+CicadaX 的产品设计第一原则是 **Bring Your Own Agent + Bring Your Own Key**。学习者自主选择 Agent 和推理服务，掌握自己的密钥，随时可以回到原文核对回答。[产品设计原则](desktop/PRODUCT.md#产品设计第一原则)
+
 ## 本地 Web 学习工作台
 
 在一张可平移、缩放的纸质风格无限画布上探索 **Security for AI** 和 **AI for Security**。从主题展开课程、周报或题号，点击节点即可阅读原文，带着同一段证据向 Agent 追问。
