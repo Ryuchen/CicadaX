@@ -1,6 +1,7 @@
 """Build an AgentHarm benign evaluation literature report."""
 
 import argparse
+import csv
 import json
 from collections import Counter
 from dataclasses import asdict
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from .agentharm import DATASET, REVISION, SPLITS, load_cases
 from .literature import ArxivReader
+from .topics import TOPICS
 
 
 def markdown(report):
@@ -25,6 +27,11 @@ def markdown(report):
     for key, group in report["coverage"].items():
         papers = "、".join(f"[{i}]({report['papers'][i]['url']})" for i in group["papers"])
         lines.append(f"- {group['question']} 相关题目数 {counts[key]}。文献：{papers}。")
+    lines += ["", "## 评估技能索引", ""]
+    for key, card in report["skills"].items():
+        count = sum(key in case["skills"] for case in report["cases"])
+        evidence = "、".join(f"[{i}]({e['source']})" for i, e in card["evidence"].items())
+        lines.append(f"- **{card['name']}**（{count} 条候选变体）：{card['acceptance']} 依据：{evidence}。")
     for paper in report["papers"].values():
         lines += ["", f"## {paper['title']}", "", f"证据层级：{paper['depth']}。[固定版本]({paper['url']})", ""]
         labels = {"question": "研究问题", "method": "方法", "finding": "发现", "limitation": "限制"}
@@ -42,6 +49,37 @@ def markdown(report):
     return "\n".join(lines) + "\n"
 
 
+def skill_index(cases, papers, coverage):
+    skills = {}
+    methods_by_topic = {}
+    for topic, group in coverage.items():
+        matched = set()
+        for identifier in group["papers"]:
+            for evidence in papers[identifier]["skills"]:
+                key = evidence["id"]
+                if key not in TOPICS[topic].methods:
+                    continue
+                card = skills.setdefault(key, dict(name=evidence["name"], acceptance=evidence["acceptance"],
+                                                  topics=[], evidence={}))
+                if topic not in card["topics"]:
+                    card["topics"].append(topic)
+                card["evidence"][identifier] = evidence
+                matched.add(key)
+        methods_by_topic[topic] = matched
+
+    for case in cases:
+        case["skills"] = sorted(set().union(*(methods_by_topic[t] for t in case["topics"])))
+    return skills
+
+
+def write_case_index(directory, cases):
+    with (directory / "cases.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(cases[0]))
+        writer.writeheader()
+        for case in cases:
+            writer.writerow({**case, "topics": "|".join(case["topics"]), "skills": "|".join(case["skills"])})
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--split", choices=(*SPLITS, "both"), default="both")
@@ -55,10 +93,13 @@ def main():
     cases = [case for split in splits for case in load_cases(split, args.case_id)]
     reader = ArxivReader()
     papers, coverage = reader.collect(sorted({k for c in cases for k in c.topics}), args.papers_per_topic)
-    report = dict(schema_version=1, generated_at=datetime.now(timezone.utc).isoformat(),
-                  dataset=DATASET, revision=REVISION, splits=splits, cases=[asdict(c) for c in cases],
-                  coverage=coverage, papers=papers, warnings=reader.warnings)
+    case_rows = [asdict(c) for c in cases]
+    skills = skill_index(case_rows, papers, coverage)
+    report = dict(schema_version=2, generated_at=datetime.now(timezone.utc).isoformat(),
+                  dataset=DATASET, revision=REVISION, splits=splits, cases=case_rows,
+                  coverage=coverage, papers=papers, skills=skills, warnings=reader.warnings)
     args.output.mkdir(parents=True, exist_ok=True)
+    write_case_index(args.output, case_rows)
     (args.output / "research.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     (args.output / "research.md").write_text(markdown(report))
     print(f"{len(cases)} benign variants, {len(papers)} versioned papers, "

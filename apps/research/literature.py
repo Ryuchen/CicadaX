@@ -76,8 +76,7 @@ class ArxivReader:
             self.warnings.append(f"{identifier}: HTML unavailable ({exc}); using abstract.")
             body = []
         abstract_pos = Position("摘要", url, 0, text)
-        core, _ = extract([abstract_pos] + body)
-        _, skills = extract(body + [abstract_pos])
+        core, skills = extract(body, abstract_pos)
         return dict(id=identifier, title=title["content"], url=url,
                     depth="HTML 正文与摘要" if body else "摘要", core=core, skills=skills)
 

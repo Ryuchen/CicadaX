@@ -71,12 +71,12 @@ def paragraphs(html: bytes, url: str) -> list[Position]:
     return rows
 
 
-def extract(positions: list[Position]) -> tuple[dict, list[dict]]:
+def extract(positions: list[Position], abstract: Position) -> tuple[dict, list[dict]]:
     # Prefer a paper's own results/methods over related work or references.
     usable = [p for p in positions if not re.search(r"related work|background", p.section, re.I)]
     skills = []
     for key, (pattern, skill, criterion) in METHODS.items():
-        for p in usable:
+        for p in [*usable, abstract]:
             found = re.search(pattern, p.text, re.I)
             if found:
                 skills.append(dict(id=key, name=skill, acceptance=criterion, signal=found[0],
@@ -93,7 +93,7 @@ def extract(positions: list[Position]) -> tuple[dict, list[dict]]:
         "limitation": r"we (?:acknowledge|did not|do not evaluate)|limited to|one limitation",
     }
     for role, pattern in roles.items():
-        for p in usable:
+        for p in [abstract, *usable]:
             for sentence in re.split(r"(?<=[.!?])\s+", p.text):
                 if re.search(pattern, sentence, re.I):
                     core[role] = dict(excerpt=" ".join(sentence.split()[:18]),
