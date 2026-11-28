@@ -202,8 +202,9 @@ class KnowledgeIndex {
     Lesson lesson,
     String question,
     List<StudyTurn> history,
-    Passage? focus,
-  ) {
+    Passage? focus, {
+    bool selectedOnly = false,
+  }) {
     final result = <Passage>[];
     final seen = <String>{};
     void add(Passage p) {
@@ -218,7 +219,10 @@ class KnowledgeIndex {
       );
     }
 
-    if (focus != null) add(focus);
+    if (focus != null) {
+      add(selectedOnly ? _focusedSource(focus, question, history) : focus);
+      if (selectedOnly) return result;
+    }
     // Topic discussions are scoped to the selected paper and archived week.
     final parts = lesson.id.split('|');
     if (lesson.isResearch && parts.length == 7 && parts[3] == 'topic') {

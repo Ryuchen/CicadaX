@@ -76,6 +76,7 @@ class _TutorPaneState extends State<TutorPane> {
       question,
       focus: widget.evidence,
       nodeId: widget.nodeId,
+      agentMode: widget.agentMode,
     );
     if (mounted) toEnd();
   }
@@ -99,6 +100,16 @@ class _TutorPaneState extends State<TutorPane> {
       ],
     ),
   );
+
+  void citation(StudyTurn turn, int index) {
+    if (index < 0 || index >= turn.reply.passages.length) return;
+    final p = turn.reply.passages[index];
+    if (widget.showPassage case final show?) {
+      show(p, turn.id, index);
+    } else {
+      passage(p);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -165,6 +176,21 @@ class _TutorPaneState extends State<TutorPane> {
                         ),
                       ),
                     ),
+                    if (widget.agentMode && graph.cursor != null)
+                      IconButton(
+                        tooltip: tr.agentNewEvidenceTopic,
+                        icon: const Icon(Icons.add_comment_outlined, size: 17),
+                        onPressed: widget.controller.workingLesson == null
+                            ? () {
+                                input.clear();
+                                widget.controller.select(
+                                  widget.lesson.id,
+                                  null,
+                                );
+                                focus.requestFocus();
+                              }
+                            : null,
+                      ),
                   ],
                 ),
               ),
@@ -231,7 +257,12 @@ class _TutorPaneState extends State<TutorPane> {
                   ),
                   const SizedBox(height: 8),
                   if (widget.agentMode)
-                    DocumentText(turn.reply.text, baseUrl: turn.evidence?.url)
+                    DocumentText(
+                      turn.reply.text,
+                      baseUrl: turn.evidence?.url,
+                      citationCount: turn.reply.passages.length,
+                      onCitation: (i) => citation(turn, i),
+                    )
                   else
                     SelectableText(
                       turn.reply.text,
@@ -241,6 +272,19 @@ class _TutorPaneState extends State<TutorPane> {
                         height: 1.5,
                       ),
                     ),
+                  if (widget.agentMode)
+                    if (turn.contextTurns case final ids?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          ids.isEmpty
+                              ? tr.agentNoHistory
+                              : tr.agentHistory(
+                                  ids.map((id) => '#$id').join(' → '),
+                                ),
+                          style: const TextStyle(color: muted, fontSize: 12),
+                        ),
+                      ),
                   const SizedBox(height: 12),
                   Text(
                     turn.reply.generated
@@ -258,9 +302,7 @@ class _TutorPaneState extends State<TutorPane> {
                       child: TextButton.icon(
                         icon: const Icon(Icons.menu_book_outlined, size: 14),
                         label: Text('[S${i + 1}] ${p.title}'),
-                        onPressed: () => widget.showPassage != null
-                            ? widget.showPassage!(p, turn.id, i)
-                            : passage(p),
+                        onPressed: () => citation(turn, i),
                       ),
                     ),
                   Wrap(

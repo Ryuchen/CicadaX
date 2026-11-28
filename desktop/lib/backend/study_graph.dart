@@ -10,6 +10,7 @@ class StudyTurn {
     this.pinned = false,
     this.nodeId,
     this.evidence,
+    this.contextTurns,
   });
   final int id;
   final int? parent;
@@ -18,6 +19,7 @@ class StudyTurn {
   bool pinned;
   final String? nodeId;
   final Passage? evidence;
+  final List<int>? contextTurns;
   Json toJson() => {
     'id': id,
     'parent': parent,
@@ -25,6 +27,7 @@ class StudyTurn {
     'answer': reply.text,
     'generated': reply.generated,
     'pinned': pinned,
+    if (contextTurns != null) 'contextTurns': contextTurns,
     if (nodeId != null) 'node': nodeId,
     if (evidence != null) 'evidence': evidence!.toJson(),
     'passages': [for (final p in reply.passages) p.toJson()],
@@ -38,6 +41,7 @@ class StudyTurn {
     ], data['generated']),
     pinned: data['pinned'] ?? false,
     nodeId: data['node'] as String?,
+    contextTurns: (data['contextTurns'] as List?)?.whereType<int>().toList(),
     evidence: data['evidence'] is Json
         ? Passage.fromJson(data['evidence'])
         : null,
@@ -66,6 +70,7 @@ class StudyGraph {
     TutorReply reply, {
     String? nodeId,
     Passage? evidence,
+    List<int>? contextTurns,
   }) {
     if (parent != null && !turns.containsKey(parent)) {
       throw StateError('Unknown branch point');
@@ -77,6 +82,7 @@ class StudyGraph {
       reply,
       nodeId: nodeId,
       evidence: evidence,
+      contextTurns: contextTurns,
     );
     turns[turn.id] = turn;
     if (cursor == parent) cursor = turn.id;

@@ -574,5 +574,16 @@
         "type": "int"
       }
     }
+  },
+  "agentInsufficient": "The supplied evidence does not contain a matching answer. Choose a more specific passage or refine the question.",
+  "agentNewEvidenceTopic": "Start another topic with this evidence",
+  "agentNoHistory": "Prior turns used: none",
+  "agentHistory": "Prior turns used: {turns}",
+  "@agentHistory": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      }
+    }
   }
 }

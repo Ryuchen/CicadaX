@@ -35,10 +35,33 @@ class _DiagramBuilder extends MarkdownElementBuilder {
   }
 }
 
+class _CitationSyntax extends md.InlineSyntax {
+  _CitationSyntax(this.count) : super(r'\[S(\d+)\](?![\[(])');
+  final int count;
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final id = int.tryParse(match[1]!);
+    if (id == null || id < 1 || id > count) return false;
+    parser.addNode(
+      md.Element.text('a', match[0]!)
+        ..attributes['href'] = 'cicadax-citation:$id',
+    );
+    return true;
+  }
+}
+
 class DocumentText extends StatelessWidget {
-  const DocumentText(this.data, {super.key, this.baseUrl});
+  const DocumentText(
+    this.data, {
+    super.key,
+    this.baseUrl,
+    this.citationCount = 0,
+    this.onCitation,
+  });
   final String data;
   final String? baseUrl;
+  final int citationCount;
+  final ValueChanged<int>? onCitation;
 
   Uri? resolve(String? href) {
     if (href == null || href.trim().isEmpty) return null;
@@ -90,9 +113,17 @@ class DocumentText extends StatelessWidget {
     child: MarkdownBody(
       data: data,
       extensionSet: md.ExtensionSet.gitHubFlavored,
+      inlineSyntaxes: [if (onCitation != null) _CitationSyntax(citationCount)],
       blockSyntaxes: const [_DiagramFence()],
       builders: {'mermaid-diagram': _DiagramBuilder()},
       onTapLink: (_, href, _) {
+        if (onCitation != null &&
+            href != null &&
+            href.startsWith('cicadax-citation:')) {
+          final id = int.tryParse(href.substring('cicadax-citation:'.length));
+          if (id != null && id > 0 && id <= citationCount) onCitation!(id - 1);
+          return;
+        }
         final link = resolve(href);
         if (link == null) return;
         final relative = Uri.tryParse(href ?? '');

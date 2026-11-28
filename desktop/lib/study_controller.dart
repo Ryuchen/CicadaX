@@ -53,6 +53,7 @@ class StudyController extends ChangeNotifier {
     String input, {
     Passage? focus,
     String? nodeId,
+    bool agentMode = false,
   }) async {
     final q = input.trim();
     if (q.isEmpty || workingLesson != null) return;
@@ -64,17 +65,36 @@ class StudyController extends ChangeNotifier {
     notifyListeners();
     List<Passage> sources = const [];
     TutorReply reply;
+    final history = g.path(anchor).reversed.take(2).toList().reversed.toList();
     try {
-      final history = g.path(anchor);
-      sources = engine.knowledge.evidence(lesson, q, history, focus);
-      reply = await engine.ask(lesson, q, history: history, sources: sources);
+      sources = engine.knowledge.evidence(
+        lesson,
+        q,
+        history,
+        focus,
+        selectedOnly: agentMode,
+      );
+      reply = await engine.ask(
+        lesson,
+        q,
+        history: history,
+        sources: sources,
+        evidenceAnswer: agentMode,
+      );
     } on ApiFailure catch (error) {
       reply = TutorReply(error.message, sources, false);
     } catch (_) {
       reply = TutorReply(tr.inferenceFailed, sources, false);
     }
     if (_closed) return;
-    g.append(anchor, q, reply, nodeId: nodeId, evidence: focus);
+    g.append(
+      anchor,
+      q,
+      reply,
+      nodeId: nodeId,
+      evidence: focus,
+      contextTurns: agentMode ? [for (final t in history) t.id] : null,
+    );
     workingLesson = null;
     workingQuestion = null;
     workingParent = null;

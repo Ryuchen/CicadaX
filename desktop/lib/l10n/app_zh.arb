@@ -285,5 +285,9 @@
   "historyNotes": "课程笔记",
   "historyPins": "收藏的回答",
   "historyEmpty": "在底部 Agent 发送第一个问题即可建立话题。后续追问会归到同一首问下。",
-  "historyNotebookEmpty": "在话题中收藏一轮回答，或在课程阅读窗写一条笔记，就可以在这里找回。"
+  "historyNotebookEmpty": "在话题中收藏一轮回答，或在课程阅读窗写一条笔记，就可以在这里找回。",
+  "agentInsufficient": "这次提供的证据中没有找到能回答该问题的语句。可以选择更具体的段落，或缩小问题范围。",
+  "agentNewEvidenceTopic": "引用这段证据另开话题",
+  "agentNoHistory": "本轮带入的历史：无",
+  "agentHistory": "本轮带入的历史：{turns}"
 }
