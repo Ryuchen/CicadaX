@@ -1,0 +1,4 @@
+# Reader and lesson tutor
+A reading desk for extended technical study. A deep petrol syllabus rail anchors an ivory reader. A narrow, pale blue-green tutor pane remains beside the lesson on wide screens. At smaller sizes the tutor becomes a separate view.
+
+The course sequence, lesson title and first teaching passage lead the page. A three-stage figure makes the current lesson's reasoning visible. Dark teal identifies actions and coral marks checkpoints. The reader uses Georgia for titles and system sans for controls and body text. Keep progress, citations and quiz feedback close to the action they describe.

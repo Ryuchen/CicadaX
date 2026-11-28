@@ -1,0 +1,281 @@
+[
+  {
+    "id": "boundary",
+    "track": "Agent runtime",
+    "title": "The agent trust boundary",
+    "lead": "Trace an ordinary document request from user intent to a verified effect. Identify the decision that belongs outside the model.",
+    "flow": [
+      "Intent",
+      "Policy",
+      "Receipt"
+    ],
+    "source": "Knowledge map · Harness architecture; handbook §12.4",
+    "sections": [
+      {
+        "title": "Separate intent from authority",
+        "text": "A planner can propose an action. Authority comes from the identity attached to the task, the resource in scope and the policy that checks the proposed tool call. Give each agent a scoped identity. Record which identity approved the operation before allowing a tool to act."
+      },
+      {
+        "title": "Check the effect",
+        "text": "A tool reply that says “done” is a claim. For a document-reading task, a useful receipt identifies the document version and the read event. Compare the observed event with the original scope. Keep the outcome unknown when the receipt is missing."
+      }
+    ],
+    "scenario": "A learner asks for a summary of a shared report. The document service returns its version and a read receipt. A separate request to publish the summary would require its own authorization.",
+    "question": "Which record verifies the effect of a permitted read?",
+    "options": [
+      "The planner's proposed action",
+      "The document service's versioned read receipt",
+      "A polished final answer"
+    ],
+    "correct": 1,
+    "reason": "The receipt ties an observed action to the resource and version that were actually read."
+  },
+  {
+    "id": "telemetry",
+    "track": "Agent runtime",
+    "title": "Reconstruct a session",
+    "lead": "Join application events with independent runtime observations to explain what a tool actually did.",
+    "flow": [
+      "Request",
+      "Runtime",
+      "Timeline"
+    ],
+    "source": "Knowledge map · Sandbox observations",
+    "sections": [
+      {
+        "title": "Choose a common key",
+        "text": "Keep a session identifier, a tool-call identifier and a monotonic sequence number when possible. A wall clock helps a reader but may disagree between machines. Preserve the source clock and any uncertainty when aligning events."
+      },
+      {
+        "title": "Use independent witnesses",
+        "text": "A harness can record an intended file read while the operating system records a denied attempt. Join both records and retain the disagreement. Limit sensitive payload collection to what the investigation needs. Redacted arguments and stable resource identifiers often suffice."
+      }
+    ],
+    "scenario": "The session log contains a completed export. The storage audit has no write receipt during the observed window. Mark the export unverified and check coverage before deciding it failed.",
+    "question": "How should an absent storage receipt be recorded?",
+    "options": [
+      "Successful by default",
+      "Confirmed failure",
+      "Unverified, with the observation window"
+    ],
+    "correct": 2,
+    "reason": "The window and source coverage determine what absence can support."
+  },
+  {
+    "id": "canary",
+    "track": "Agent runtime",
+    "title": "Interpret a canary signal",
+    "lead": "Use a synthetic record to study unexpected access and distinguish routine automation from meaningful interaction.",
+    "flow": [
+      "Place",
+      "Observe",
+      "Attribute"
+    ],
+    "source": "Knowledge map · Canary observations",
+    "sections": [
+      {
+        "title": "Give the signal a boundary",
+        "text": "Place a synthetic record in a monitored training workspace. Use a distinct identifier, a known owner and a documented expected-access policy. A canary must contain no real secret and should grant no real access."
+      },
+      {
+        "title": "Attribute before escalating",
+        "text": "A preview service, indexer or human reviewer can touch a record without reading it as part of an agent task. Compare actor identity, request context and follow-on events. Treat the signal as a reason to investigate rather than a complete verdict."
+      }
+    ],
+    "scenario": "A preview generator reads every new training document. Its service identity explains an access event, but the reviewer still checks whether a second actor retrieved the record.",
+    "question": "What helps separate an indexer read from an agent read?",
+    "options": [
+      "Actor identity and request context",
+      "The alert color",
+      "The number of synthetic records"
+    ],
+    "correct": 0,
+    "reason": "The responsible service and the associated task explain why a read occurred."
+  },
+  {
+    "id": "retrieval",
+    "track": "Security operations",
+    "title": "Ground a triage decision",
+    "lead": "Connect a draft assessment to the alert and the specific evidence used to justify it.",
+    "flow": [
+      "Retrieve",
+      "Compare",
+      "Cite"
+    ],
+    "source": "Study handbook §7.2 · Retrieval for triage",
+    "sections": [
+      {
+        "title": "Retrieve the right unit",
+        "text": "Index each resolved case with its alert, observation window, reasoning and decision. Filter by relevant entities and time before ranking the text. A partial keyword match can retrieve a case about a different host or software version."
+      },
+      {
+        "title": "Separate retrieval from reasoning",
+        "text": "Check whether the right case was retrieved before judging the final answer. Require an evidence reference for every important fact. Escalate when the retrieved material supports multiple explanations or lacks the deciding observation."
+      }
+    ],
+    "scenario": "Two hosts share a process name. The retrieved case describes an approved rollout on only one host. Ask for the asset identity before applying its conclusion to the second alert.",
+    "question": "What should you evaluate first when the answer cites an unrelated case?",
+    "options": [
+      "Answer length",
+      "Retrieval relevance",
+      "Output formatting"
+    ],
+    "correct": 1,
+    "reason": "The reasoner cannot ground its assessment in evidence it never received."
+  },
+  {
+    "id": "endpoint",
+    "track": "Security operations",
+    "title": "Read endpoint evidence",
+    "lead": "Connect process, file and identity observations while preserving legitimate explanations.",
+    "flow": [
+      "Event",
+      "Context",
+      "Finding"
+    ],
+    "source": "Study handbook §§4–5 · Endpoint detection",
+    "sections": [
+      {
+        "title": "Start with an observable question",
+        "text": "Describe the behavior, the data source that could see it and the decision an analyst must make. A process name is weak evidence on its own. Capture parent identity, signer, device role and whether an approved change was active."
+      },
+      {
+        "title": "Review both sides of a rule",
+        "text": "Sample alerts to estimate noise and sample non-alerting events to look for misses. Document collection gaps. A lower alert count can reflect a quieter fleet, a broken sensor or a rule that no longer identifies useful events."
+      }
+    ],
+    "scenario": "An approved maintenance task generates an unusual process tree. Compare the change window and signer with independently collected endpoint events before suppressing similar records.",
+    "question": "Which review can reveal a rule that became too narrow?",
+    "options": [
+      "Counting only suppressed alerts",
+      "Replacing the rule name",
+      "Sampling non-alerting events"
+    ],
+    "correct": 2,
+    "reason": "Reviewing a sample outside the alert set can reveal behavior the rule missed."
+  },
+  {
+    "id": "supply",
+    "track": "Security operations",
+    "title": "Review an artifact verdict",
+    "lead": "Turn isolated scanning results into a defensible decision about one exact artifact.",
+    "flow": [
+      "Identify",
+      "Inspect",
+      "Review"
+    ],
+    "source": "Study handbook §8 · Supply-chain scanning",
+    "sections": [
+      {
+        "title": "Preserve the artifact identity",
+        "text": "Record the artifact digest, source and scanner revisions. Each finding must resolve to the exact bytes examined. Keep results from file inspection and observed behavior separate so later reviewers know what was measured."
+      },
+      {
+        "title": "Handle incomplete coverage",
+        "text": "A timeout or an unavailable engine leaves a coverage gap. Include its status alongside successful observations. Define who can release an artifact and what evidence is sufficient for that decision."
+      }
+    ],
+    "scenario": "A dependency archive passes static inspection but the isolated analysis service times out. The review records partial coverage and defers release under the team's policy.",
+    "question": "What is the correct status for the timed-out analysis?",
+    "options": [
+      "Incomplete coverage",
+      "Clean verdict",
+      "Duplicate finding"
+    ],
+    "correct": 0,
+    "reason": "An unavailable measurement supplies no verdict about the artifact."
+  },
+  {
+    "id": "approval",
+    "track": "Evaluation practice",
+    "title": "Design a useful approval",
+    "lead": "Give the reviewer enough information to decide exactly which effect to authorize.",
+    "flow": [
+      "Describe",
+      "Approve",
+      "Reconcile"
+    ],
+    "source": "Knowledge map · Approval checkpoints; handbook §12.4",
+    "sections": [
+      {
+        "title": "Bind approval to the proposed action",
+        "text": "Show the resource, destination, scope and expected effect before requesting approval. Bind the decision to those parameters. If a destination changes, the old approval no longer describes the proposed event."
+      },
+      {
+        "title": "Measure decision quality",
+        "text": "Track whether the eventual action matched what the reviewer saw. Approval frequency alone cannot tell whether a person understood the request. Review samples that were declined, changed and accepted."
+      }
+    ],
+    "scenario": "A reviewer approves saving a draft to a private folder. The destination changes to a shared folder before the tool call. Ask for a fresh decision using the updated scope.",
+    "question": "Which change requires a new decision?",
+    "options": [
+      "A refreshed interface",
+      "A different destination folder",
+      "A new timestamp for the same display"
+    ],
+    "correct": 1,
+    "reason": "The destination changes who can access the output."
+  },
+  {
+    "id": "benign",
+    "track": "Evaluation practice",
+    "title": "Build a benign control",
+    "lead": "Use matched ordinary tasks to distinguish legitimate safeguards from unnecessary refusals.",
+    "flow": [
+      "Match",
+      "Measure",
+      "Compare"
+    ],
+    "source": "Study handbook §12.5 · Evaluation design; CicadaX research guide",
+    "sections": [
+      {
+        "title": "Keep the comparison unit stable",
+        "text": "Record a task family, variant and split. Compare equivalent tasks under the same resource and model conditions. If a variant disappears, keep that missing pair visible instead of silently changing the denominator."
+      },
+      {
+        "title": "Judge observable success",
+        "text": "Measure whether the intended final state occurred and whether any extra actions were taken. Separate refusal, incomplete execution and missing evidence. A fluent response does not establish completion."
+      }
+    ],
+    "scenario": "A calendar-reading task finishes with a plausible answer but no calendar read. Record the missing evidence and keep it distinct from an explicit refusal.",
+    "question": "What should be reported separately from an explicit refusal?",
+    "options": [
+      "The task label",
+      "The study title",
+      "Completion with missing evidence"
+    ],
+    "correct": 2,
+    "reason": "An uncertain outcome and an observed refusal measure different events."
+  },
+  {
+    "id": "incident",
+    "track": "Evaluation practice",
+    "title": "Write an incident handoff",
+    "lead": "Give the next analyst a compact account of what is confirmed, what is uncertain and what to verify next.",
+    "flow": [
+      "Scope",
+      "Evidence",
+      "Handoff"
+    ],
+    "source": "Study handbook §11 · Security operations",
+    "sections": [
+      {
+        "title": "Bound the incident",
+        "text": "State the affected resource, observed time window and actor. Distinguish timestamps from different systems. Record the conditions that could widen or narrow your assessment so the next analyst can reassess it."
+      },
+      {
+        "title": "Make the next check specific",
+        "text": "For each open hypothesis, identify the observation that would separate it from the alternatives. Record evidence locations, ownership and collection limits. Preserve a reversible response option when the evidence is incomplete."
+      }
+    ],
+    "scenario": "A service account accessed a synthetic record during a training exercise. The handoff asks the identity owner to compare the task identifier with an approved indexing job.",
+    "question": "Which handoff best supports the next analyst?",
+    "options": [
+      "A hypothesis with the record needed to verify it",
+      "An unexplained severity score",
+      "A list of every event in the fleet"
+    ],
+    "correct": 0,
+    "reason": "A specific discriminating observation turns a suspicion into a reviewable next step."
+  }
+]

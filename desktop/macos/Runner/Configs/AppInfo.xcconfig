@@ -1,0 +1,3 @@
+PRODUCT_NAME = CicadaX
+PRODUCT_BUNDLE_IDENTIFIER = io.github.ryuchen.cicadax
+PRODUCT_COPYRIGHT = CicadaX

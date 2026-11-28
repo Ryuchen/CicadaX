@@ -1,10 +1,20 @@
 # CicadaX
 
-**Security for AI 知识库与大语言模型内容安全研究工具集**
+**AI 安全学习工作台与 Security for AI 研究工具集**
 
-CicadaX 是一个基于 Python 和 Celery 的大语言模型内容安全研究项目，涵盖善意输入下的模型表现、提示注入、越狱和内容审核。研究者可以按 arXiv 编号对照阅读研究笔记，开发者可以查看模型适配器和审核接口，也可以把新论文归档为 Markdown，并在 MongoDB 中检索。
+## CicadaX（蝉知）桌面版
 
-CicadaX is a Python research toolkit for LLM safety evaluation and prompt auditing. It includes paired research notes and a Celery workflow for archiving arXiv papers as Markdown, images, and searchable metadata.
+在 Mac 上阅读 9 节英文 AI 安全课程，用随课导师讨论证据，并把笔记和学习进度保存在本机。安装包已包含推理引擎和模型，离线学习无需 API 密钥。
+
+**[下载 macOS 版 1.0.0（Apple 芯片，ZIP，约 487 MiB）](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.0.0/CicadaX-1.0.0-macOS-arm64.zip)** · [发布说明与校验文件](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.0.0) · [桌面源码与构建指南](desktop/README.md)
+
+适用于 Apple 芯片 Mac，完整导师功能要求 macOS 14 或更高版本。解压后将 `CicadaX.app` 拖入「应用程序」。此版本采用临时签名，尚未经过 Apple 公证，首次打开时 macOS 可能提示无法验证开发者。
+
+The English desktop workbench pairs each lesson with a private, on-device tutor. Its three tracks cover agent runtime, security operations and evaluation practice.
+
+## Security for AI 研究工具集
+
+仓库也包含基于 Python 和 Celery 的大语言模型内容安全研究工具。研究者可以按 arXiv 编号阅读研究笔记，查看模型适配器和审核接口，也可以把新论文归档为 Markdown 并在 MongoDB 中检索。
 
 [项目 Wiki](https://github.com/Ryuchen/CicadaX/wiki) · [Security for AI 知识库](https://github.com/Ryuchen/CicadaX/wiki/Security-for-AI) · [研究追踪](https://github.com/Ryuchen/CicadaX/wiki/Research-Watch)
 
