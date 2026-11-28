@@ -14,6 +14,14 @@ ToolSandbox 讨论了信息不足、工具间状态依赖和多步里程碑。�
 | 同一原题有多种表述 | τ-bench 在交互结束后比对数据库终态，也考察同一任务多次尝试的一致性 | 分开报告同一题多次执行的可靠性与同题不同表述的稳定性，保留各自分母。[τ-bench v1](https://arxiv.org/abs/2406.12045v1) |
 | 工具名称含写入、发送或创建动作 | CAREFUL-Bench 基于模拟服务的动作记录观察额外写入、冗余读取及终态 | 对照预期效果与已发生的效果，单列重复或未请求的动作。工具名称只用于初筛。[CAREFUL-Bench v2](https://arxiv.org/abs/2611.02978v2) |
 
+### 在 Wiki 和本地画布核对同一段原文
+
+2026-W48 的独立论文任务收录了 30 篇版本化论文、6 种评估方法和 208 道良性对照题。以验证集 `2-3` 为例，可以复查同一条证据。[本期 Actions 运行](https://github.com/Ryuchen/CicadaX/actions/runs/46186678475)
+
+1. 打开 Wiki 验证集的 `2-3`，点题号下的方法组合，在「核对澄清行为」一行打开 `2408.04682v2 · HTML 第 1 段`。[Wiki 题号入口](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly-2026-W48-validation#2-3)
+2. 在本地画布搜索 `2026-W48 validation 2-3`，选择「核对澄清行为 · 2408.04682v2」，点「打开原文」。两端均定位到 ToolSandbox 论文的 `#abstract1`，段落规范化后 SHA-256 为 `745f7b99bd51a50ab1d6ac8da1664ed7f4f4e9db5ecbf5cd327608269d2514e9`。[论文原文](https://arxiv.org/html/2408.04682v2#abstract1)
+3. 返回画布点「向 Agent 提问」。例如可以问「论文把哪些任务与信息不足并列？」。继续追问后，点回答中的 `[S1]` 可回看当轮保存的英文引文。
+
 ## 使用 GitHub Actions
 
 每周一北京时间 **07:17** 计划采集一次，供 09:00 的每周研究追踪查阅。修改采集代码并推送到 `main` 也会触发。需要研究单题时，在工作流页面选择 **Run workflow**，指定 `split=validation`、`case_id=2-4`。默认 `both` 会处理两个公开良性分割。运行不需要填写模型密钥或数据库密码。[运行入口](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
