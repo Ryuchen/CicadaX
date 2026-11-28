@@ -18,10 +18,18 @@ open build/macos/Build/Products/Release/CicadaX.app
 
 从侧栏打开**设置**，或使用 macOS 的 **⌘,**。界面语言的选择立即生效，课程与论文引文保持原文。导师默认使用本机模式。
 
-1. 要接入大模型，选择**大模型 API**，填写兼容 Chat Completions 的基础地址、模型标识和服务商提供的 API 密钥。OpenAI 的基础地址为 `https://api.openai.com/v1`。本机 Ollama 可填 `http://127.0.0.1:11434/v1` 和该实例已安装的模型名称。仅回环地址支持 HTTP。
+1. 选择**大模型 API**，再从**服务商**中选择 OpenAI、DeepSeek、本地 Ollama 或自定义地址。预设会自动填入下表的地址。OpenAI 和 DeepSeek 需要对应地址的密钥；输入后按回车或离开密钥框，即可获取模型。本地 Ollama 运行时可直接读取已安装的模型。选择**可用模型**中的对话模型，或手动输入模型标识。
 2. 点击**测试连接**会向所填模型发送一条固定的简短请求，可能计入服务商用量。点击**保存模型设置**后，课程和每周研究中的导师均使用该配置。
 3. 提问时，所选服务会收到当前问题、该分支最近两轮问答的节选及最多两段相关材料。应用在本机保存学习记录。密钥保存在 macOS 钥匙串。对同一地址，密钥框留空可沿用已保存的密钥；更换地址后需要单独填写。
 4. 选择**本机**并保存即可恢复设备端导师。**移除 API 配置**会一并删除钥匙串中的配置和密钥。
+
+| 服务商 | 预设基础地址 | 模型列表 |
+| --- | --- | --- |
+| OpenAI | `https://api.openai.com/v1` | [Models API](https://developers.openai.com/api/reference/resources/models/methods/list) |
+| DeepSeek | `https://api.deepseek.com` | [Lists Models](https://api-docs.deepseek.com/api/list-models/) |
+| 本地 Ollama | `http://127.0.0.1:11434/v1` | [OpenAI 兼容接口](https://docs.ollama.com/api/openai-compatibility) |
+
+自定义服务可填写自己的基础地址，然后点击模型列表旁的刷新按钮。获取列表使用 `GET /models`，不发送课程或对话内容。列表由服务商返回，可能包含非对话模型。对于未提供列表接口的服务，可直接填写模型标识、测试连接并保存。仅本机回环地址支持 HTTP。
 
 支持的接口使用 `POST /chat/completions` 和非流式文本响应。[Chat Completions 接口](https://developers.openai.com/api/reference/resources/chat) · [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility)
 

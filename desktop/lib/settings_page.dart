@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -26,15 +27,24 @@ class _SettingsPageState extends State<SettingsPage> {
       keyInput = TextEditingController();
   ModelProfile saved = const ModelProfile();
   bool remote = false, busy = true, loaded = false;
-  String? status;
+  String? status, catalogMessage;
+  ApiProvider provider = ApiProvider.openAI;
+  String customBase = '', customModel = '';
+  List<String> models = [];
+  int catalogRevision = 0;
+  bool listing = false, keyEdited = false;
+  final keyFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    keyFocus.addListener(onKeyFocus);
     reload();
   }
 
   @override
   void dispose() {
+    keyFocus.dispose();
     base.dispose();
     model.dispose();
     keyInput.dispose();
@@ -45,7 +55,11 @@ class _SettingsPageState extends State<SettingsPage> {
     saved = p;
     widget.engine.profile = p;
     remote = p.enabled;
-    base.text = p.base;
+    invalidateCatalog();
+    provider = ApiProvider.fromBase(p.base);
+    customBase = provider == ApiProvider.custom ? p.base : '';
+    customModel = provider == ApiProvider.custom ? p.model : '';
+    base.text = p.base.isEmpty ? provider.base : p.base;
     model.text = p.model;
     keyInput.clear();
     loaded = true;
@@ -64,6 +78,86 @@ class _SettingsPageState extends State<SettingsPage> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+    if (mounted && loaded && remote) autoList();
+  }
+
+  void invalidateCatalog() {
+    catalogRevision++;
+    models = [];
+    listing = false;
+    keyEdited = false;
+    catalogMessage = null;
+  }
+
+  void onKeyFocus() {
+    if (!keyFocus.hasFocus && keyEdited && !busy && remote) {
+      keyEdited = false;
+      autoList();
+    }
+  }
+
+  bool get needsCredential =>
+      provider.needsKey &&
+      keyInput.text.trim().isEmpty &&
+      !(saved.hasKey && sameBase);
+
+  void autoList() {
+    if (base.text.trim().isNotEmpty && !needsCredential) {
+      unawaited(fetchModels());
+    }
+  }
+
+  void selectProvider(ApiProvider next) {
+    if (next == provider) return;
+    if (provider == ApiProvider.custom) {
+      customBase = base.text;
+      customModel = model.text;
+    }
+    setState(() {
+      invalidateCatalog();
+      provider = next;
+      base.text = next == ApiProvider.custom ? customBase : next.base;
+      model.text = sameBase
+          ? saved.model
+          : next == ApiProvider.custom
+          ? customModel
+          : '';
+      keyInput.clear();
+      status = null;
+    });
+    autoList();
+  }
+
+  Future<void> fetchModels() async {
+    if (listing || busy || !remote || needsCredential) return;
+    final revision = ++catalogRevision;
+    setState(() {
+      listing = true;
+      keyEdited = false;
+      catalogMessage = null;
+    });
+    try {
+      final result = await ModelApi.listModels(
+        base: base.text,
+        newKey: keyInput.text.trim(),
+      );
+      if (!mounted || revision != catalogRevision) return;
+      setState(() {
+        models = result;
+        if (result.isEmpty) catalogMessage = tr.modelListEmpty;
+      });
+    } on ApiFailure catch (e) {
+      if (mounted && revision == catalogRevision) {
+        setState(() {
+          models = [];
+          catalogMessage = e.message;
+        });
+      }
+    } finally {
+      if (mounted && revision == catalogRevision) {
+        setState(() => listing = false);
+      }
+    }
   }
 
   bool get sameBase {
@@ -76,11 +170,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> run(Future<String?> Function() task) async {
     if (busy) return;
-    FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
       status = null;
     });
+    FocusScope.of(context).unfocus();
     try {
       final message = await task();
       if (mounted) setState(() => status = message);
@@ -123,7 +217,15 @@ class _SettingsPageState extends State<SettingsPage> {
       newKey: token,
     );
     widget.engine.profile = p;
-    if (mounted) display(p);
+    if (mounted) {
+      if (remote) {
+        saved = p;
+        keyInput.clear();
+        keyEdited = false;
+      } else {
+        display(p);
+      }
+    }
     return tr.settingsSaved;
   });
 
@@ -205,10 +307,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       selected: {remote},
                       onSelectionChanged: busy || !loaded
                           ? null
-                          : (v) => setState(() {
-                              remote = v.single;
-                              status = null;
-                            }),
+                          : (v) {
+                              setState(() {
+                                invalidateCatalog();
+                                remote = v.single;
+                                status = null;
+                              });
+                              if (remote) autoList();
+                            },
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -221,35 +327,58 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (remote) ...[
                     Text(tr.apiScope),
                     const SizedBox(height: 16),
+                    InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: tr.provider,
+                        border: const OutlineInputBorder(),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<ApiProvider>(
+                          value: provider,
+                          isExpanded: true,
+                          isDense: true,
+                          items: [
+                            for (final p in ApiProvider.values)
+                              DropdownMenuItem(
+                                value: p,
+                                child: Text(switch (p) {
+                                  ApiProvider.openAI => 'OpenAI',
+                                  ApiProvider.deepSeek => 'DeepSeek',
+                                  ApiProvider.ollama => tr.localOllama,
+                                  ApiProvider.custom => tr.customProvider,
+                                }),
+                              ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (p) {
+                                  if (p != null) selectProvider(p);
+                                },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: base,
                       enabled: !busy,
+                      readOnly: provider != ApiProvider.custom,
                       autocorrect: false,
                       decoration: InputDecoration(
                         labelText: tr.apiBase,
-                        hintText: 'https://api.openai.com/v1',
+                        hintText: 'https://example.com/v1',
                         border: const OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(() {
+                        invalidateCatalog();
                         keyInput.clear();
+                        model.clear();
                         status = null;
                       }),
                     ),
                     const SizedBox(height: 12),
                     TextField(
-                      controller: model,
-                      enabled: !busy,
-                      autocorrect: false,
-                      decoration: InputDecoration(
-                        labelText: tr.modelId,
-                        hintText: tr.modelHint,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (_) => setState(() => status = null),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
                       controller: keyInput,
+                      focusNode: keyFocus,
                       enabled: !busy,
                       obscureText: true,
                       autocorrect: false,
@@ -259,6 +388,91 @@ class _SettingsPageState extends State<SettingsPage> {
                         helperText: saved.hasKey && sameBase
                             ? tr.savedKey
                             : tr.optionalKey,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setState(() {
+                        invalidateCatalog();
+                        keyEdited = true;
+                        status = null;
+                      }),
+                      onSubmitted: (_) {
+                        keyEdited = false;
+                        autoList();
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: tr.availableModels,
+                              border: const OutlineInputBorder(),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                isExpanded: true,
+                                isDense: true,
+                                menuMaxHeight: 340,
+                                value: models.contains(model.text)
+                                    ? model.text
+                                    : null,
+                                hint: Text(
+                                  listing ? tr.loadingModels : tr.selectModel,
+                                ),
+                                items: [
+                                  for (final id in models)
+                                    DropdownMenuItem(
+                                      value: id,
+                                      child: Text(
+                                        id,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: busy || models.isEmpty
+                                    ? null
+                                    : (id) {
+                                        if (id != null) {
+                                          setState(() {
+                                            model.text = id;
+                                            status = null;
+                                          });
+                                        }
+                                      },
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr.refreshModels,
+                          icon: const Icon(Icons.refresh),
+                          onPressed:
+                              busy ||
+                                  listing ||
+                                  needsCredential ||
+                                  base.text.trim().isEmpty
+                              ? null
+                              : fetchModels,
+                        ),
+                      ],
+                    ),
+                    if (needsCredential || catalogMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          needsCredential ? tr.keyForList : catalogMessage!,
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: model,
+                      enabled: !busy,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: tr.modelId,
+                        helperText: tr.manualModel,
                         border: const OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(() => status = null),

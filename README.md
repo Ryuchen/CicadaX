@@ -6,7 +6,7 @@
 
 CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI（保护 AI 系统）** 和 **AI for Security（用 AI 做安全分析）** 两个方向，各 10 课。界面默认简体中文，可切换英文。课程、案例和练习统一使用英文，首次从 GitHub 读取后可离线阅读。新增课程按知识脑图节点组织，从沙箱证据和会话恢复延伸到检索重排与告警关联。[英文课程目录](docs/learn/README.md) · [桌面源码与构建指南](desktop/README.md)
 
-在“每周研究”选择周次和题号，可直接打开论文证据、向导师提问，并从已有回答创建学习分支。学习记录保存在本机。支持 Apple 智能且系统模型就绪的 Mac 可在设备上生成回答，其余设备使用本地段落检索。也可在“设置”（⌘,）切换界面语言，为课程与研究导师选择兼容 Chat Completions 的模型 API。[周报与题号证据](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [学习地图架构](desktop/docs/session-architecture.md)
+在“每周研究”选择周次和题号，可直接打开论文证据、向导师提问，并从已有回答创建学习分支。学习记录保存在本机。支持 Apple 智能且系统模型就绪的 Mac 可在设备上生成回答，其余设备使用本地段落检索。也可在“设置”（⌘,）切换界面语言，从 OpenAI、DeepSeek、本地 Ollama 或自定义 API 获取模型列表，为课程与研究导师选择对话模型。[周报与题号证据](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [学习地图架构](desktop/docs/session-architecture.md)
 
 ## Security for AI 研究工具集
 

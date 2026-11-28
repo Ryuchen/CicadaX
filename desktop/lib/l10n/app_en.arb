@@ -361,5 +361,16 @@
         "type": "Object"
       }
     }
-  }
+  },
+  "provider": "Provider",
+  "customProvider": "Custom endpoint",
+  "localOllama": "Local Ollama",
+  "availableModels": "Available models",
+  "selectModel": "Select a model",
+  "refreshModels": "Fetch model list",
+  "loadingModels": "Loading models…",
+  "keyForList": "Enter the API key, then press Return or fetch the list.",
+  "manualModel": "Choose a chat model above or enter its ID here.",
+  "modelListEmpty": "The service returned no models.",
+  "modelListFormat": "Could not read the model list. You can enter a model ID manually."
 }
