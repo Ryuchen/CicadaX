@@ -336,14 +336,15 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       await session.select(lesson.id, id);
     }
     if (!mounted) return;
-    final origin = evidence?.node ?? n;
-    final passage =
-        evidence?.passage ?? canvas.currentState?.graph.reading(n)?.$2;
+    final graph = canvas.currentState?.graph;
+    final reading = evidence == null ? graph?.reading(n) : null;
+    final origin = evidence?.node ?? graph?.nodes[reading?.$1] ?? n;
+    final passage = evidence?.passage ?? reading?.$2;
     final lesson =
-        n.lesson ??
         origin.lesson ??
+        n.lesson ??
         Lesson.evidence(
-          EvidenceStudy('wiki|canvas|${n.id}', n.label, [?passage]),
+          EvidenceStudy('wiki|canvas|${origin.id}', origin.label, [?passage]),
         );
     await discuss(lesson, passage, origin.id);
   }

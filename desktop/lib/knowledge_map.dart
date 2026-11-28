@@ -891,10 +891,13 @@ class KnowledgeMapState extends State<KnowledgeMap> {
       limit: 15,
       researchOnly: researchOnly,
     );
-    final passages = {
-      for (final n in candidates)
-        if (n.focus != null) (n.lesson!.id, n.focus!.text): n,
-    };
+    final passages = <(String, String), KnowledgeNode>{};
+    for (final n in candidates) {
+      if (n.lesson != null && n.focus != null) {
+        // Authored material is inserted before discussion snapshots in the graph.
+        passages.putIfAbsent((n.lesson!.id, n.focus!.text), () => n);
+      }
+    }
     for (final hit in sources) {
       final n = passages[(hit.lesson.id, hit.passage.text)];
       if (n != null) found[n.id] = n;
