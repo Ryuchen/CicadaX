@@ -15,9 +15,11 @@ class Reader extends StatefulWidget {
     required this.onNote,
     required this.onNext,
     required this.discuss,
+    required this.openConcept,
   });
   final Lesson lesson;
   final ValueChanged<Passage> discuss;
+  final ValueChanged<String> openConcept;
   final int index;
   final bool done;
   final VoidCallback onComplete, onNote;
@@ -86,6 +88,21 @@ class _ReaderState extends State<Reader> {
                       height: 1.48,
                     ),
                   ),
+                  if (lesson.concepts.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final concept in lesson.concepts)
+                          ActionChip(
+                            avatar: const Icon(Icons.hub_outlined, size: 16),
+                            tooltip: tr.relatedPassages,
+                            label: Text(concept),
+                            onPressed: () => widget.openConcept(concept),
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 23),
                   FlowFigure(lesson.flow),
                   for (final p in lesson.sections) ...[

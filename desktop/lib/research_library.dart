@@ -55,6 +55,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
             setState(() {
               weeks = cached;
               report = local;
+              local.indexPapers(widget.session.engine.knowledge);
             });
             break;
           } catch (_) {
@@ -82,7 +83,10 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
       try {
         final local = await shelf.report(week, online: false);
         if (!mounted) return;
-        setState(() => report = local);
+        setState(() {
+          report = local;
+          local.indexPapers(widget.session.engine.knowledge);
+        });
       } catch (_) {
         /* Week may only exist in the remote archive. */
       }
@@ -91,6 +95,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
         if (!mounted) return;
         setState(() {
           report = remote;
+          remote.indexPapers(widget.session.engine.knowledge);
           notice = (selected == null && !indexFresh)
               ? tr.indexUnavailable
               : tr.synced;
@@ -128,6 +133,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
     final stored = widget.session.store.researchStudies;
     if (excerpt != null || !stored.containsKey(study.id)) {
       stored[study.id] = study;
+      widget.session.engine.knowledge.rebuild();
     }
     await widget.session.save();
     if (!mounted) return;

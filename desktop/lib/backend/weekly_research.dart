@@ -69,6 +69,51 @@ class WeeklyReport {
   Json get skills => data['skills'];
   List<Json> get cases => (data['cases'] as List).cast<Json>();
 
+  void indexPapers(KnowledgeIndex index) {
+    final revision = '$week|$stamp';
+    if (index.archiveStamp == revision) return;
+    final studies = <EvidenceStudy>[];
+    for (final entry in papers.entries) {
+      final passages = <Passage>[];
+      for (final note in (entry.value['core'] as Json).entries) {
+        final excerpt = note.value['excerpt'];
+        if (excerpt is String && excerpt.trim().isNotEmpty) {
+          passages.add(
+            Passage(
+              '${entry.key} · ${note.key}',
+              excerpt,
+              note.value['source'],
+            ),
+          );
+        }
+      }
+      if (passages.isNotEmpty) {
+        studies.add(
+          EvidenceStudy(
+            'wiki|$revision|paper|${entry.key}',
+            '$week · ${entry.value['title']} · ${entry.key}',
+            passages,
+          ),
+        );
+      }
+    }
+    index.caseLookup = (ids, query) sync* {
+      final split = caseSplit(query);
+      for (final row in cases) {
+        if (!ids.contains(row['id']) ||
+            (split != null && split != row['split'])) {
+          continue;
+        }
+        for (final item in evidence(row)) {
+          yield item.study(null);
+        }
+      }
+    };
+    index.archiveStamp = revision;
+    index.archive = studies;
+    index.rebuild();
+  }
+
   List<CaseEvidence> evidence(Json row) {
     final out = <CaseEvidence>[];
     for (final String method in row['skills']) {

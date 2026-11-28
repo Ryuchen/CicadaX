@@ -13,6 +13,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
 import 'reader.dart';
+import 'knowledge_map.dart';
+import 'backend/weekly_research.dart';
 import 'research_library.dart';
 import 'study_controller.dart';
 import 'learning_map.dart';
@@ -97,7 +99,7 @@ class Workspace extends StatefulWidget {
   State<Workspace> createState() => _WorkspaceState();
 }
 
-enum DeskView { reader, map, notebook }
+enum DeskView { reader, knowledge, map, notebook }
 
 class _WorkspaceState extends State<Workspace> {
   late Future<void> ready;
@@ -107,7 +109,7 @@ class _WorkspaceState extends State<Workspace> {
   StudyController? _controller;
   StudyController get session => _controller!;
   int index = 0;
-  String track = '';
+  String track = '', mapQuery = '';
   DeskView view = DeskView.reader;
   bool tutorVisible = true;
   bool get notebook => view == DeskView.notebook;
@@ -136,6 +138,8 @@ class _WorkspaceState extends State<Workspace> {
     store = StudyStore(Directory(path!));
     await store.load();
     final tutor = LocalTutor();
+    tutor.knowledge.saved = store.researchStudies;
+    tutor.knowledge.rebuild();
     await tutor.initialize();
     try {
       tutor.profile = (await ModelSettings.read()).active;
@@ -149,10 +153,79 @@ class _WorkspaceState extends State<Workspace> {
     ).load();
     if (!mounted) return;
     lessons = catalog;
+    tutor.knowledge.courses = catalog;
+    tutor.knowledge.rebuild();
+    unawaited(restoreResearchIndex(tutor.knowledge));
     cached = !online;
     final saved = lessons.indexWhere((l) => l.id == store.lastLesson);
     index = saved < 0 ? 0 : saved;
     track = lesson.track;
+  }
+
+  Future<void> restoreResearchIndex(KnowledgeIndex knowledge) async {
+    final dir = Directory('${store.directory.path}/weekly-research');
+    final shelf = ResearchShelf(dir);
+    try {
+      if (!await dir.exists()) return;
+      final weeks = <String>[];
+      await for (final entity in dir.list()) {
+        final name = entity.uri.pathSegments.last;
+        if (name.endsWith('.json')) {
+          final week = name.substring(0, name.length - 5);
+          if (weekPattern.hasMatch(week)) weeks.add(week);
+        }
+      }
+      weeks.sort((a, b) => b.compareTo(a));
+      for (final week in weeks) {
+        if (!mounted || knowledge.archiveStamp != null) return;
+        try {
+          final report = await shelf.report(week, online: false);
+          if (mounted && knowledge.archiveStamp == null) {
+            report.indexPapers(knowledge);
+            setState(() {});
+          }
+          return;
+        } on FormatException {
+          continue;
+        } on FileSystemException {
+          continue;
+        } on TypeError {
+          continue;
+        }
+      }
+    } on FileSystemException {
+      // Reading and retrieval still work with the downloaded course catalog.
+    } finally {
+      shelf.close();
+    }
+  }
+
+  void openConcept(String concept) => setState(() {
+    mapQuery = concept;
+    view = DeskView.knowledge;
+  });
+
+  Future<void> openKnowledge(Lesson source, [Passage? focus]) async {
+    if (focus != null && session.workingLesson != null) return;
+    if (!source.isResearch) {
+      select(lessons.indexWhere((item) => item.id == source.id));
+      if (focus != null) discuss(focus);
+      return;
+    }
+    final study = store.researchStudies.putIfAbsent(
+      source.id,
+      () => EvidenceStudy(source.id, source.title, source.sections),
+    );
+    session.engine.knowledge.rebuild();
+    await persist();
+    if (!mounted) return;
+    if (focus != null) {
+      unawaited(
+        session.ask(source, tr.explainExample(focus.title), focus: focus),
+      );
+    }
+    await openResearchDiscussion(context, session, study);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -336,6 +409,12 @@ class _WorkspaceState extends State<Workspace> {
                   label: tr.courseReader,
                   active: view == DeskView.reader,
                   onTap: () => setState(() => view = DeskView.reader),
+                ),
+                _RailAction(
+                  icon: Icons.hub_outlined,
+                  label: tr.knowledgeMap,
+                  active: view == DeskView.knowledge,
+                  onTap: () => openConcept(''),
                 ),
                 _RailAction(
                   icon: Icons.account_tree_outlined,
@@ -560,7 +639,9 @@ class _WorkspaceState extends State<Workspace> {
           builder: (_, _) => LayoutBuilder(
             builder: (ctx, box) {
               final wide = box.maxWidth >= 1010;
-              final showTutor = wide && tutorVisible && !notebook;
+              final lessonView =
+                  view == DeskView.reader || view == DeskView.map;
+              final showTutor = wide && tutorVisible && lessonView;
               return Row(
                 children: [
                   rail(box.maxWidth >= 1200 ? 219 : 184),
@@ -585,6 +666,8 @@ class _WorkspaceState extends State<Workspace> {
                                 child: Text(
                                   notebook
                                       ? tr.notebookPath
+                                      : view == DeskView.knowledge
+                                      ? tr.knowledgeMap
                                       : view == DeskView.map
                                       ? tr.mapPath
                                       : tr.readerPath,
@@ -595,7 +678,7 @@ class _WorkspaceState extends State<Workspace> {
                                   ),
                                 ),
                               ),
-                              if (!notebook)
+                              if (lessonView)
                                 TextButton.icon(
                                   icon: const Icon(
                                     Icons.view_sidebar_outlined,
@@ -626,6 +709,15 @@ class _WorkspaceState extends State<Workspace> {
                               Expanded(
                                 child: notebook
                                     ? notebookView()
+                                    : view == DeskView.knowledge
+                                    ? KnowledgeMap(
+                                        key: ValueKey(mapQuery),
+                                        initialQuery: mapQuery,
+                                        index: session.engine.knowledge,
+                                        open: openKnowledge,
+                                        busy: session.workingLesson != null,
+                                        research: research,
+                                      )
                                     : view == DeskView.map
                                     ? LearningMap(
                                         key: ValueKey(lesson.id),
@@ -646,6 +738,7 @@ class _WorkspaceState extends State<Workspace> {
                                           lesson.id,
                                         ),
                                         onNote: note,
+                                        openConcept: openConcept,
                                         discuss: discuss,
                                         onComplete: () {
                                           setState(() {

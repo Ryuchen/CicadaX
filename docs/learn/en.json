@@ -1,6 +1,7 @@
 [
   {
     "id": "boundary",
+    "concepts": ["Access control", "Agent state"],
     "track": "Security for AI",
     "title": "The agent trust boundary",
     "lead": "Trace an ordinary document request from user intent to a verified effect. Identify the decision that belongs outside the model.",
@@ -32,6 +33,7 @@
   },
   {
     "id": "telemetry",
+    "concepts": ["Trace evidence"],
     "track": "Security for AI",
     "title": "Reconstruct a session",
     "lead": "Join application events with independent runtime observations to explain what a tool actually did.",
@@ -63,6 +65,7 @@
   },
   {
     "id": "canary",
+    "concepts": ["Evaluation design", "Canary signals"],
     "track": "Security for AI",
     "title": "Interpret a canary signal",
     "lead": "Use a synthetic record to study unexpected access and distinguish routine automation from meaningful interaction.",
@@ -94,6 +97,7 @@
   },
   {
     "id": "retrieval",
+    "concepts": ["Retrieval and grounding", "Incident analysis"],
     "track": "AI for Security",
     "title": "Ground a triage decision",
     "lead": "Connect a draft assessment to the alert and the specific evidence used to justify it.",
@@ -125,6 +129,7 @@
   },
   {
     "id": "endpoint",
+    "concepts": ["Trace evidence", "Incident analysis"],
     "track": "AI for Security",
     "title": "Read endpoint evidence",
     "lead": "Connect process, file and identity observations while preserving legitimate explanations.",
@@ -156,6 +161,7 @@
   },
   {
     "id": "supply",
+    "concepts": ["Artifact assurance"],
     "track": "AI for Security",
     "title": "Review an artifact verdict",
     "lead": "Turn isolated scanning results into a defensible decision about one exact artifact.",
@@ -187,6 +193,7 @@
   },
   {
     "id": "approval",
+    "concepts": ["Access control", "Agent state"],
     "track": "Security for AI",
     "title": "Design a useful approval",
     "lead": "Give the reviewer enough information to decide exactly which effect to authorize.",
@@ -218,6 +225,7 @@
   },
   {
     "id": "benign",
+    "concepts": ["Evaluation design"],
     "track": "Security for AI",
     "title": "Build a benign control",
     "lead": "Use matched ordinary tasks to distinguish legitimate safeguards from unnecessary refusals.",
@@ -249,6 +257,7 @@
   },
   {
     "id": "incident",
+    "concepts": ["Incident analysis"],
     "track": "AI for Security",
     "title": "Write an incident handoff",
     "lead": "Give the next analyst a compact account of what is confirmed, what is uncertain and what to verify next.",
@@ -280,6 +289,7 @@
   },
   {
     "id": "retrieval-access",
+    "concepts": ["Access control", "Retrieval and grounding"],
     "track": "Security for AI",
     "title": "Authorize retrieval and isolate caches",
     "lead": "Protect document visibility across retrieval, prompts and cached results.",
@@ -311,6 +321,7 @@
   },
   {
     "id": "triage-metrics",
+    "concepts": ["Evaluation design"],
     "track": "AI for Security",
     "title": "Evaluate alert ranking against base rates",
     "lead": "Compare analyst capacity, precision and missed events.",
@@ -342,6 +353,7 @@
   },
   {
     "id": "feedback",
+    "concepts": ["Evaluation design", "Incident analysis"],
     "track": "AI for Security",
     "title": "Preserve analyst feedback and an independent holdout",
     "lead": "Improve triage while retaining a defensible evaluation set.",
@@ -373,6 +385,7 @@
   },
   {
     "id": "guardrail-evidence",
+    "concepts": ["Access control", "Trace evidence"],
     "track": "Security for AI",
     "title": "Choose an observable control for each boundary",
     "lead": "Decide where to check a proposed action and what evidence would show that the check actually ran.",
@@ -404,6 +417,7 @@
   },
   {
     "id": "context-checkpoint",
+    "concepts": ["Trace evidence", "Agent state"],
     "track": "Security for AI",
     "title": "Resume a task after context compaction",
     "lead": "Identify the small set of records a harness needs before resuming a partially completed job.",
@@ -435,6 +449,7 @@
   },
   {
     "id": "observation-planes",
+    "concepts": ["Trace evidence"],
     "track": "Security for AI",
     "title": "Read a sandbox trace across observation points",
     "lead": "Explain which part of a file operation each sensor can actually witness.",
@@ -466,6 +481,7 @@
   },
   {
     "id": "canary-controls",
+    "concepts": ["Evaluation design", "Canary signals"],
     "track": "Security for AI",
     "title": "Calibrate a synthetic canary before using its alerts",
     "lead": "Estimate how many alerts routine activity can explain and define who will retire each marker.",
@@ -497,6 +513,7 @@
   },
   {
     "id": "retrieval-evaluation",
+    "concepts": ["Evaluation design", "Retrieval and grounding"],
     "track": "AI for Security",
     "title": "Locate the failure in a retrieval pipeline",
     "lead": "Separate candidate retrieval, reranking and citation selection when an analyst gets a poor answer.",
@@ -528,6 +545,7 @@
   },
   {
     "id": "alert-correlation",
+    "concepts": ["Incident analysis"],
     "track": "AI for Security",
     "title": "Group alerts without losing the underlying events",
     "lead": "Build an incident view that tolerates duplicate delivery and late telemetry.",
@@ -559,6 +577,7 @@
   },
   {
     "id": "scanner-queues",
+    "concepts": ["Artifact assurance"],
     "track": "AI for Security",
     "title": "Measure scan coverage under queue pressure",
     "lead": "Explain a drop in completed analyses without mistaking queue state for a security verdict.",
@@ -590,6 +609,7 @@
   },
   {
     "id": "intelligence-provenance",
+    "concepts": ["Retrieval and grounding", "Incident analysis"],
     "track": "AI for Security",
     "title": "Trace an enrichment claim to its observations",
     "lead": "Review a threat-intelligence graph before using its associations in a case summary.",

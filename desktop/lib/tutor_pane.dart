@@ -62,7 +62,7 @@ class _TutorPaneState extends State<TutorPane> {
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
-      title: Text(p.title),
+      title: Text([if (p.origin != null) p.origin!, p.title].join(" · ")),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: SelectableText(p.text, style: prose),
@@ -192,12 +192,12 @@ class _TutorPaneState extends State<TutorPane> {
                       color: muted,
                     ),
                   ),
-                  for (final p in turn.reply.passages)
+                  for (final (i, p) in turn.reply.passages.indexed)
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         icon: const Icon(Icons.menu_book_outlined, size: 14),
-                        label: Text(p.title),
+                        label: Text('[S${i + 1}] ${p.title}'),
                         onPressed: () => passage(p),
                       ),
                     ),

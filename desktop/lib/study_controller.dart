@@ -57,22 +57,16 @@ class StudyController extends ChangeNotifier {
     workingParent = anchor;
     workingQuestion = q;
     notifyListeners();
+    List<Passage> sources = const [];
     TutorReply reply;
     try {
-      reply = await engine.ask(
-        lesson,
-        q,
-        history: g.path(anchor),
-        focus: focus,
-      );
+      final history = g.path(anchor);
+      sources = engine.knowledge.evidence(lesson, q, history, focus);
+      reply = await engine.ask(lesson, q, history: history, sources: sources);
     } on ApiFailure catch (error) {
-      reply = TutorReply(
-        error.message,
-        focus == null ? lesson.retrieve(q) : [focus],
-        false,
-      );
+      reply = TutorReply(error.message, sources, false);
     } catch (_) {
-      reply = TutorReply(tr.inferenceFailed, lesson.retrieve(q), false);
+      reply = TutorReply(tr.inferenceFailed, sources, false);
     }
     if (_closed) return;
     g.append(anchor, q, reply);

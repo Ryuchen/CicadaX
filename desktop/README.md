@@ -37,6 +37,15 @@ open build/macos/Build/Products/Release/CicadaX.app
 
 支持的接口使用 `POST /chat/completions` 和非流式文本响应。[Chat Completions 接口](https://developers.openai.com/api/reference/resources/chat) · [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility)
 
+## 从知识脑图检索并追问
+
+1. 在课程 *Authorize retrieval and isolate caches* 标题下点击 **Retrieval and grounding**。脑图会列出同一概念下的候选段落。也可以从侧栏打开**知识脑图**，沿两个学习方向展开概念和课程。
+2. 输入“检索”或英文术语，点击结果预览原段落与出处。勾选**仅看研究证据**可缩小范围。第一次使用研究资料时，先在**每周研究**打开一周报告。此后搜索对应题号，例如 `validation 2-4`，即可沿归档的方法和论文记录查证。
+3. 点击**与导师讨论这一段**可把原段落交给导师。回答下的 `[S1]` 和 `[S2]` 打开本轮使用的来源快照。论文证据还可跳到原文。没有可用模型时，可以直接阅读检索结果。
+4. 在**学习地图**选择旧回答继续追问，或将回答收藏到笔记本。切换周次时，原分支引用的材料仍可复查。
+
+检索使用本地词项索引和概念别名，无需安装向量数据库或配置嵌入模型。索引覆盖已下载的课程、当前索引周的论文摘录和题号关系，以及已保存的研究资料。笔记与其他分支的对话不参与全文检索。[产品与数据流](PRODUCT.md)
+
 ## 两条学习路径
 
 | 方向 | 学习重点 | 练习示例 |
