@@ -17,6 +17,8 @@ on:
     branches: [main]
     paths:
       - 'apps/research/**'
+      - '.github/scripts/publish_weekly.py'
+      - '.github/scripts/publish_wiki.sh'
       - '.github/workflows/benign-research.yml'
 
 permissions:
@@ -46,3 +48,23 @@ jobs:
           path: ${{ runner.temp }}/agentharm-report/
           if-no-files-found: error
           retention-days: 90
+
+  publish-week:
+    needs: research
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.split == 'both' && !inputs.case_id))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: agentharm-benign-research
+          path: ${{ runner.temp }}/agentharm-report
+      - name: Publish this week's report, skills and question indexes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish_wiki.sh .github/scripts/publish_weekly.py "$RUNNER_TEMP/agentharm-report"

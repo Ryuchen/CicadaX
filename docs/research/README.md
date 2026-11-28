@@ -4,6 +4,7 @@
 
 | 入口 | 时间范围与用途 |
 | --- | --- |
+| [AgentHarm 每周论文报告与评估技能](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) | 按周选择验证集或公开测试集，从题号查验收条件与论文原文 |
 | [历史资料与代表作](archive.md) | 2023–2025 年 245 组配对笔记的覆盖范围与专题阅读路径 |
 | [Security for AI 知识库](../security/README.md) | 进入相应的控制、评估、运行或事件响应专题 |
 

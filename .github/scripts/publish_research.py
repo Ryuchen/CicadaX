@@ -135,7 +135,9 @@ def publish(wiki):
         url = SOURCE_URL + quote(source.relative_to(ROOT).as_posix())
         (wiki / (slugs[source] + ".md")).write_text(f"{body}\n\n---\n\n{SOURCE_LABEL}({url})\n")
 
-    sidebar.write_text(update_sidebar(sidebar.read_text(), "\n".join(links.values()),
+    weekly = f"- [AgentHarm 每周报告与题号索引]({wiki_link('AgentHarm-Weekly')})"
+    navigation = [links[index], weekly] + [links[s] for s in ordered[1:]]
+    sidebar.write_text(update_sidebar(sidebar.read_text(), "\n".join(navigation),
                                       {wiki_link(slugs[s]) for s in sources}))
 
 

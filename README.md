@@ -16,7 +16,7 @@ CicadaX is a Python research toolkit for LLM safety evaluation and prompt auditi
 
 ## 用 AgentHarm 良性对照题研究评估方法
 
-在 GitHub Actions 选择公开良性分割或单道题，工作流会根据题目结构检索 arXiv，将评估技能关联到论文原文段落，并生成逐题索引。每周一北京时间 07:17 计划运行。结果可用来设计安全评估中的正常任务对照。[按一道题阅读示例](docs/research/2026-11-AgentHarm.md) · [运行与下载报告](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
+在 GitHub Actions 选择公开良性分割或单道题，工作流会根据题目结构检索 arXiv，将评估技能关联到论文原文段落，并生成逐题索引。每周一北京时间 07:17 计划运行。结果可用来设计安全评估中的正常任务对照。[按周查题号、方法与论文证据](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) · [按一道题阅读示例](docs/research/2026-11-AgentHarm.md) · [运行与下载报告](https://github.com/Ryuchen/CicadaX/actions/workflows/benign-research.yml)
 
 ## 从论文资料开始
 
