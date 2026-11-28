@@ -4,9 +4,9 @@
 
 ## CicadaX（蝉知）桌面版
 
-在 Mac 上阅读 9 节英文 AI 安全课程，用随课导师讨论证据，并把笔记和学习进度保存在本机。安装包已包含推理引擎和模型，离线学习无需 API 密钥。
+在 Mac 上阅读 9 节英文 AI 安全课程，用随课导师讨论证据，并把笔记和学习进度保存在本机。从课文或答题记录发问，在学习地图上回到任一回答继续分支，并将回答及其依据收藏到笔记。安装包已包含推理引擎和模型，离线学习无需 API 密钥。[会话架构与 dsh-synapse 分析](desktop/docs/session-architecture.md)
 
-**[下载 macOS 版 1.0.0（Apple 芯片，ZIP，约 487 MiB）](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.0.0/CicadaX-1.0.0-macOS-arm64.zip)** · [发布说明与校验文件](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.0.0) · [桌面源码与构建指南](desktop/README.md)
+**[下载 macOS 版 1.1.0（Apple 芯片，ZIP，约 487 MiB）](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.1.0/CicadaX-1.1.0-macOS-arm64.zip)** · [发布说明与校验文件](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.1.0) · [桌面源码与构建指南](desktop/README.md)
 
 适用于 Apple 芯片 Mac，完整导师功能要求 macOS 14 或更高版本。解压后将 `CicadaX.app` 拖入「应用程序」。此版本采用临时签名，尚未经过 Apple 公证，首次打开时 macOS 可能提示无法验证开发者。
 

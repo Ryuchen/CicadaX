@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+part 'study_graph.dart';
+
 typedef Json = Map<String, dynamic>;
 
 class Passage {
@@ -72,6 +74,7 @@ class StudyStore {
   final Directory directory;
   final Set<String> completed = {};
   final Map<String, String> notes = {};
+  final graphs = <String, StudyGraph>{};
   String? lastLesson;
   Future<void> _pending = Future.value();
   File get _file => File('${directory.path}/study.json');
@@ -80,6 +83,12 @@ class StudyStore {
     await directory.create(recursive: true);
     if (!await _file.exists()) return;
     final data = jsonDecode(await _file.readAsString()) as Json;
+    if (![1, 2].contains(data['version'] ?? 1)) {
+      throw const FormatException('Unsupported study file version');
+    }
+    for (final entry in (data['graphs'] as Json? ?? {}).entries) {
+      graphs[entry.key] = StudyGraph.fromJson(entry.value);
+    }
     completed.addAll(List<String>.from(data['completed'] ?? []));
     notes.addAll(Map<String, String>.from(data['notes'] ?? {}));
     lastLesson = data['lastLesson'] as String?;
@@ -87,7 +96,10 @@ class StudyStore {
 
   Future<void> save() {
     final contents = jsonEncode({
-      'version': 1,
+      'version': 2,
+      'graphs': {
+        for (final entry in graphs.entries) entry.key: entry.value.toJson(),
+      },
       'lastLesson': lastLesson,
       'completed': completed.toList(),
       'notes': notes,
@@ -113,7 +125,6 @@ class TutorReply {
 class LocalTutor {
   LocalTutor(this.contents);
   final Directory contents;
-  final conversations = <String, List<(String, TutorReply)>>{};
   Process? _active;
   int _request = 0;
   File get runner => File('${contents.path}/Helpers/llama-cli');
@@ -129,11 +140,15 @@ class LocalTutor {
   Future<TutorReply> ask(
     Lesson lesson,
     String question, {
-    String previous = '',
+    List<StudyTurn> history = const [],
+    Passage? focus,
   }) async {
     cancel();
     final request = _request;
-    final sources = lesson.retrieve(question);
+    final sources = [
+      ?focus,
+      ...lesson.retrieve(question).where((p) => p.title != focus?.title),
+    ].take(2).toList();
     final excerpts = sources.map((p) => '${p.title}: ${p.text}').join('\n');
     String clean(String input) =>
         input.replaceAll('<|', '').replaceAll('|>', '');
@@ -146,9 +161,20 @@ class LocalTutor {
         false,
       );
     }
+    String clip(String s, int limit) =>
+        clean(String.fromCharCodes(s.runes.take(limit)));
+    final route = history.reversed
+        .take(2)
+        .toList()
+        .reversed
+        .map(
+          (turn) =>
+              'Earlier question: ${clip(turn.question, 140)}\nEarlier reply: ${clip(turn.reply.text, 240)}',
+        )
+        .join('\n');
     final prompt =
         '<|im_start|>system\n$instruction<|im_end|>\n<|im_start|>user\nLesson: ${lesson.title}\n$excerpts\n'
-        '${previous.isEmpty ? "" : "Previous study question: ${clean(previous)}\n"}Question: ${clean(question)}<|im_end|>\n<|im_start|>assistant\n';
+        '${route.isEmpty ? "" : "$route\n"}Question: ${clean(question)}<|im_end|>\n<|im_start|>assistant\n';
     final proc = await Process.start(runner.path, [
       '-m',
       model.path,

@@ -4,7 +4,7 @@ CicadaX pairs an English AI-security curriculum with a tutor that runs on the le
 
 ## Download for macOS
 
-[Download CicadaX 1.0.0 for Apple silicon](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.0.0/CicadaX-1.0.0-macOS-arm64.zip) · [Release notes](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.0.0) · [SHA-256 checksums](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.0.0/SHA256SUMS.txt)
+[Download CicadaX 1.1.0 for Apple silicon](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.1.0/CicadaX-1.1.0-macOS-arm64.zip) · [Release notes](https://github.com/Ryuchen/CicadaX/releases/tag/desktop-v1.1.0) · [SHA-256 checksums](https://github.com/Ryuchen/CicadaX/releases/download/desktop-v1.1.0/SHA256SUMS.txt)
 
 Use an Apple silicon Mac with macOS 14 or later for the bundled tutor. Download the ZIP and checksum file into the same folder. From that folder, verify the archive before opening it:
 
@@ -18,7 +18,13 @@ Expand the ZIP in Finder, move `CicadaX.app` to Applications and open it. This b
 
 Choose a lesson in the syllabus. The three tracks cover agent runtime, security operations and evaluation practice. Course material adapts the technical sections of the supplied knowledge map and study handbook into nine original English lessons. Source labels identify the corresponding topic or handbook section.
 
-Select **Lesson tutor** to open the tutor on smaller windows. Each answer includes buttons for its retrieved passages. The compact model can make mistakes, so compare its explanation with the course text. Conversations are kept per lesson for the current session. **Notebook**, completion status and the last lesson persist in the app's sandboxed Application Support directory. **Research archive** opens the project's public Wiki in the default browser.
+Select **Lesson tutor** to open the tutor on smaller windows. Each answer includes buttons for its retrieved passages. The compact model can make mistakes, so compare its explanation with the course text. Questions, replies and their source passages are saved per lesson on this Mac. **Notebook**, completion status and the last lesson persist in the app's sandboxed Application Support directory. **Research archive** opens the project's public Wiki in the default browser.
+
+## Explore a question from more than one angle
+
+Choose **Discuss this passage** in a reading, or **Discuss my reasoning** after a knowledge check. The tutor receives that material and records the passages used in its answer. In **Learning map**, select an earlier card and ask another question to branch from it. **Current path** isolates its ancestry. Drag a card by its handle to organize the map.
+
+Pin a reply to keep it in **Notebook**. **Open answer and evidence** returns to its original location. **New thread** starts a separate line of inquiry in the same lesson. **Clear lesson threads** removes its saved conversations and pins after confirmation. [Upstream analysis and workspace architecture](docs/session-architecture.md)
 
 ## Build the offline app
 
@@ -35,7 +41,7 @@ Set `FLUTTER_BIN` to the absolute Flutter executable if using a version manager.
 ## Implementation
 
 - Flutter renders the reader, quiz, notebook and tutor panel.
-- The Dart backend ranks lesson passages, prepares model context, manages the inference subprocess and serializes learning records to disk. The model receives the current question, a previous question when available, and two passages from the selected lesson. It has no tools.
+- The Dart backend ranks lesson passages, prepares model context, manages the inference subprocess and serializes learning records to disk. The model receives the current question, up to two earlier question-and-answer turns from the selected path, and two passages from the selected lesson. It has no tools.
 - The macOS bridge supplies the sandbox storage directory and opens the fixed research archive URL.
 - `assets/course.json` contains the complete English course. No private source documents are packaged.
 

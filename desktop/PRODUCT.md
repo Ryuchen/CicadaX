@@ -1,5 +1,5 @@
 # CicadaX
-CicadaX is an English-language macOS workbench for studying defensive AI security. Its primary workflow pairs short lessons with a tutor grounded in the passage the learner is reading. Learners can review an applied question, keep their place and revisit earlier material.
+CicadaX is an English-language macOS workbench for studying defensive AI security. Its primary workflow pairs short lessons with a tutor grounded in the passage the learner is reading. Learners can discuss an applied question, branch from an earlier answer and pin a source-backed explanation to their notebook.
 
 ## Platform and stack
 Flutter renders the desktop workspace. A Dart service manages curriculum retrieval, local inference and learning records. Study content and tutor inputs stay on the Mac.

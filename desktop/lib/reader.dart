@@ -12,8 +12,10 @@ class Reader extends StatefulWidget {
     required this.onComplete,
     required this.onNote,
     required this.onNext,
+    required this.discuss,
   });
   final Lesson lesson;
+  final ValueChanged<Passage> discuss;
   final int index;
   final bool done;
   final VoidCallback onComplete, onNote;
@@ -82,6 +84,14 @@ class _ReaderState extends State<Reader> {
                 Text(p.title, style: heading(24)),
                 const SizedBox(height: 8),
                 SelectableText(p.text, style: prose),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => widget.discuss(p),
+                    icon: const Icon(Icons.forum_outlined, size: 15),
+                    label: const Text('Discuss this passage'),
+                  ),
+                ),
               ],
               const SizedBox(height: 23),
               Container(
@@ -138,6 +148,17 @@ class _ReaderState extends State<Reader> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                ),
+              if (answer != null)
+                TextButton.icon(
+                  onPressed: () => widget.discuss(
+                    Passage(
+                      'Knowledge check',
+                      '${lesson.question} Selected answer: ${lesson.options[answer!]}. Expected answer: ${lesson.options[lesson.correct]}. ${lesson.reason}',
+                    ),
+                  ),
+                  icon: const Icon(Icons.forum_outlined, size: 15),
+                  label: const Text('Discuss my reasoning'),
                 ),
               const Divider(height: 38, color: line),
               Text(
