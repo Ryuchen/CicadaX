@@ -1,0 +1,10 @@
+.idea/
+.config/
+.env
+.env.*
+!.env.example
+.venv/
+logs/
+resources/papers/download/
+resources/papers/extract/
+*.pyc

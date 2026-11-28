@@ -1,0 +1,1 @@
+celery -A cicadax worker -l info -Q harmful_processing_queue,jailbreak_processing_queue,injection_processing_queue --pool=solo

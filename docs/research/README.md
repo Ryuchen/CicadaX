@@ -1,0 +1,37 @@
+# Security for AI 研究追踪
+
+从这里查阅有日期的研究简报、持续更新的检索入口和项目已有的文献。每期简报保留实际核对的版本、作者测量的对象、适用范围，以及与 CicadaX 的关系。
+
+| 入口 | 时间范围与用途 |
+| --- | --- |
+| [2026 年 11 月研究简报](2026-11.md) | 截至 2026-11-28 的首期选读，含本月新稿、旧稿修订及方法对照 |
+| [历史资料与代表作](archive.md) | 2023–2025 年 245 组配对笔记的覆盖范围与专题阅读路径 |
+| [Security for AI 知识库](../security/README.md) | 进入相应的控制、评估、运行或事件响应专题 |
+
+## 持续发现
+
+| 跟踪线 | 定期检查的原始来源 | 初筛问题 |
+| --- | --- | --- |
+| 运行时权限、检索与工具 | [arXiv · prompt injection，按公告时间](https://arxiv.org/search/?query=prompt+injection&searchtype=all&order=-announced_date_first) · [cs.CR 新稿与修订](https://arxiv.org/list/cs.CR/recent) | 是否观察到真实的授权或副作用？论文的环境是否有合法对照任务？ |
+| 审核、过度拒绝与多语种 | [arXiv · over-refusal](https://arxiv.org/search/?query=over-refusal&searchtype=all&order=-announced_date_first) · [ACL Anthology](https://aclanthology.org/) | 被评测的是输入、回答、拒绝行为还是业务任务？正常集如何组成？ |
+| 训练数据、隐私与模型制品 | [arXiv · model privacy](https://arxiv.org/search/?query=model+privacy&searchtype=all&order=-announced_date_first) · [USENIX Security](https://www.usenix.org/conferences/byname/108) | 泄露如何观测？是否记录模型修订、训练数据来源与样本重复？ |
+| 视觉语言与模型可用性 | [arXiv · multimodal safety](https://arxiv.org/search/?query=multimodal+safety&searchtype=all&order=-announced_date_first) · [cs.LG 近期稿件](https://arxiv.org/list/cs.LG/recent) | 改变图像证据、语言或输入长度后，结论是否仍成立？ |
+| 框架、术语与实践 | [NIST AI RMF](https://www.nist.gov/itl/ai-risk-management-framework) · [OWASP GenAI](https://genai.owasp.org/) | 发布者、版次、发布日期是什么？适合更新哪一条控制？ |
+
+这些查询提供候选，单个关键词会遗漏同义概念。供订阅器使用的分类源有 [cs.CR RSS](https://rss.arxiv.org/rss/cs.CR) 和 [cs.CL RSS](https://rss.arxiv.org/rss/cs.CL)。已知论文还要回看 arXiv 的 Submission history；只检索首次提交日期会漏掉旧论文的新版本。[arXiv API 手册](https://info.arxiv.org/help/api/user-manual.html)
+
+## 每周怎样更新
+
+本项目的 Codex 研究追踪安排在每周一 09:00（北京时间），更新结果写入此目录。GitHub 读者也可以直接使用上表的查询和订阅源。
+
+1. 从上期**核对日期**起检索，窗口向前重叠七天，兼顾索引延迟；首次维护或中断多周时从最后一次成功核对的日期补齐。研究集选择新提交、修订或正式发表且确实改变专题判断的条目。
+2. 回到作者的版本页、出版社或标准发布方。用不带版本的 arXiv ID 或 DOI 去重，另记核对的版本与日期。同篇会议版与预印本并列，修订或撤稿在旧条目旁留下更正。只看过摘要的条目标注“摘要级”；引用具体实验配置应定位至正文表格或章节。
+3. 写明任务、样本或环境、如何观察结果，以及至少一项外推限制。有相反结果时先比对测量对象、对照组和模型版本。来源不可访问时记录缺口，留待下一期复核。
+4. 在 `docs/research/YYYY-MM.md` 追加带日期的小节并更新本页索引。把改变设计判断的结论链接回相关专题。已核对且没有实质新增时只记覆盖窗口、来源与“无新增”；来源故障单列，避免误报无新增。
+5. 将简报与导航作为同一文档改动提交。需要保存全文时再使用项目论文归档流程。归档任务原有的关键词、返回上限和 Celery Beat 单步检索与人工选读承担不同职责。[论文归档](../Paper-Archive.md)
+
+### 可复制的研究条目
+
+| 核对日期、题名和版本 | 研究问题与观察对象 | 作者发现及定位 | 适用条件与局限 | CicadaX 对应组件和待补证据 |
+| --- | --- | --- | --- | --- |
+| YYYY-MM-DD，作者，固定版本或 DOI，预印本/正式出版/指南 | 模型、数据、人群或工具环境 | 摘要 / 章节 / 图表，说明实际测量值的含义 | 语种、模型、样本、代理指标、可见范围 | 当前源码或专题链接，以及仍需测量的结果 |
