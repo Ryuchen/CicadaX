@@ -18,6 +18,7 @@ on:
     paths:
       - 'apps/research/**'
       - '.github/scripts/publish_weekly.py'
+      - '.github/scripts/weekly_changes.py'
       - '.github/scripts/publish_wiki.sh'
       - '.github/workflows/benign-research.yml'
 

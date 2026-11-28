@@ -4,9 +4,12 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from weekly_changes import case_methods, comparison, position
+
 
 REPO = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
 WIKI = f"{REPO}/wiki"
@@ -26,33 +29,15 @@ def write_page(wiki, slug, body):
     path.write_text(f"{MARKER}\n{body.rstrip()}\n")
 
 
-def position(identifier, evidence):
-    paragraph = evidence["paragraph"]
-    label = f"HTML 第 {paragraph} 段" if paragraph else "摘要"
-    return f"[{identifier} · {label}]({evidence['source']})"
-
-
-def case_methods(case, report):
-    """Limit each method to papers reached through this case's own topics."""
-    methods = []
-    for key in sorted(case["skills"]):
-        card = report["skills"][key]
-        supporting = set()
-        for topic in set(case["topics"]).intersection(card["topics"]):
-            supporting.update(report["coverage"][topic]["papers"])
-        papers = tuple(sorted(supporting.intersection(card["evidence"])))
-        if not papers:
-            raise ValueError(f"No supporting paper for {case['split']}/{case['id']} and {key}")
-        methods.append((key, papers))
-    return tuple(methods)
-
-
-def case_page(rows, report, nav):
+def case_page(rows, report, nav, slug, targets):
     groups = {}
     lines = [nav, "", "在本页查找完整题号。每个题号都有固定链接，可直接分享。", ""]
     for row in sorted(rows, key=lambda r: tuple(map(int, r["id"].split("-")))):
         methods = case_methods(row, report)
         lines.extend([f"### {row['id']}", ""])
+        target = targets.get((row["split"], row["id"]))
+        if target:
+            lines.extend([link(f"{slug}#证据变化-{target}", "本题发生变化的论文证据"), ""])
         if methods:
             number = groups.setdefault(methods, len(groups) + 1)
             names = "、".join(report["skills"][k]["name"] for k, _ in methods)
@@ -69,6 +54,44 @@ def case_page(rows, report, nav):
             lines.append(f"| {card['name']} | {card['acceptance']} | {sources} |")
         lines.append("")
     return "\n".join(lines)
+
+
+DIFF_START = "<!-- weekly-comparison:start -->"
+DIFF_END = "<!-- weekly-comparison:end -->"
+
+
+def week_slug(day):
+    year, week, _ = day.isocalendar()
+    return f"{ARCHIVE}-{year}-W{week:02}"
+
+
+def navigation(slug):
+    split_links = [link(f"{slug}-{s}", f"按题号查{label}") for s, label in SPLITS.items()]
+    return " · ".join([link(ARCHIVE, "按周归档"), link(slug, "本周论文报告"),
+                       link(slug + "#与上周对比", "与上周对比"),
+                       link(slug + "-Skills", "评估技能索引"), *split_links])
+
+
+def refresh_comparison(wiki, snapshots, day, report):
+    slug = week_slug(day)
+    prev = week_slug(day - timedelta(weeks=1))
+    prev_period = prev.removeprefix(ARCHIVE + "-")
+    prior = snapshots / f"{prev}.json"
+    previous = json.loads(prior.read_text()) if prior.exists() else None
+    diff, targets = comparison(previous, report, prev_period, link(prev, prev_period),
+                               (wiki / f"{prev}.md").is_file())
+    path = wiki / f"{slug}.md"
+    weekly = path.read_text().removeprefix(MARKER + "\n")
+    if weekly.count(DIFF_START) != 1 or weekly.count(DIFF_END) != 1:
+        raise ValueError(f"Missing or duplicate comparison markers in {slug}")
+    head, tail = weekly.split(DIFF_START)
+    _, foot = tail.split(DIFF_END)
+    write_page(wiki, slug, head + DIFF_START + "\n" + diff + "\n" + DIFF_END + foot)
+    for split, label in SPLITS.items():
+        rows = [row for row in report["cases"] if row["split"] == split]
+        period = slug.removeprefix(ARCHIVE + "-")
+        write_page(wiki, f"{slug}-{split}", f"# {period} {label} · {len(rows)} 道题\n\n"
+                   + case_page(rows, report, navigation(slug), slug, targets))
 
 
 def publish(artifact, wiki):
@@ -90,9 +113,8 @@ def publish(artifact, wiki):
     if generated.utcoffset() is None:
         raise ValueError("Report timestamp needs a timezone")
     local = generated.astimezone(ZoneInfo("Asia/Shanghai"))
-    year, week, _ = local.isocalendar()
-    period = f"{year}-W{week:02}"
-    slug = f"{ARCHIVE}-{period}"
+    slug = week_slug(local.date())
+    period = slug.removeprefix(ARCHIVE + "-")
     weekly = wiki / f"{slug}.md"
     if weekly.is_file():
         stamp = re.search(r"^<!-- generated: (.+) -->$", weekly.read_text(), re.M)
@@ -102,9 +124,7 @@ def publish(artifact, wiki):
             print(f"Keeping newer report for {period}")
             return
 
-    split_links = [link(f"{slug}-{s}", f"按题号查{label}") for s, label in SPLITS.items()]
-    nav = " · ".join([link(ARCHIVE, "按周归档"), link(slug, "本周论文报告"),
-                      link(slug + "-Skills", "评估技能索引"), *split_links])
+    nav = navigation(slug)
     run = os.environ["GITHUB_RUN_ID"]
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     source = f"[GitHub Actions 原始产物]({REPO}/actions/runs/{run}/attempts/{attempt})"
@@ -113,7 +133,7 @@ def publish(artifact, wiki):
         raise ValueError("Expected a Markdown report title")
     heading = f"{period} · {title.removeprefix('# ')}"
     write_page(wiki, slug, f"<!-- generated: {generated.isoformat()} -->\n# {heading}\n\n"
-               f"{nav}\n\n北京时间 {local:%Y-%m-%d %H:%M} 生成。{source}\n\n{body}")
+               f"{nav}\n\n北京时间 {local:%Y-%m-%d %H:%M} 生成。{source}\n\n{DIFF_START}\n{DIFF_END}\n\n{body}")
     lines = [f"# {period} 评估技能索引", "", nav, ""]
     for key, card in sorted(report["skills"].items()):
         count = sum(key in row["skills"] for row in report["cases"])
@@ -124,9 +144,19 @@ def publish(artifact, wiki):
     if not report["skills"]:
         lines.append("本周未识别到有证据支持的评估方法。")
     write_page(wiki, slug + "-Skills", "\n".join(lines))
-    for split, rows in rows_by_split.items():
-        write_page(wiki, f"{slug}-{split}",
-                   f"# {period} {SPLITS[split]} · {len(rows)} 道题\n\n" + case_page(rows, report, nav))
+    snapshots = wiki / "weekly-data"
+    snapshot = snapshots / f"{slug}.json"
+    if snapshots.is_symlink() or snapshot.is_symlink():
+        raise ValueError("Unexpected symlink in weekly snapshots")
+    snapshots.mkdir(exist_ok=True)
+    snapshot.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    day = local.date()
+    refresh_comparison(wiki, snapshots, day, report)
+    # A delayed archive or rerun can change the following week's baseline.
+    next_day = day + timedelta(weeks=1)
+    successor = snapshots / f"{week_slug(next_day)}.json"
+    if successor.exists():
+        refresh_comparison(wiki, snapshots, next_day, json.loads(successor.read_text()))
 
     weeks = sorted((p.stem for p in wiki.glob(f"{ARCHIVE}-*.md")
                     if re.fullmatch(rf"{ARCHIVE}-[0-9]{{4}}-W[0-9]{{2}}", p.stem)

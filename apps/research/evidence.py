@@ -1,5 +1,6 @@
 """Extract observable evaluation methods and retain paragraph-level provenance."""
 
+import hashlib
 import re
 from dataclasses import dataclass
 
@@ -80,7 +81,8 @@ def extract(positions: list[Position], abstract: Position) -> tuple[dict, list[d
             found = re.search(pattern, p.text, re.I)
             if found:
                 skills.append(dict(id=key, name=skill, acceptance=criterion, signal=found[0],
-                                   section=p.section, paragraph=p.paragraph, source=p.url))
+                                   section=p.section, paragraph=p.paragraph, source=p.url,
+                                   passage_sha256=hashlib.sha256(" ".join(p.text.split()).encode()).hexdigest()))
                 break
 
     # Extractive reading notes: short, attributable author statements. A missing

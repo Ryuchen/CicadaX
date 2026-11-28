@@ -9,6 +9,9 @@ git -C "$wiki" config user.email '41898282+github-actions[bot]@users.noreply.git
 for attempt in 1 2 3; do
   python3 "$@" "$wiki"
   git -C "$wiki" add -- '*.md'
+  if [[ "$1" == ".github/scripts/publish_weekly.py" ]]; then
+    git -C "$wiki" add -- weekly-data/
+  fi
   if git -C "$wiki" diff --cached --quiet; then
     echo 'Wiki is up to date.'
     exit 0
