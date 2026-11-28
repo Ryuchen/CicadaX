@@ -28,7 +28,7 @@ def write_page(wiki, slug, body):
 
 def position(identifier, evidence):
     paragraph = evidence["paragraph"]
-    label = f"正文第 {paragraph} 段" if paragraph else "摘要"
+    label = f"HTML 第 {paragraph} 段" if paragraph else "摘要"
     return f"[{identifier} · {label}]({evidence['source']})"
 
 
