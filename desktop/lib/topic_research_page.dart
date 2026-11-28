@@ -1,3 +1,6 @@
+import 'document_text.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -15,7 +18,8 @@ class TopicResearchPage extends StatefulWidget {
     required this.track,
     this.initialWeek,
     required this.topic,
-    required this.directory,
+    this.directory,
+    this.weeklySource,
     required this.indexReport,
     required this.lessons,
     required this.readLesson,
@@ -24,7 +28,8 @@ class TopicResearchPage extends StatefulWidget {
   });
   final String track, topic;
   final String? initialWeek;
-  final Directory directory;
+  final Directory? directory;
+  final WeeklySource? weeklySource;
   final ValueChanged<WeeklyReport> indexReport;
   final List<Lesson> lessons;
   final ValueChanged<Lesson> readLesson;
@@ -35,7 +40,7 @@ class TopicResearchPage extends StatefulWidget {
 }
 
 class _TopicResearchPageState extends State<TopicResearchPage> {
-  late final shelf = ResearchShelf(widget.directory);
+  late final shelf = widget.weeklySource ?? ResearchShelf(widget.directory!);
   List<String> weeks = [];
   String? selected, error;
   TopicWeek? current, previous;
@@ -183,7 +188,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
       const SizedBox(height: 14),
       Text(tr.topicSummary, style: heading(20)),
       const SizedBox(height: 6),
-      SelectableText(data.summary ?? tr.noTopicSummary, style: prose),
+      DocumentText(data.summary ?? tr.noTopicSummary),
       if (data.model != null)
         Text(data.model!, style: const TextStyle(color: muted)),
       if (data.citedIds.isNotEmpty)
@@ -232,7 +237,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
           style: const TextStyle(color: muted),
         ),
         const SizedBox(height: 6),
-        SelectableText(p.excerpt, style: prose),
+        DocumentText(p.excerpt, baseUrl: p.url),
         Wrap(
           children: [
             TextButton.icon(
@@ -243,7 +248,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
             TextButton.icon(
               onPressed: discussing ? null : () => ask(data, p),
               icon: const Icon(Icons.forum_outlined, size: 16),
-              label: Text(tr.discussEvidence),
+              label: Text(kIsWeb ? tr.askAgent : tr.discussEvidence),
             ),
           ],
         ),
@@ -274,7 +279,8 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
               widget.track,
               style: const TextStyle(color: teal, fontWeight: FontWeight.bold),
             ),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(tr.weeklyResearch, style: heading(24)),
                 const SizedBox(width: 16),

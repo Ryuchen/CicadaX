@@ -1,0 +1,92 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:web/web.dart' as web;
+
+const _origin = 'http://127.0.0.1:8418';
+const _headers = {'X-CicadaX': 'workspace'};
+String? readPreference(String key) =>
+    web.window.localStorage.getItem('cicadax.$key');
+void writePreference(String key, String value) =>
+    web.window.localStorage.setItem('cicadax.$key', value);
+
+Future<String> data(String path, [Map<String, String>? query]) async {
+  final response = await http
+      .get(
+        Uri.parse('$_origin/$path').replace(queryParameters: query),
+        headers: _headers,
+      )
+      .timeout(const Duration(seconds: 35));
+  if (response.statusCode != 200) {
+    throw StateError('Data service HTTP ${response.statusCode}');
+  }
+  return utf8.decode(response.bodyBytes);
+}
+
+bool openSource(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.userInfo.isNotEmpty ||
+      !{'github.com', 'arxiv.org', 'x.com'}.contains(uri.host)) {
+    return false;
+  }
+  web.window.open(url, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
+// Store keys only in this tab's memory, scoped to the provider AND exact base.
+final _keys = <(String, String), String>{};
+Map<String, dynamic> settings(String method, Map<String, Object> args) {
+  final data = jsonDecode(
+    readPreference('models') ??
+        '{"provider":"openAI","enabled":false,"profiles":{}}',
+  ) as Map<String, dynamic>;
+  final profiles = data['profiles'] as Map, provider = args['provider'];
+  if (method == 'saveModelProfile') {
+    data['provider'] = provider;
+    data['enabled'] = args['enabled'];
+    if (args['enabled'] == true) {
+      final base = args['base'] as String;
+      _keys.removeWhere((k, _) => k.$1 == provider && k.$2 != base);
+      if (args['key'] case final String key when key.isNotEmpty) {
+        _keys[(provider as String, base)] = key;
+      }
+      profiles[provider] = {'base': base, 'model': args['model']};
+    }
+  } else if (method == 'forgetModelProfile') {
+    profiles.remove(provider);
+    _keys.removeWhere((k, _) => k.$1 == provider);
+    if (provider == data['provider']) data['enabled'] = false;
+  }
+  if (method != 'modelProfile') writePreference('models', jsonEncode(data));
+  for (final entry in profiles.entries) {
+    entry.value['hasKey'] = _keys.containsKey((
+      entry.key as String,
+      entry.value['base'] as String,
+    ));
+  }
+  return data;
+}
+
+Future<(int, String)> modelRequest(
+  String provider,
+  String base,
+  String operation,
+  String newKey,
+  Map<String, Object>? body,
+) async {
+  final reply = await http
+      .post(
+        Uri.parse('$_origin/model'),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'base': base,
+          'operation': operation,
+          'key': newKey.isNotEmpty ? newKey : _keys[(provider, base)] ?? '',
+          'body': body,
+        }),
+      )
+      .timeout(const Duration(seconds: 85));
+  return (reply.statusCode, utf8.decode(reply.bodyBytes));
+}

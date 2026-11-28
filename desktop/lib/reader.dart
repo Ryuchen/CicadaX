@@ -1,3 +1,6 @@
+import 'document_text.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'language.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -109,13 +112,13 @@ class _ReaderState extends State<Reader> {
                     const SizedBox(height: 30),
                     Text(p.title, style: heading(24)),
                     const SizedBox(height: 8),
-                    SelectableText(p.text, style: prose),
+                    DocumentText(p.text, baseUrl: p.url),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         onPressed: () => widget.discuss(p),
                         icon: const Icon(Icons.forum_outlined, size: 15),
-                        label: Text(tr.discussPassage),
+                        label: Text(kIsWeb ? tr.askAgent : tr.discussPassage),
                       ),
                     ),
                   ],
@@ -138,7 +141,7 @@ class _ReaderState extends State<Reader> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        SelectableText(lesson.scenario, style: prose),
+                        DocumentText(lesson.scenario),
                       ],
                     ),
                   ),

@@ -1,3 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import '../browser/platform_stub.dart'
+    if (dart.library.js_interop) '../browser/platform.dart'
+    as browser;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -93,6 +99,13 @@ class ModelSettings {
     String method, [
     Map<String, Object>? args,
   ]) async {
+    if (kIsWeb) {
+      try {
+        return ModelSettings._fromMap(browser.settings(method, args ?? {}));
+      } catch (_) {
+        throw PlatformException(code: 'storage');
+      }
+    }
     final data = await _channel.invokeMapMethod<String, dynamic>(method, args);
     if (data == null) throw PlatformException(code: 'keychain');
     return ModelSettings._fromMap(data);
@@ -174,6 +187,41 @@ class ModelApi {
     Map<String, Object>? body,
   }) async {
     final endpoint = ModelProfile.normalizeBase(base);
+    void checkStatus(int status) {
+      switch (status) {
+        case 200:
+          break;
+        case 401:
+        case 403:
+          throw ApiFailure(tr.apiUnauthorized);
+        case 404:
+          throw ApiFailure(tr.apiNotFound);
+        case 429:
+          throw ApiFailure(tr.apiRateLimited);
+        default:
+          throw ApiFailure(tr.apiStatus(status));
+      }
+    }
+
+    if (kIsWeb) {
+      try {
+        final (status, text) = await browser.modelRequest(
+          provider.name,
+          endpoint,
+          path,
+          newKey,
+          body,
+        );
+        checkStatus(status);
+        return jsonDecode(text);
+      } on ApiFailure {
+        rethrow;
+      } on TimeoutException {
+        throw ApiFailure(tr.apiTimeout);
+      } catch (_) {
+        throw ApiFailure(tr.apiNetwork);
+      }
+    }
     final uri = Uri.parse('$endpoint/$path');
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
@@ -203,19 +251,7 @@ class ModelApi {
           req.add(utf8.encode(jsonEncode(body)));
         }
         final res = await req.close();
-        switch (res.statusCode) {
-          case 200:
-            break;
-          case 401:
-          case 403:
-            throw ApiFailure(tr.apiUnauthorized);
-          case 404:
-            throw ApiFailure(tr.apiNotFound);
-          case 429:
-            throw ApiFailure(tr.apiRateLimited);
-          default:
-            throw ApiFailure(tr.apiStatus(res.statusCode));
-        }
+        checkStatus(res.statusCode);
         final bytes = <int>[];
         await for (final chunk in res) {
           if (bytes.length + chunk.length > 2 * 1024 * 1024) {

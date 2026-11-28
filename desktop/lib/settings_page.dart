@@ -10,13 +10,9 @@ import 'language.dart';
 import 'visuals.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({
-    super.key,
-    required this.engine,
-    required this.directory,
-  });
+  const SettingsPage({super.key, required this.engine, this.directory});
   final LocalTutor engine;
-  final Directory directory;
+  final Directory? directory;
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -407,7 +403,11 @@ class _SettingsPageState extends State<SettingsPage> {
         enableSuggestions: false,
         decoration: InputDecoration(
           labelText: tr.apiKey,
-          helperText: saved.hasKey && sameBase ? tr.savedKey : tr.optionalKey,
+          helperText: saved.hasKey && sameBase
+              ? tr.savedKey
+              : widget.directory == null
+              ? tr.webKey
+              : tr.optionalKey,
           border: const OutlineInputBorder(),
         ),
         onChanged: (_) => setState(() {
@@ -574,7 +574,9 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: Scaffold(
-      appBar: AppBar(title: Text(tr.settings)),
+      appBar: widget.directory == null
+          ? null
+          : AppBar(title: Text(tr.settings)),
       bottomNavigationBar: actions(),
       body: LayoutBuilder(
         builder: (ctx, box) {
@@ -586,6 +588,14 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               Text(remote ? tr.apiConnection : tr.onDevice, style: heading(27)),
               const SizedBox(height: 16),
+              if (widget.directory == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    tr.fontCredit,
+                    style: const TextStyle(color: muted),
+                  ),
+                ),
               if (remote)
                 apiFields()
               else
@@ -613,7 +623,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                   preferences(horizontal: false),
                                   if (remote) ...[
                                     const SizedBox(height: 24),
-                                    DeskNotice(tr.apiScope),
+                                    DeskNotice(
+                                      widget.directory == null
+                                          ? tr.webApiScope
+                                          : tr.apiScope,
+                                    ),
                                   ],
                                 ],
                               ),
@@ -628,7 +642,11 @@ class _SettingsPageState extends State<SettingsPage> {
                             preferences(horizontal: true),
                             const Divider(height: 30, color: line),
                             if (remote) ...[
-                              DeskNotice(tr.apiScope),
+                              DeskNotice(
+                                widget.directory == null
+                                    ? tr.webApiScope
+                                    : tr.apiScope,
+                              ),
                               const SizedBox(height: 16),
                             ],
                             form,

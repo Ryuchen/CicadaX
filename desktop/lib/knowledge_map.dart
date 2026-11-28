@@ -10,6 +10,7 @@ import 'backend/repository_docs.dart';
 import 'backend/workbench.dart';
 import 'knowledge_graph.dart';
 import 'language.dart';
+import 'paper_style.dart';
 import 'source_links.dart';
 import 'visuals.dart';
 
@@ -23,9 +24,21 @@ class KnowledgeMap extends StatefulWidget {
     required this.busy,
     required this.initialQuery,
     this.initialNode,
+    this.revision,
+    this.weeklySource,
+    this.documentSource,
+    this.inspectNode,
+    this.onSourcesChanged,
+    this.topBar,
+
     required this.openTopic,
     required this.openTurn,
   });
+  final WeeklySource? weeklySource;
+  final DocumentSource? documentSource;
+  final void Function(KnowledgeNode, List<KnowledgeNode>)? inspectNode;
+  final Widget? topBar;
+  final VoidCallback? onSourcesChanged;
   final KnowledgeIndex index;
   final StudyStore store;
   final Future<void> Function() save;
@@ -34,20 +47,26 @@ class KnowledgeMap extends StatefulWidget {
   final void Function(Lesson, int) openTurn;
   final String initialQuery;
   final String? initialNode;
+  final int? revision;
+
   final bool busy;
   @override
-  State<KnowledgeMap> createState() => _KnowledgeMapState();
+  KnowledgeMapState createState() => KnowledgeMapState();
 }
 
 const cardSize = Size(205, 72);
 
-class _KnowledgeMapState extends State<KnowledgeMap> {
-  late final shelf = ResearchShelf(
-    Directory('${widget.store.directory.path}/weekly-research'),
-  );
-  late final docs = RepositoryDocs(
-    Directory('${widget.store.directory.path}/repository-docs'),
-  );
+class KnowledgeMapState extends State<KnowledgeMap> {
+  late final shelf =
+      widget.weeklySource ??
+      ResearchShelf(
+        Directory('${widget.store.directory.path}/weekly-research'),
+      );
+  late final docs =
+      widget.documentSource ??
+      RepositoryDocs(
+        Directory('${widget.store.directory.path}/repository-docs'),
+      );
   bool docError = false, loadingDocs = false;
   final weeks = <String>{},
       reports = <String, WeeklyReport>{},
@@ -84,9 +103,14 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
   }
 
   @override
-  void didUpdateWidget(KnowledgeMap old) {
-    super.didUpdateWidget(old);
-    rebuild();
+  void didUpdateWidget(KnowledgeMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.revision == null ||
+        widget.revision != oldWidget.revision ||
+        oldWidget.initialQuery != widget.initialQuery ||
+        graphLanguage != language.value.languageCode) {
+      rebuild();
+    }
   }
 
   @override
@@ -101,7 +125,9 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
     super.dispose();
   }
 
+  String graphLanguage = "";
   void rebuild() {
+    graphLanguage = language.value.languageCode;
     graph = KnowledgeGraph(
       widget.index,
       widget.store,
@@ -125,6 +151,7 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
         setState(() {
           docError = false;
           rebuild();
+          widget.onSourcesChanged?.call();
         });
       }
     } catch (_) {
@@ -132,6 +159,7 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
         setState(() {
           docError = true;
           rebuild();
+          widget.onSourcesChanged?.call();
         });
       }
     } finally {
@@ -155,6 +183,7 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
           reports[latest] = report;
           report.indexPapers(widget.index);
           rebuild();
+          widget.onSourcesChanged?.call();
         });
       } catch (_) {
         /* Remote lookup follows. */
@@ -185,7 +214,14 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
     }
   }
 
-  Future<void> loadWeek(String week) async {
+  final loadingWeeks = <String, Future<void>>{};
+  Future<void> loadWeek(String week) => loadingWeeks.putIfAbsent(
+    week,
+    () => _loadWeek(week).whenComplete(() {
+      loadingWeeks.remove(week);
+    }),
+  );
+  Future<void> _loadWeek(String week) async {
     if (!pending.add(week)) return;
     setState(() {});
     try {
@@ -201,6 +237,7 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
           r.indexPapers(widget.index);
           notice = null;
           rebuild();
+          widget.onSourcesChanged?.call();
         });
       }
     } catch (_) {
@@ -307,13 +344,17 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
       bounds = bounds == null ? r : bounds.expandToInclude(r);
     }
     if (bounds == null || viewport.isEmpty) return;
+    final topInset = widget.topBar == null
+        ? 0.0
+        : math.min(125.0, viewport.height * .20);
     center = bounds.center;
     zoom = math
         .min(
           (viewport.width - 40) / bounds.width,
-          (viewport.height - 42) / bounds.height,
+          (viewport.height - 42 - topInset) / bounds.height,
         )
         .clamp(.18, 1.15);
+    center -= Offset(0, topInset / (2 * zoom));
   }
 
   void reveal(String id) {
@@ -327,6 +368,10 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
   }
 
   Future<void> inspect(KnowledgeNode n) async {
+    if (widget.inspectNode != null) {
+      widget.inspectNode!(n, [for (final c in children(n.id)) graph.nodes[c]!]);
+      return;
+    }
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -379,12 +424,38 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
     }
   }
 
+  List<KnowledgeNode> relatedTo(String id) => graph.nodes.containsKey(id)
+      ? [for (final c in children(id)) graph.nodes[c]!]
+      : [];
+
+  void selectCard(KnowledgeNode n) {
+    if (widget.inspectNode == null || linkFrom != null) {
+      tap(n);
+      return;
+    }
+    setState(() => selected = n.id);
+    inspect(n);
+    if (n.kind == NodeKind.archive &&
+        n.week != null &&
+        !reports.containsKey(n.week)) {
+      loadWeek(n.week!);
+    }
+  }
+
+  void locate(String id) {
+    if (!graph.nodes.containsKey(id)) return;
+    setState(() => reveal(id));
+    remember();
+    selectCard(graph.nodes[id]!);
+  }
+
   void tap(KnowledgeNode n) {
     if (linkFrom != null) {
       toggleLink(n.id);
       return;
     }
     final related = children(n.id).toList();
+    if (related.isNotEmpty && widget.inspectNode != null) inspect(n);
     if (related.isEmpty && n.id == 'docs') {
       loadDocs();
       return;
@@ -449,7 +520,8 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
     );
     final hasLinks = children(n.id).isNotEmpty;
     final dark = n.kind == NodeKind.hub || n.kind == NodeKind.track;
-    final inkColor = dark ? Colors.white : ink;
+    final sketch = widget.topBar != null;
+    final inkColor = dark && !sketch ? Colors.white : ink;
     final details =
         n.body.isNotEmpty ||
         n.lesson != null ||
@@ -462,20 +534,40 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
         child: SizedBox.fromSize(
           size: cardSize,
           child: Material(
-            color: dark
+            elevation: sketch ? 2 : 0,
+            shadowColor: const Color(0x99674f36),
+            color: sketch
+                ? switch (n.kind) {
+                    NodeKind.hub => const Color(0xffe9b875),
+                    NodeKind.track =>
+                      n.id.endsWith('AI for Security')
+                          ? const Color(0xffcfdfcd)
+                          : const Color(0xffecc8ad),
+                    NodeKind.topic => const Color(0xffffedbc),
+                    NodeKind.paper ||
+                    NodeKind.passage => const Color(0xfffcf7e7),
+                    NodeKind.personal => const Color(0xffe4d9e5),
+                    _ => const Color(0xffece4ce),
+                  }
+                : dark
                 ? ocean
                 : (n.kind == NodeKind.summary || n.kind == NodeKind.topic
                       ? frost
                       : paper),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                color: selected == n.id ? teal : line,
-                width: selected == n.id ? 2 : 1,
-              ),
-            ),
+            shape: sketch
+                ? PaperEdge(
+                    color: selected == n.id ? teal : ink,
+                    width: selected == n.id ? 2.2 : 1.1,
+                  )
+                : RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: selected == n.id ? teal : line,
+                      width: selected == n.id ? 2 : 1,
+                    ),
+                  ),
             child: InkWell(
-              onTap: () => tap(n),
+              onTap: () => selectCard(n),
               borderRadius: BorderRadius.circular(10),
               child: Row(
                 children: [
@@ -501,7 +593,7 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
                         padding: const EdgeInsets.all(8),
                         child: Icon(
                           icon(n.kind),
-                          color: dark ? Colors.white : teal,
+                          color: dark && !sketch ? Colors.white : teal,
                           size: 21,
                         ),
                       ),
@@ -513,7 +605,8 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontFamily: sketch ? "MiSans" : null,
+                        fontSize: sketch ? 16 : 13,
                         fontWeight: FontWeight.w600,
                         color: inkColor,
                       ),
@@ -526,12 +619,18 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
                       icon: Icon(Icons.info_outline, size: 16, color: inkColor),
                     ),
                   if (hasLinks)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Icon(
-                        expanded.contains(n.id) ? Icons.remove : Icons.add,
-                        size: 14,
-                        color: inkColor,
+                    InkWell(
+                      onTap: () => tap(n),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 12,
+                        ),
+                        child: Icon(
+                          expanded.contains(n.id) ? Icons.remove : Icons.add,
+                          size: 14,
+                          color: inkColor,
+                        ),
                       ),
                     )
                   else
@@ -604,6 +703,7 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
                       center,
                       zoom,
                       widget.store.canvasLinks,
+                      widget.topBar != null,
                     ),
                   ),
                   for (final entry in pos.entries)
@@ -662,7 +762,8 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
   @override
   Widget build(BuildContext context) {
     final term = query.trim().toLowerCase(), hits = find(term);
-    return Column(
+    final tools = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -756,60 +857,107 @@ class _KnowledgeMapState extends State<KnowledgeMap> {
             child: Text(notice!),
           ),
         if (pending.isNotEmpty) const LinearProgressIndicator(minHeight: 2),
+      ],
+    );
+    final choices =
+        (term.isNotEmpty && (searchFocused || widget.initialQuery == query))
+        ? Material(
+            elevation: 3,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 190),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      label: Text(tr.researchOnly),
+                      selected: researchOnly,
+                      onSelected: (v) => setState(() => researchOnly = v),
+                    ),
+                  ),
+                  if (hits.isEmpty)
+                    ListTile(title: Text(tr.noKnowledgeEvidence)),
+                  for (final n in hits)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(icon(n.kind)),
+                      title: Text(
+                        n.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () => setState(() {
+                        if (linkFrom == null) {
+                          reveal(n.id);
+                          if (widget.inspectNode != null) inspect(n);
+                        } else {
+                          toggleLink(n.id);
+                        }
+                        search.clear();
+                        query = '';
+                        searchFocused = false;
+                        remember();
+                      }),
+                    ),
+                ],
+              ),
+            ),
+          )
+        : null;
+    final floating = widget.topBar;
+    if (floating != null) {
+      return LayoutBuilder(
+        builder: (ctx, box) => Stack(
+          children: [
+            Positioned.fill(child: board()),
+            Positioned(
+              top: 12,
+              left: 12,
+              right: 12,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 3,
+                  color: paper,
+                  shape: const PaperEdge(),
+                  child: floating,
+                ),
+              ),
+            ),
+            Positioned(
+              top: 72,
+              left: 12,
+              width: math.min(480.0, box.maxWidth - 24),
+              child: Material(
+                elevation: 2,
+                color: paper,
+                shape: const PaperEdge(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [tools, ?choices],
+                ),
+              ),
+            ),
+            if (linkFrom != null)
+              Positioned(
+                left: 12,
+                bottom: 12,
+                child: Material(child: Text(tr.canvasLinkHint)),
+              ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      children: [
+        tools,
         Expanded(
           child: Stack(
             children: [
               Positioned.fill(child: board()),
-              if (term.isNotEmpty &&
-                  (searchFocused || widget.initialQuery == query))
-                Positioned(
-                  top: 0,
-                  left: 12,
-                  right: 12,
-                  child: Material(
-                    elevation: 3,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 190),
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: FilterChip(
-                              label: Text(tr.researchOnly),
-                              selected: researchOnly,
-                              onSelected: (v) =>
-                                  setState(() => researchOnly = v),
-                            ),
-                          ),
-                          if (hits.isEmpty)
-                            ListTile(title: Text(tr.noKnowledgeEvidence)),
-                          for (final n in hits)
-                            ListTile(
-                              dense: true,
-                              leading: Icon(icon(n.kind)),
-                              title: Text(
-                                n.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: () => setState(() {
-                                if (linkFrom == null) {
-                                  reveal(n.id);
-                                } else {
-                                  toggleLink(n.id);
-                                }
-                                search.clear();
-                                query = '';
-                                searchFocused = false;
-                                remember();
-                              }),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              if (choices != null)
+                Positioned(top: 0, left: 12, right: 12, child: choices),
             ],
           ),
         ),
@@ -836,7 +984,9 @@ class _CanvasLines extends CustomPainter {
     this.center,
     this.zoom,
     this.links,
+    this.sketch,
   );
+  final bool sketch;
   final KnowledgeGraph graph;
   final Map<String, Offset> positions;
   final Set<String> expanded;
@@ -848,14 +998,18 @@ class _CanvasLines extends CustomPainter {
     canvas.drawColor(const Color(0xfff4f5ef), BlendMode.src);
     final origin = size.center(Offset.zero) - center * zoom,
         step = math.max(16.0, 28 * zoom);
-    final dots = Paint()..color = const Color(0xffc6d2c8);
-    for (double x = origin.dx % step; x < size.width; x += step) {
-      for (double y = origin.dy % step; y < size.height; y += step) {
-        canvas.drawCircle(Offset(x, y), 1, dots);
+    if (sketch) {
+      paintNotebook(canvas, size, origin, zoom);
+    } else {
+      final dots = Paint()..color = const Color(0xffc6d2c8);
+      for (double x = origin.dx % step; x < size.width; x += step) {
+        for (double y = origin.dy % step; y < size.height; y += step) {
+          canvas.drawCircle(Offset(x, y), 1, dots);
+        }
       }
     }
     final pen = Paint()
-      ..color = const Color(0xff809e91)
+      ..color = sketch ? const Color(0xff766653) : const Color(0xff809e91)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
     void edge(Offset from, Offset to, {bool personal = false}) {
@@ -871,6 +1025,17 @@ class _CanvasLines extends CustomPainter {
         ..cubicTo(mid, a.dy, mid, b.dy, b.dx, b.dy);
       if (!personal) {
         canvas.drawPath(path, pen);
+        if (sketch) {
+          canvas.drawPath(
+            Path()
+              ..moveTo(a.dx, a.dy + 1.4)
+              ..cubicTo(mid + 4, a.dy - 2, mid - 4, b.dy + 2, b.dx, b.dy + 1),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = .7
+              ..color = const Color(0x9979634d),
+          );
+        }
         return;
       }
       final stroke = Paint()

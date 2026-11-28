@@ -2,6 +2,35 @@
 
 **AI 安全学习工作台与 Security for AI 研究工具集**
 
+## 本地 Web 学习工作台
+
+在一张可平移、缩放的纸质风格无限画布上探索 **Security for AI** 和 **AI for Security**。从主题展开课程、周报或题号，点击节点即可阅读原文，带着同一段证据向 Agent 追问。
+
+### 启动
+
+准备好 Flutter 3.50.1、Git、Bash、curl、unzip 和 shasum。从仓库根目录运行启动脚本。首次启动需要联网获取 Flutter 依赖、MiSans 和 Mermaid，后两者会缓存在本机。
+
+```bash
+git clone https://github.com/Ryuchen/CicadaX.git
+cd CicadaX
+bash desktop/tool/run_web.sh
+```
+
+已有仓库副本可直接执行最后一行。脚本启动 Flutter Web 界面（8417）和 Dart 数据服务（8418），两者都只监听本机。请使用下方的 127.0.0.1 地址访问。终端中按 `r` 热重载，按 `q` 停止服务。[打开本地画布](http://127.0.0.1:8417/) · [启动脚本](desktop/tool/run_web.sh)
+
+### 从画布节点到证据对话
+
+| 位置 | 操作 |
+| --- | --- |
+| 无限画布 | 拖动空白处平移，滚轮或捏合缩放。点节点阅读，点加号展开关联。可搜索主题、段落、论文或题号。 |
+| 左侧学习导师 | 围绕当前节点选择导读问题。切换到「历史话题」，点定位按钮可回到原证据，点问题可继续该分支。 |
+| 右上角阅读窗 | 标题显示当前知识名。文档按 Markdown 排版，支持标题、列表、表格、代码块和链接。打开「系统架构」可读 Mermaid 流程图，点「Mermaid 源码」可核对图的定义。 |
+| 底部 Agent 对话 | 在阅读窗点「向 Agent 提问」，底部会附上所选原文。发送后，这段证据随该轮对话保存。导师的导读和 Agent 的对话各自独立。 |
+
+拖动浮窗标题栏可移动窗口，拖动任一角可调整大小，点减号或双击标题栏可收起。刷新后会恢复位置、大小和收起状态。左上角语言按钮可切换简体中文和 English，两种界面都使用 MiSans，课程与引文保留原文。
+
+课程和知识文档来自当前 Git 工作副本，按周归档的研究证据来自原生 Wiki。默认可用本地段落检索，连接模型后可生成回答。Web 版将学习记录和布局保存在当前浏览器中，API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
+
 ## CicadaX（蝉知）桌面版
 
 CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI（保护 AI 系统）** 和 **AI for Security（用 AI 做安全分析）** 两个方向，各 10 课。界面默认简体中文，可切换英文。课程、案例和练习统一使用英文，首次从 GitHub 读取后可离线阅读。新增课程按知识脑图节点组织，从沙箱证据和会话恢复延伸到检索重排与告警关联。[英文课程目录](docs/learn/README.md) · [桌面源码与构建指南](desktop/README.md)

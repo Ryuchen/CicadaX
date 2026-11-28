@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
 
 import 'backend/curriculum.dart';
 import 'backend/model_api.dart';
@@ -9,6 +10,7 @@ import 'l10n/generated/strings.dart';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
@@ -40,7 +42,8 @@ Future<void> main() async {
 }
 
 class WorkbenchApp extends StatelessWidget {
-  const WorkbenchApp({super.key});
+  const WorkbenchApp({super.key, this.home = const Workspace()});
+  final Widget home;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<Locale>(
     valueListenable: language,
@@ -49,12 +52,16 @@ class WorkbenchApp extends StatelessWidget {
       supportedLocales: Strings.supportedLocales,
       localizationsDelegates: [
         Strings.delegate,
+        // flutter_markdown_plus uses Flutter’s built-in Material widgets.
+        // ignore: deprecated_member_use
+        if (kIsWeb) flutter_l10n.GlobalMaterialLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
       title: 'CicadaX',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: kIsWeb ? 'MiSans' : null,
         colorScheme: ColorScheme.fromSeed(
           seedColor: teal,
           primary: teal,
@@ -89,7 +96,7 @@ class WorkbenchApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const Workspace(),
+      home: home,
     ),
   );
 }

@@ -1,3 +1,4 @@
+import 'document_text.dart';
 import 'language.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -13,10 +14,18 @@ class TutorPane extends StatefulWidget {
     required this.lesson,
     required this.controller,
     required this.openMap,
+    this.evidence,
+    this.agentMode = false,
+    this.nodeId,
+    this.showPassage,
   });
   final Lesson lesson;
   final StudyController controller;
   final VoidCallback openMap;
+  final Passage? evidence;
+  final bool agentMode;
+  final String? nodeId;
+  final void Function(Passage, [int?, int?])? showPassage;
   @override
   State<TutorPane> createState() => _TutorPaneState();
 }
@@ -54,7 +63,12 @@ class _TutorPaneState extends State<TutorPane> {
     final question = raw.trim();
     if (question.isEmpty || widget.controller.workingLesson != null) return;
     input.clear();
-    await widget.controller.ask(widget.lesson, question);
+    await widget.controller.ask(
+      widget.lesson,
+      question,
+      focus: widget.evidence,
+      nodeId: widget.nodeId,
+    );
     if (mounted) toEnd();
   }
 
@@ -65,7 +79,7 @@ class _TutorPaneState extends State<TutorPane> {
       title: Text([if (p.origin != null) p.origin!, p.title].join(" · ")),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: SelectableText(p.text, style: prose),
+        child: DocumentText(p.text, baseUrl: p.url),
       ),
       actions: [
         if (p.url != null)
@@ -86,49 +100,84 @@ class _TutorPaneState extends State<TutorPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(19, 20, 15, 16),
-            child: Row(
-              children: [
-                const WingMark(size: 26, color: teal),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    widget.lesson.isResearch
-                        ? tr.evidenceTutor
-                        : tr.lessonTutor,
-                    style: TextStyle(
-                      color: ink,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18,
+          if (!widget.agentMode)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(19, 20, 15, 16),
+              child: Row(
+                children: [
+                  const WingMark(size: 26, color: teal),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      widget.lesson.isResearch
+                          ? tr.evidenceTutor
+                          : tr.lessonTutor,
+                      style: TextStyle(
+                        color: ink,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 18,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: tr.viewMap,
-                  icon: const Icon(Icons.account_tree_outlined, size: 18),
-                  onPressed: widget.openMap,
-                ),
-                IconButton(
-                  tooltip: tr.startThread,
-                  icon: const Icon(Icons.add, size: 18),
-                  onPressed: () =>
-                      widget.controller.select(widget.lesson.id, null),
-                ),
-              ],
+                  IconButton(
+                    tooltip: tr.viewMap,
+                    icon: const Icon(Icons.account_tree_outlined, size: 18),
+                    onPressed: widget.openMap,
+                  ),
+                  IconButton(
+                    tooltip: tr.startThread,
+                    icon: const Icon(Icons.add, size: 18),
+                    onPressed: () =>
+                        widget.controller.select(widget.lesson.id, null),
+                  ),
+                ],
+              ),
             ),
-          ),
+          if (widget.evidence case final p?)
+            InkWell(
+              onTap: () => widget.showPassage?.call(p),
+              child: Container(
+                color: const Color(0xffffe8ae),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.format_quote, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        p.text.replaceAll(RegExp(r'\s+'), ' ').trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: ink,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const Divider(height: 1, color: line),
           Expanded(
             child: ListView(
               controller: scroll,
               padding: const EdgeInsets.all(19),
               children: [
-                if (history.isEmpty && pending == null) ...[
+                if (history.isEmpty && pending == null && widget.agentMode)
+                  Text(tr.agentEmpty, style: const TextStyle(color: muted)),
+                if (history.isEmpty &&
+                    pending == null &&
+                    !widget.agentMode) ...[
                   Text(tr.askPrompt, style: heading(27)),
                   const SizedBox(height: 10),
                   Text(
-                    tr.studyIntro(widget.lesson.title),
+                    tr.studyIntro(
+                      widget.evidence?.title ?? widget.lesson.title,
+                    ),
                     style: const TextStyle(color: muted, height: 1.5),
                   ),
                   const SizedBox(height: 21),
@@ -173,14 +222,17 @@ class _TutorPaneState extends State<TutorPane> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SelectableText(
-                    turn.reply.text,
-                    style: const TextStyle(
-                      color: ink,
-                      fontSize: 14,
-                      height: 1.5,
+                  if (widget.agentMode)
+                    DocumentText(turn.reply.text, baseUrl: turn.evidence?.url)
+                  else
+                    SelectableText(
+                      turn.reply.text,
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 14,
+                        height: 1.5,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 12),
                   Text(
                     turn.reply.generated
@@ -198,7 +250,9 @@ class _TutorPaneState extends State<TutorPane> {
                       child: TextButton.icon(
                         icon: const Icon(Icons.menu_book_outlined, size: 14),
                         label: Text('[S${i + 1}] ${p.title}'),
-                        onPressed: () => passage(p),
+                        onPressed: () => widget.showPassage != null
+                            ? widget.showPassage!(p, turn.id, i)
+                            : passage(p),
                       ),
                     ),
                   Wrap(

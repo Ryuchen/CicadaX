@@ -1,0 +1,837 @@
+import 'document_text.dart';
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'backend/curriculum.dart';
+import 'backend/model_api.dart';
+import 'backend/workbench.dart';
+import 'browser/data.dart';
+import 'browser/floating_window.dart';
+import 'browser/platform.dart';
+import 'browser/study_coach.dart';
+import 'knowledge_graph.dart';
+import 'knowledge_map.dart';
+import 'language.dart';
+import 'main.dart' show WorkbenchApp;
+import 'reader.dart';
+import 'settings_page.dart';
+import 'source_links.dart';
+import 'study_controller.dart';
+import 'tutor_pane.dart';
+import 'topic_research_page.dart';
+import 'visuals.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  language.value = Locale(readPreference('language') == 'en' ? 'en' : 'zh');
+  try {
+    final bytes = await http
+        .readBytes(Uri.base.resolve('fonts/MiSans-Regular.ttf'))
+        .timeout(const Duration(seconds: 15));
+    await (FontLoader(
+      'MiSans',
+    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+  } catch (_) {
+    /* Keep the system font available if the local asset cannot load. */
+  }
+  runApp(const WorkbenchApp(home: WebWorkspace()));
+}
+
+enum _Panel { history, agent, content, settings }
+
+class WebWorkspace extends StatefulWidget {
+  const WebWorkspace({super.key});
+  @override
+  State<WebWorkspace> createState() => _WebWorkspaceState();
+}
+
+class _WebWorkspaceState extends State<WebWorkspace> {
+  final canvas = GlobalKey<KnowledgeMapState>();
+  final store = BrowserStudyStore(), tutor = LocalTutor();
+  late final session = StudyController(store, tutor);
+  late Future<void> ready;
+  late List<Lesson> courses;
+  final weekly = BrowserWeeks(), documents = BrowserDocs();
+  final stack = <_Panel>[];
+  final layouts = {for (final p in _Panel.values) p: WindowLayout()};
+  String? agentNode, restoreNode;
+  int jumpSerial = 0;
+  Map readMap(String key) {
+    try {
+      final v = jsonDecode(readPreference(key) ?? '{}');
+      return v is Map ? v : {};
+    } on FormatException {
+      return {};
+    }
+  }
+
+  void saveLayout() => writePreference(
+    'windows',
+    jsonEncode({
+      'order': [for (final p in stack) p.name],
+      'historyTab': showHistory,
+      'frames': {for (final e in layouts.entries) e.key.name: e.value.toJson()},
+    }),
+  );
+  void saveContext() => writePreference(
+    'deskContext',
+    jsonEncode({
+      'node': selected?.id,
+      'lesson': conversation.id,
+      'agentNode': agentNode,
+      'focus': focus?.toJson(),
+    }),
+  );
+
+  final general = EvidenceStudy('wiki|workspace', 'CicadaX', []);
+  late Lesson conversation = Lesson.evidence(general);
+  Passage? focus;
+  KnowledgeNode? selected;
+  List<KnowledgeNode> neighbors = [];
+  int revision = 0;
+  bool readingWeek = false;
+  @override
+  void initState() {
+    super.initState();
+    language.addListener(languageChanged);
+    ready = load();
+  }
+
+  void languageChanged() {
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) syncSelection();
+    });
+  }
+
+  void syncSelection() {
+    restoreSelection();
+    final map = canvas.currentState, id = selected?.id;
+    if (map == null || id == null) return;
+    final current = map.graph.nodes[id];
+    if (current != null) {
+      setState(() {
+        selected = current;
+        neighbors = map.relatedTo(id);
+      });
+    }
+  }
+
+  Future<void> load() async {
+    await store.load();
+    courses = Curriculum.parse(await data('catalog'));
+    tutor.knowledge
+      ..courses = courses
+      ..saved = store.researchStudies
+      ..rebuild();
+    tutor.profile = (await ModelSettings.read()).active;
+    final state = readMap('windows'), ctx = readMap('deskContext');
+    showHistory = state['historyTab'] == true;
+    if (state['frames'] case final Map frames) {
+      for (final p in _Panel.values) {
+        layouts[p]!.restore(frames[p.name]);
+      }
+    }
+    if (state['order'] case final List order) {
+      stack.clear();
+      for (final name in order) {
+        final p = _Panel.values.where((p) => p.name == name).firstOrNull;
+        if (p != null && !stack.contains(p)) stack.add(p);
+      }
+    } else {
+      stack.addAll([_Panel.history, _Panel.content, _Panel.agent]);
+    }
+    conversation =
+        lookup(ctx['lesson'] as String? ?? general.id) ??
+        Lesson.evidence(general);
+    agentNode = ctx['agentNode'] as String?;
+    restoreNode = ctx['node'] as String?;
+    if (ctx['focus'] case final Json p) {
+      focus = Passage.fromJson(p);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) restoreSelection();
+    });
+    session.addListener(studyChanged);
+  }
+
+  void studyChanged() {
+    if (store.graphs[general.id]?.turns.isNotEmpty == true &&
+        !store.researchStudies.containsKey(general.id)) {
+      store.researchStudies[general.id] = general;
+      tutor.knowledge.rebuild();
+    }
+    if (mounted) setState(() => revision++);
+  }
+
+  @override
+  void dispose() {
+    language.removeListener(languageChanged);
+    session.removeListener(studyChanged);
+    session.dispose();
+    super.dispose();
+  }
+
+  void restoreSelection() {
+    final map = canvas.currentState, id = restoreNode;
+    if (map == null || id == null) return;
+    final n = map.graph.nodes[id];
+    if (n != null) {
+      setState(() {
+        selected = n;
+        neighbors = map.relatedTo(id);
+        restoreNode = null;
+      });
+    }
+  }
+
+  void raise(_Panel panel, {bool expand = false}) {
+    final frame = layouts[panel]!;
+    if (stack.lastOrNull == panel && (!expand || !frame.folded)) return;
+    setState(() {
+      stack.remove(panel);
+      stack.add(panel);
+      if (expand) frame.folded = false;
+    });
+    saveLayout();
+  }
+
+  void close(_Panel panel) {
+    setState(() => stack.remove(panel));
+    saveLayout();
+  }
+
+  void toggle(_Panel p) => stack.lastOrNull == p && !layouts[p]!.folded
+      ? close(p)
+      : raise(p, expand: true);
+  String title(_Panel p) => switch (p) {
+    _Panel.history => tr.studyCoach,
+    _Panel.agent => tr.agentChat,
+    _Panel.content => selected?.label ?? tr.knowledgeMap,
+    _Panel.settings => tr.settings,
+  };
+  void inspect(KnowledgeNode n, List<KnowledgeNode> related) {
+    setState(() {
+      selected = n;
+      restoreNode = null;
+      readingWeek = false;
+      neighbors = related;
+    });
+    raise(_Panel.content, expand: true);
+    saveContext();
+  }
+
+  Future<void> discuss(Lesson l, [Passage? p, String? origin]) async {
+    if (l.isResearch) {
+      store.researchStudies.putIfAbsent(
+        l.id,
+        () => EvidenceStudy(l.id, l.title, l.sections),
+      );
+      tutor.knowledge.rebuild();
+      unawaited(session.save());
+    }
+    setState(() {
+      conversation = l;
+      focus = p;
+      agentNode =
+          origin ??
+          (p == null ? null : canvas.currentState?.graph.passageNode(l, p)) ??
+          selected?.id;
+      revision++;
+    });
+    raise(_Panel.agent, expand: true);
+    saveContext();
+  }
+
+  void source(Passage p, [int? turnId, int? index]) {
+    final map = canvas.currentState;
+    final archived =
+        '${conversation.isResearch ? 'study' : 'lesson'}/${conversation.id}/turn/$turnId/source/$index';
+    final id = turnId != null && map?.graph.nodes.containsKey(archived) == true
+        ? archived
+        : map?.graph.passageNode(conversation, p);
+    if (id != null) {
+      map!.locate(id);
+      return;
+    }
+    inspect(
+      KnowledgeNode(
+        agentNode ?? 'quote',
+        p.title,
+        NodeKind.passage,
+        body: p.text,
+        url: p.url,
+        focus: p,
+        lesson: conversation,
+      ),
+      [],
+    );
+  }
+
+  Future<void> fromNode(KnowledgeNode n) async {
+    if (n.turn case final id?) {
+      await session.select(n.lesson!.id, id);
+    }
+    if (!mounted) return;
+    final reading = canvas.currentState?.graph.reading(n);
+    final passage = reading?.$2;
+    final lesson =
+        n.lesson ??
+        Lesson.evidence(
+          EvidenceStudy('wiki|canvas|${n.id}', n.label, [?passage]),
+        );
+    await discuss(lesson, passage, n.id);
+  }
+
+  Future<void> jumpToTurn(
+    Lesson lesson,
+    StudyTurn turn, {
+    required bool resume,
+  }) async {
+    final map = canvas.currentState;
+    if (map == null) return;
+    final serial = ++jumpSerial;
+    final source = turn.evidence ?? turn.reply.passages.firstOrNull;
+    final origin = turn.nodeId;
+    final match = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
+        .firstMatch(origin ?? '');
+    if (origin != null &&
+        !map.graph.nodes.containsKey(origin) &&
+        match != null) {
+      await map.loadWeek(match[1]!);
+    }
+    if (!mounted || serial != jumpSerial) return;
+    // Older turns have no origin ID; resolve their saved passage, then the turn snapshot.
+    final turnNode =
+        '${lesson.isResearch ? 'study' : 'lesson'}/${lesson.id}/turn/${turn.id}';
+    final candidates = [
+      ?origin,
+      if (source != null) ?map.graph.passageNode(lesson, source),
+      if (source != null) '$turnNode/source/0',
+      turnNode,
+    ];
+    final target = candidates.where(map.graph.nodes.containsKey).firstOrNull;
+    if (target != null) {
+      map.locate(target);
+    }
+    if (origin != null && target != origin) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.archivedNode)));
+    }
+    if (resume) {
+      await session.select(lesson.id, turn.id);
+      if (mounted && serial == jumpSerial) {
+        await discuss(lesson, source, origin ?? target);
+      }
+    }
+  }
+
+  Lesson? lookup(String id) {
+    if (id == general.id) return Lesson.evidence(general);
+    final study = store.researchStudies[id];
+    return study == null
+        ? courses.where((l) => l.id == id).firstOrNull
+        : Lesson.evidence(study);
+  }
+
+  Future<void> note(Lesson l) async {
+    var value = store.notes[l.id] ?? '';
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr.lessonNote),
+        content: TextFormField(
+          initialValue: value,
+          maxLines: 5,
+          onChanged: (s) => value = s,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, value),
+            child: Text(tr.saveNote),
+          ),
+        ],
+      ),
+    );
+    if (text == null || !mounted) return;
+    setState(() {
+      if (text.trim().isEmpty) {
+        store.notes.remove(l.id);
+      } else {
+        store.notes[l.id] = text;
+      }
+      revision++;
+    });
+    await session.save();
+  }
+
+  Widget content() {
+    final n = selected;
+    if (n == null) {
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Text(tr.knowledgeMap, style: heading(24)),
+          const SizedBox(height: 12),
+          for (final track in courses.map((l) => l.track).toSet())
+            ListTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: Text(track),
+              onTap: () => canvas.currentState?.locate('track/$track'),
+            ),
+          for (final item in [
+            ('weeks', tr.weeklyResearch),
+            ('docs', tr.canvasLibrary),
+          ])
+            ListTile(
+              title: Text(item.$2),
+              onTap: () => canvas.currentState?.locate(item.$1),
+            ),
+        ],
+      );
+    }
+    final l = n.lesson;
+    final reading = canvas.currentState?.graph.reading(n);
+    if (readingWeek && n.topic != null) {
+      final (track, topic) = n.topic!;
+      return TopicResearchPage(
+        key: ValueKey((track, topic, n.week)),
+        track: track,
+        topic: topic,
+        initialWeek: n.week,
+        weeklySource: weekly,
+        indexReport: (r) => r.indexPapers(tutor.knowledge),
+        lessons: courses
+            .where((l) => l.track == track && l.concepts.contains(topic))
+            .toList(),
+        readLesson: (l) => canvas.currentState?.locate('lesson/${l.id}'),
+        related: () => setState(() => readingWeek = false),
+        discuss: (s) {
+          final parts = s.id.split('|');
+          final id = parts.length == 7
+              ? 'week/${parts[1]}/${parts[4]}/${parts[5]}/${parts[6]}'
+              : n.id;
+          return discuss(Lesson.evidence(s), s.passages.firstOrNull, id);
+        },
+      );
+    }
+    if (n.kind == NodeKind.lesson && l != null && !l.isResearch) {
+      final i = courses.indexWhere((a) => a.id == l.id);
+      return Reader(
+        key: ValueKey(l.id),
+        lesson: l,
+        index: i,
+        done: store.completed.contains(l.id),
+        onComplete: () {
+          setState(() {
+            if (!store.completed.remove(l.id)) store.completed.add(l.id);
+            revision++;
+          });
+          session.save();
+        },
+        onNote: () => note(l),
+        onNext: i + 1 < courses.length
+            ? () => canvas.currentState?.locate('lesson/${courses[i + 1].id}')
+            : null,
+        discuss: (p) => discuss(l, p),
+        openConcept: (c) => canvas.currentState?.locate('track/${l.track}/$c'),
+      );
+    }
+    final actions = Wrap(
+      spacing: 6,
+      children: [
+        if (n.topic != null)
+          TextButton.icon(
+            onPressed: () => setState(() => readingWeek = true),
+            icon: const Icon(Icons.date_range, size: 16),
+            label: Text(tr.weeklyResearch),
+          ),
+        if (n.url != null)
+          TextButton.icon(
+            onPressed: () => openStudySource(context, n.url!),
+            icon: const Icon(Icons.north_east, size: 16),
+            label: Text(tr.openOriginal),
+          ),
+        FilledButton.tonalIcon(
+          onPressed: () => fromNode(n),
+          icon: const Icon(Icons.forum_outlined, size: 16),
+          label: Text(n.turn == null ? tr.askAgent : tr.openAnswer),
+        ),
+      ],
+    );
+    final readingPane = ListView(
+      key: ValueKey(n.id),
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (!n.body.trimLeft().startsWith('# ${n.label}\n'))
+          Text(n.label, style: heading(24)),
+        if (n.body.isEmpty && reading != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            '${tr.originalExcerpt} · ${reading.$2.title}',
+            style: const TextStyle(fontSize: 12, color: muted),
+          ),
+          const SizedBox(height: 6),
+          DocumentText(reading.$2.text, baseUrl: reading.$2.url ?? n.url),
+        ],
+        if (n.body.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          DocumentText(n.body, baseUrl: n.url),
+        ],
+        for (final child in neighbors)
+          ListTile(
+            dense: true,
+            title: Text(child.label),
+            trailing: const Icon(Icons.chevron_right, size: 16),
+            onTap: () => canvas.currentState?.locate(child.id),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 7, 12, 5),
+          child: actions,
+        ),
+        const Divider(height: 1, color: line),
+        Expanded(child: readingPane),
+      ],
+    );
+  }
+
+  bool pinsOnly = false, showHistory = false;
+
+  void leftTab(bool history) {
+    setState(() => showHistory = history);
+    raise(_Panel.history, expand: true);
+    saveLayout();
+  }
+
+  Widget coachDesk() {
+    final next =
+        courses.where((l) => !store.completed.contains(l.id)).firstOrNull ??
+        courses.first;
+    final n = selected;
+    final passage = n == null
+        ? next.sections.firstOrNull
+        : canvas.currentState?.graph.reading(n)?.$2;
+    final lesson = n == null
+        ? next
+        : n.lesson ??
+              Lesson.evidence(
+                EvidenceStudy('wiki|canvas|${n.id}', n.label, [?passage]),
+              );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: false, label: Text(tr.coachGuide)),
+              ButtonSegment(value: true, label: Text(tr.coachHistory)),
+            ],
+            selected: {showHistory},
+            onSelectionChanged: (value) => leftTab(value.single),
+          ),
+        ),
+        const Divider(height: 1, color: line),
+        Expanded(
+          child: IndexedStack(
+            index: showHistory ? 1 : 0,
+            sizing: StackFit.expand,
+            children: [
+              StudyCoach(
+                key: ValueKey((
+                  n?.id,
+                  lesson.id,
+                  passage?.text,
+                  language.value.languageCode,
+                )),
+                lesson: lesson,
+                evidence: passage,
+                engine: tutor,
+                suggestedLesson: next,
+                openLesson: (l) =>
+                    canvas.currentState?.locate('lesson/${l.id}'),
+              ),
+              history(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget history() {
+    final groups = [
+      for (final e in store.graphs.entries)
+        if (e.value.turns.isNotEmpty && lookup(e.key) != null) e,
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        OutlinedButton.icon(
+          onPressed: () {
+            session.select(conversation.id, null);
+            raise(_Panel.agent, expand: true);
+          },
+          icon: const Icon(Icons.add),
+          label: Text(tr.startThread),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilterChip(
+            selected: pinsOnly,
+            label: Text(tr.notebook),
+            avatar: const Icon(Icons.bookmark_outline, size: 16),
+            onSelected: (v) => setState(() => pinsOnly = v),
+          ),
+        ),
+        if (pinsOnly)
+          for (final l in courses.where((l) => store.notes.containsKey(l.id)))
+            ListTile(
+              leading: const Icon(Icons.edit_note),
+              title: Text(l.title),
+              subtitle: Text(
+                store.notes[l.id]!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => canvas.currentState?.locate('lesson/${l.id}/note'),
+            ),
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(tr.noTopics, style: const TextStyle(color: muted)),
+          ),
+        for (final e in groups.reversed.where(
+          (e) => !pinsOnly || e.value.turns.values.any((t) => t.pinned),
+        )) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
+            child: Text(
+              lookup(e.key)!.title,
+              style: const TextStyle(color: teal, fontWeight: FontWeight.w600),
+            ),
+          ),
+          for (final t in e.value.turns.values.toList().reversed.where(
+            (t) => !pinsOnly || t.pinned,
+          ))
+            ListTile(
+              dense: true,
+              leading: Icon(
+                t.pinned
+                    ? Icons.bookmark
+                    : t.parent == null
+                    ? Icons.chat_bubble_outline
+                    : Icons.call_split,
+                size: 16,
+              ),
+              title: Text(
+                t.question,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                tooltip: tr.locateNode,
+                icon: const Icon(Icons.my_location, size: 17),
+                onPressed: () => jumpToTurn(lookup(e.key)!, t, resume: false),
+              ),
+              onTap: () => jumpToTurn(lookup(e.key)!, t, resume: true),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget panel(_Panel p) => switch (p) {
+    _Panel.content => content(),
+    _Panel.history => coachDesk(),
+    _Panel.settings => SettingsPage(engine: tutor),
+    _Panel.agent => TutorPane(
+      key: ValueKey(conversation.id),
+      lesson: conversation,
+      controller: session,
+      openMap: () => leftTab(true),
+      agentMode: true,
+      evidence: focus,
+      nodeId: agentNode,
+      showPassage: source,
+    ),
+  };
+  Widget bar() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SizedBox(width: 14),
+      const WingMark(size: 28, color: teal),
+      const SizedBox(width: 6),
+      const Text(
+        'CicadaX',
+        style: TextStyle(
+          fontFamily: "MiSans",
+          fontSize: 25,
+          fontWeight: FontWeight.w700,
+          color: ink,
+        ),
+      ),
+      const SizedBox(width: 12),
+      for (final item in [
+        (_Panel.history, Icons.school_outlined),
+        (_Panel.settings, Icons.tune),
+      ])
+        IconButton(
+          tooltip: title(item.$1),
+          isSelected: stack.contains(item.$1),
+          onPressed: () => toggle(item.$1),
+          icon: Icon(item.$2, size: 19),
+        ),
+      PopupMenuButton<String>(
+        tooltip: tr.interfaceLanguage,
+        icon: const Icon(Icons.translate, size: 19),
+        initialValue: language.value.languageCode,
+        onSelected: (code) => changeLanguage(null, Locale(code)),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'zh', child: Text('简体中文')),
+          PopupMenuItem(value: 'en', child: Text('English')),
+        ],
+      ),
+      const SizedBox(width: 4),
+    ],
+  );
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: FutureBuilder<void>(
+      future: ready,
+      builder: (_, snap) {
+        if (snap.hasError) {
+          return Center(
+            child: TextButton(
+              onPressed: () => setState(() => ready = load()),
+              child: Text(tr.webLoadFailed),
+            ),
+          );
+        }
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (stack.isNotEmpty) close(stack.last);
+            },
+          },
+          child: Focus(
+            autofocus: true,
+            child: LayoutBuilder(
+              builder: (_, box) => Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned.fill(
+                    child: KnowledgeMap(
+                      key: canvas,
+                      index: tutor.knowledge,
+                      store: store,
+                      save: session.save,
+                      revision: revision,
+                      open: discuss,
+                      busy: session.workingLesson != null,
+                      initialQuery: '',
+                      weeklySource: weekly,
+                      documentSource: documents,
+                      topBar: bar(),
+                      inspectNode: inspect,
+                      onSourcesChanged: syncSelection,
+                      openTopic: (t, c, [w]) =>
+                          canvas.currentState?.locate('track/$t/$c'),
+                      openTurn: (l, id) {
+                        session.select(l.id, id);
+                        discuss(l);
+                      },
+                    ),
+                  ),
+                  if (!stack.contains(_Panel.content))
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * .34,
+                        ),
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => raise(_Panel.content, expand: true),
+                          icon: const Icon(Icons.menu_book_outlined, size: 16),
+                          label: Text(
+                            title(_Panel.content),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (!stack.contains(_Panel.agent))
+                    Positioned(
+                      bottom: 12,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: FilledButton.icon(
+                          onPressed: () => raise(_Panel.agent, expand: true),
+                          icon: const Icon(Icons.forum_outlined, size: 18),
+                          label: Text(tr.agentChat),
+                        ),
+                      ),
+                    ),
+                  if (session.storageError != null)
+                    Positioned(
+                      top: 138,
+                      left: 12,
+                      child: Material(
+                        child: TextButton(
+                          onPressed: session.save,
+                          child: Text(session.storageError!),
+                        ),
+                      ),
+                    ),
+                  for (final p in stack)
+                    FloatingWindow(
+                      key: ValueKey(p),
+                      title: title(p),
+                      viewport: box.biggest,
+                      layout: layouts[p]!,
+                      persist: saveLayout,
+                      size: switch (p) {
+                        _Panel.history => const Size(300, 425),
+                        _Panel.agent => const Size(560, 300),
+                        _Panel.content => const Size(374, 605),
+                        _Panel.settings => const Size(580, 604),
+                      },
+                      side: switch (p) {
+                        _Panel.history => WindowSide.left,
+                        _Panel.content => WindowSide.right,
+                        _ => WindowSide.center,
+                      },
+                      close: () => close(p),
+                      raise: () => raise(p),
+                      child: panel(p),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}

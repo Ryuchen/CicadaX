@@ -7,18 +7,27 @@ import 'weekly_research.dart';
 import 'workbench.dart';
 
 /// Fetch tracked Markdown by blob revision. Keep the last readable copy offline.
-class RepositoryDocs {
+abstract interface class DocumentSource {
+  Map<String, RepositoryDoc> get files;
+  Future<void> restore();
+  Future<void> refresh();
+  void close();
+}
+
+class RepositoryDocs implements DocumentSource {
   RepositoryDocs(Directory directory) : shelf = ResearchShelf(directory) {
     shelf.client.userAgent = 'CicadaX desktop';
   }
 
   final ResearchShelf shelf;
   bool closed = false;
+  @override
   void close() {
     closed = true;
     shelf.close();
   }
 
+  @override
   final files = <String, RepositoryDoc>{};
   static const repo = 'Ryuchen/CicadaX';
   static const cache = 'repository-docs.json';
@@ -27,6 +36,7 @@ class RepositoryDocs {
       path.endsWith('.md') &&
       !path.split('/').any((s) => s == '..' || s.isEmpty);
 
+  @override
   Future<void> restore() async {
     try {
       final json = jsonDecode(
@@ -44,6 +54,7 @@ class RepositoryDocs {
     }
   }
 
+  @override
   Future<void> refresh() async {
     final tree = jsonDecode(
       await shelf.readUrl(

@@ -1,0 +1,117 @@
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
+import 'package:material_ui/material_ui.dart';
+import 'package:web/web.dart' as web;
+
+import '../visuals.dart';
+import 'mermaid_diagram.dart';
+
+class _DiagramFence extends md.FencedCodeBlockSyntax {
+  const _DiagramFence();
+  @override
+  md.Node parse(md.BlockParser parser) {
+    final pre = super.parse(parser) as md.Element;
+    final code = pre.children!.single as md.Element;
+    if (code.attributes['class']?.toLowerCase() == 'language-mermaid') {
+      return md.Element.text('mermaid-diagram', code.textContent);
+    }
+    return pre;
+  }
+}
+
+class _DiagramBuilder extends MarkdownElementBuilder {
+  @override
+  bool isBlockElement() => true;
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final source = element.textContent.trimRight();
+    return MermaidDiagram(key: ValueKey(source), source: source);
+  }
+}
+
+class DocumentText extends StatelessWidget {
+  const DocumentText(this.data, {super.key, this.baseUrl});
+  final String data;
+  final String? baseUrl;
+
+  Uri? resolve(String? href) {
+    if (href == null || href.trim().isEmpty) return null;
+    final relative = Uri.tryParse(href);
+    if (relative == null) return null;
+    final uri = Uri.tryParse(baseUrl ?? '')?.resolveUri(relative);
+    return uri != null &&
+            uri.scheme == 'https' &&
+            uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty
+        ? uri
+        : null;
+  }
+
+  void open(Uri uri) =>
+      web.window.open(uri.toString(), '_blank', 'noopener,noreferrer');
+
+  Widget image(Uri source, String? title, String? alt) {
+    final link = resolve(source.toString());
+    final label = alt?.isNotEmpty == true ? alt! : title ?? source.path;
+    if (link == null) return Text(label);
+    final parts = link.pathSegments;
+    if (link.host == 'github.com' &&
+        parts.length > 4 &&
+        parts[2] == 'blob' &&
+        parts[0] == 'Ryuchen' &&
+        parts[1] == 'CicadaX') {
+      final raw = Uri(
+        scheme: 'https',
+        host: 'raw.githubusercontent.com',
+        pathSegments: [...parts.take(2), ...parts.skip(3)],
+      );
+      return Image.network(
+        raw.toString(),
+        semanticLabel: label,
+        errorBuilder: (_, _, _) =>
+            TextButton(onPressed: () => open(link), child: Text(label)),
+      );
+    }
+    return TextButton.icon(
+      onPressed: () => open(link),
+      icon: const Icon(Icons.image_outlined),
+      label: Text(label),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SelectionArea(
+    child: MarkdownBody(
+      data: data,
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      blockSyntaxes: const [_DiagramFence()],
+      builders: {'mermaid-diagram': _DiagramBuilder()},
+      onTapLink: (_, href, _) {
+        final link = resolve(href);
+        if (link != null) open(link);
+      },
+      imageBuilder: image,
+      styleSheet: MarkdownStyleSheet(
+        p: prose.copyWith(fontFamily: 'MiSans'),
+        a: const TextStyle(color: teal, decoration: TextDecoration.underline),
+        h1: heading(24),
+        h2: heading(21),
+        h3: heading(18),
+        tableColumnWidth: const IntrinsicColumnWidth(),
+        tableBorder: TableBorder.all(color: line),
+        codeblockDecoration: BoxDecoration(
+          color: frost,
+          border: Border.all(color: line),
+        ),
+        blockquoteDecoration: const BoxDecoration(
+          border: Border(left: BorderSide(color: teal, width: 3)),
+        ),
+      ),
+    ),
+  );
+}

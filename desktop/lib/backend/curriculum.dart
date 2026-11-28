@@ -9,7 +9,7 @@ class Curriculum {
   Curriculum(Directory directory) : shelf = ResearchShelf(directory);
   final ResearchShelf shelf;
 
-  List<Lesson> parse(String text) {
+  static List<Lesson> parse(String text) {
     final lessons = (jsonDecode(text) as List)
         .cast<Json>()
         .map(Lesson.new)

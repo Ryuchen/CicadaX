@@ -48,7 +48,12 @@ class StudyController extends ChangeNotifier {
     await save();
   }
 
-  Future<void> ask(Lesson lesson, String input, {Passage? focus}) async {
+  Future<void> ask(
+    Lesson lesson,
+    String input, {
+    Passage? focus,
+    String? nodeId,
+  }) async {
     final q = input.trim();
     if (q.isEmpty || workingLesson != null) return;
     final g = graph(lesson.id);
@@ -69,7 +74,7 @@ class StudyController extends ChangeNotifier {
       reply = TutorReply(tr.inferenceFailed, sources, false);
     }
     if (_closed) return;
-    g.append(anchor, q, reply);
+    g.append(anchor, q, reply, nodeId: nodeId, evidence: focus);
     workingLesson = null;
     workingQuestion = null;
     workingParent = null;

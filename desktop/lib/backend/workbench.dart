@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../language.dart';
 import 'model_api.dart';
@@ -83,8 +84,10 @@ class Lesson {
 
 /// Serializes local learning records and replaces the file only after a complete write.
 class StudyStore {
-  StudyStore(this.directory);
-  final Directory directory;
+  StudyStore(Directory directory) : _directory = directory;
+  StudyStore.memory() : _directory = null;
+  final Directory? _directory;
+  Directory get directory => _directory!;
   final Set<String> completed = {};
   final Map<String, String> notes = {};
   final graphs = <String, StudyGraph>{};
@@ -106,6 +109,10 @@ class StudyStore {
     await directory.create(recursive: true);
     if (!await _file.exists()) return;
     final data = jsonDecode(await _file.readAsString()) as Json;
+    restore(data);
+  }
+
+  void restore(Json data) {
     if (![1, 2].contains(data['version'] ?? 1)) {
       throw const FormatException('Unsupported study file version');
     }
@@ -144,29 +151,31 @@ class StudyStore {
     lastLesson = data['lastLesson'] as String?;
   }
 
+  Json snapshot() => {
+    'version': 2,
+    'canvas': {
+      'links': {for (final e in canvasLinks.entries) e.key: e.value.toList()},
+      'expanded': canvasExpanded.toList(),
+      'positions': {
+        for (final e in canvasPositions.entries)
+          e.key: [e.value.$1, e.value.$2],
+      },
+      if (canvasCamera case final camera?)
+        'camera': [camera.$1, camera.$2, camera.$3],
+    },
+    'graphs': {
+      for (final entry in graphs.entries) entry.key: entry.value.toJson(),
+    },
+    'researchStudies': [
+      for (final study in researchStudies.values) study.toJson(),
+    ],
+    'lastLesson': lastLesson,
+    'completed': completed.toList(),
+    'notes': notes,
+  };
+
   Future<void> save() {
-    final contents = jsonEncode({
-      'version': 2,
-      'canvas': {
-        'links': {for (final e in canvasLinks.entries) e.key: e.value.toList()},
-        'expanded': canvasExpanded.toList(),
-        'positions': {
-          for (final e in canvasPositions.entries)
-            e.key: [e.value.$1, e.value.$2],
-        },
-        if (canvasCamera case final camera?)
-          'camera': [camera.$1, camera.$2, camera.$3],
-      },
-      'graphs': {
-        for (final entry in graphs.entries) entry.key: entry.value.toJson(),
-      },
-      'researchStudies': [
-        for (final study in researchStudies.values) study.toJson(),
-      ],
-      'lastLesson': lastLesson,
-      'completed': completed.toList(),
-      'notes': notes,
-    });
+    final contents = jsonEncode(snapshot());
     final write = _pending.then((_) async {
       final temp = File('${_file.path}.tmp');
       await temp.writeAsString(contents, flush: true);
@@ -197,6 +206,7 @@ class LocalTutor {
       : tr.offlineLookup;
 
   Future<void> initialize() async {
+    if (kIsWeb) return;
     installed =
         await channel.invokeMethod<bool>(
           'tutorAvailable',

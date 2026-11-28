@@ -196,10 +196,18 @@ class CaseEvidence {
   }
 }
 
-class ResearchShelf {
+abstract interface class WeeklySource {
+  Future<List<String>> cachedWeeks();
+  Future<List<String>> weeks();
+  Future<WeeklyReport> report(String week, {required bool online});
+  void close();
+}
+
+class ResearchShelf implements WeeklySource {
   ResearchShelf(this.directory);
   final Directory directory;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  @override
   void close() => client.close(force: true);
   Future<String> readUrl(String url, int maxBytes) async {
     final req = await client
@@ -233,6 +241,7 @@ class ResearchShelf {
     }
   }
 
+  @override
   Future<List<String>> weeks() async {
     final index = await readUrl('$archiveRoot/AgentHarm-Weekly.md', 2 << 20);
     final weeks =
@@ -250,6 +259,7 @@ class ResearchShelf {
     return weeks;
   }
 
+  @override
   Future<List<String>> cachedWeeks() async {
     try {
       return (jsonDecode(
@@ -260,6 +270,7 @@ class ResearchShelf {
     }
   }
 
+  @override
   Future<WeeklyReport> report(String week, {required bool online}) async {
     if (!weekPattern.hasMatch(week)) {
       throw const FormatException('Invalid week');

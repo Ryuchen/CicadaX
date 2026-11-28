@@ -175,7 +175,13 @@ class KnowledgeGraph {
       final doc = docs[path]!, id = 'doc/$path';
       final anchor = put(
         library,
-        KnowledgeNode(id, doc.title, NodeKind.lesson, url: doc.url),
+        KnowledgeNode(
+          id,
+          doc.title,
+          NodeKind.lesson,
+          url: doc.url,
+          body: doc.text,
+        ),
       );
       if (path == 'docs/security/README.md') {
         nodes['track/Security for AI']?.children.add(anchor);
@@ -286,16 +292,6 @@ class KnowledgeGraph {
       KnowledgeNode('$w/papers', tr.papers, NodeKind.archive),
     );
     for (final entry in r.papers.entries) {
-      final id = put(
-        papers,
-        KnowledgeNode(
-          '$w/paper/${entry.key}',
-          entry.value['title'],
-          NodeKind.paper,
-          url: entry.value['url'],
-          body: entry.key,
-        ),
-      );
       final notes = [
         for (final n in (entry.value['core'] as Json).entries)
           Passage(
@@ -309,6 +305,17 @@ class KnowledgeGraph {
           'wiki|${r.week}|${r.stamp}|paper|${entry.key}',
           entry.value['title'],
           notes,
+        ),
+      );
+      final id = put(
+        papers,
+        KnowledgeNode(
+          '$w/paper/${entry.key}',
+          entry.value['title'],
+          NodeKind.paper,
+          url: entry.value['url'],
+          body: notes.map((p) => p.text).join('\n\n'),
+          lesson: l,
         ),
       );
       addPassages(id, l, notes);
@@ -478,6 +485,33 @@ class KnowledgeGraph {
         nodes[source]!.children.add('$w/paper/${item.paperId}');
       }
     }
+  }
+
+  /// A folder has no authored body. Show its first available reading with attribution.
+  (String, Passage)? reading(KnowledgeNode start) {
+    final queue = [start], seen = {start.id};
+    for (var i = 0; i < queue.length; i++) {
+      final n = queue[i];
+      if (n.focus case final p?) return (n.id, p);
+      if (n.body.trim().isNotEmpty) {
+        return (n.id, Passage(n.label, n.body, n.url));
+      }
+      for (final id in n.children) {
+        if (seen.add(id) && nodes[id] != null) queue.add(nodes[id]!);
+      }
+    }
+    return null;
+  }
+
+  String? passageNode(Lesson lesson, Passage p) {
+    for (final n in nodes.values) {
+      if (n.lesson?.id == lesson.id &&
+          n.focus?.text == p.text &&
+          n.focus?.url == p.url) {
+        return n.id;
+      }
+    }
+    return null;
   }
 
   List<String> path(String target) {

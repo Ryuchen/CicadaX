@@ -8,12 +8,16 @@ class StudyTurn {
     this.question,
     this.reply, {
     this.pinned = false,
+    this.nodeId,
+    this.evidence,
   });
   final int id;
   final int? parent;
   final String question;
   final TutorReply reply;
   bool pinned;
+  final String? nodeId;
+  final Passage? evidence;
   Json toJson() => {
     'id': id,
     'parent': parent,
@@ -21,6 +25,8 @@ class StudyTurn {
     'answer': reply.text,
     'generated': reply.generated,
     'pinned': pinned,
+    if (nodeId != null) 'node': nodeId,
+    if (evidence != null) 'evidence': evidence!.toJson(),
     'passages': [for (final p in reply.passages) p.toJson()],
   };
   factory StudyTurn.fromJson(Json data) => StudyTurn(
@@ -31,6 +37,10 @@ class StudyTurn {
       for (final p in data['passages']) Passage.fromJson(p),
     ], data['generated']),
     pinned: data['pinned'] ?? false,
+    nodeId: data['node'] as String?,
+    evidence: data['evidence'] is Json
+        ? Passage.fromJson(data['evidence'])
+        : null,
   );
 }
 
@@ -50,11 +60,24 @@ class StudyGraph {
     return result.reversed.toList();
   }
 
-  StudyTurn append(int? parent, String question, TutorReply reply) {
+  StudyTurn append(
+    int? parent,
+    String question,
+    TutorReply reply, {
+    String? nodeId,
+    Passage? evidence,
+  }) {
     if (parent != null && !turns.containsKey(parent)) {
       throw StateError('Unknown branch point');
     }
-    final turn = StudyTurn(_nextId++, parent, question, reply);
+    final turn = StudyTurn(
+      _nextId++,
+      parent,
+      question,
+      reply,
+      nodeId: nodeId,
+      evidence: evidence,
+    );
     turns[turn.id] = turn;
     if (cursor == parent) cursor = turn.id;
     return turn;

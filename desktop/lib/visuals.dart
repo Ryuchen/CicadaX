@@ -1,12 +1,13 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
-const ink = Color(0xff183838);
-const ocean = Color(0xff113f43);
-const teal = Color(0xff09645f);
-const paper = Color(0xfffcfcf8);
-const muted = Color(0xff506763);
-const line = Color(0xffd6e1da);
-const frost = Color(0xffedf4ee);
+const ink = kIsWeb ? Color(0xff3a322c) : Color(0xff183838);
+const ocean = kIsWeb ? Color(0xff374a43) : Color(0xff113f43);
+const teal = kIsWeb ? Color(0xff365f54) : Color(0xff09645f);
+const paper = kIsWeb ? Color(0xfffffaea) : Color(0xfffcfcf8);
+const muted = kIsWeb ? Color(0xff655d50) : Color(0xff506763);
+const line = kIsWeb ? Color(0xffcabda6) : Color(0xffd6e1da);
+const frost = kIsWeb ? Color(0xfff6efd9) : Color(0xffedf4ee);
 
 class WingMark extends StatelessWidget {
   const WingMark({
@@ -179,7 +180,7 @@ class DeskNotice extends StatelessWidget {
 }
 
 TextStyle heading(double size) => TextStyle(
-  fontFamily: 'Georgia',
+  fontFamily: kIsWeb ? 'MiSans' : 'Georgia',
   fontSize: size,
   color: ink,
   height: 1.13,
