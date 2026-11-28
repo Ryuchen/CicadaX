@@ -1,0 +1,53 @@
+name: Publish research to Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/research/**'
+      - '.github/scripts/publish_research.py'
+      - '.github/workflows/research-wiki.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-research-wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Publish research pages and navigation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git --hostname github.com
+          wiki="$RUNNER_TEMP/research-wiki"
+          git clone --quiet "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.wiki.git" "$wiki"
+          git -C "$wiki" config user.name 'github-actions[bot]'
+          git -C "$wiki" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            python3 .github/scripts/publish_research.py "$wiki"
+            git -C "$wiki" add -- '*.md'
+            if git -C "$wiki" diff --cached --quiet; then
+              echo 'Wiki is up to date.'
+              exit 0
+            fi
+            git -C "$wiki" commit -m "Sync research from $(git rev-parse --short HEAD)"
+            if git -C "$wiki" push origin HEAD; then exit 0; fi
+            # Rebuild on top of concurrent Wiki edits in this disposable clone.
+            git -C "$wiki" fetch origin
+            git -C "$wiki" reset --hard '@{upstream}'
+          done
+          exit 1
