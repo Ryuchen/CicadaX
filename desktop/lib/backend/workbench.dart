@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../language.dart';
 import 'model_api.dart';
+import 'web_clip.dart';
 
 part 'study_graph.dart';
 part 'agent_request.dart';
@@ -66,10 +67,14 @@ class Lesson {
   Lesson.evidence(EvidenceStudy study)
     : id = study.id,
       title = study.title,
-      track = 'Weekly research',
+      track = study.id.startsWith('wiki|web|')
+          ? tr.deskWebResearch
+          : 'Weekly research',
       concepts = const [],
       lead = '',
-      source = 'GitHub Wiki',
+      source = study.id.startsWith('wiki|web|')
+          ? study.passages.firstOrNull?.origin ?? tr.deskWebResearch
+          : 'GitHub Wiki',
       scenario = '',
       question = '',
       correct = 0,
@@ -87,12 +92,18 @@ class Lesson {
 /// Serializes local learning records and replaces the file only after a complete write.
 class CanvasView {
   CanvasView(Iterable<String> initial) : expanded = initial.toSet();
+  static const cardWidth = 296.0, cardHeight = 156.0;
+  static const columnPitch = cardWidth + 68, rowPitch = cardHeight + 28;
   final Set<String> expanded;
   final positions = <String, (double, double)>{};
   (double, double, double)? camera;
   String? selected;
 
   void restore(Json data) {
+    // Positions and camera centres use the same world units as the tree layout.
+    final legacy = data['layoutVersion'] == null;
+    final scaleX = legacy ? columnPitch / 265 : 1.0;
+    final scaleY = legacy ? rowPitch / 88 : 1.0;
     selected = data['selected'] as String?;
     if (data['expanded'] case final List values) {
       expanded
@@ -102,16 +113,17 @@ class CanvasView {
     for (final e in (data['positions'] as Json? ?? {}).entries) {
       if (e.value case [final num x, final num y]
           when x.isFinite && y.isFinite) {
-        positions[e.key] = (x.toDouble(), y.toDouble());
+        positions[e.key] = (x * scaleX, y * scaleY);
       }
     }
     if (data['camera'] case [final num x, final num y, final num z]
         when x.isFinite && y.isFinite && z.isFinite && z > 0) {
-      camera = (x.toDouble(), y.toDouble(), z.toDouble());
+      camera = (x * scaleX, y * scaleY, z.toDouble());
     }
   }
 
   Json toJson() => {
+    'layoutVersion': 2,
     'expanded': expanded.toList(),
     'positions': {
       for (final e in positions.entries) e.key: [e.value.$1, e.value.$2],
@@ -130,6 +142,7 @@ class StudyStore {
   final Map<String, String> notes = {};
   final graphs = <String, StudyGraph>{};
   final researchStudies = <String, EvidenceStudy>{};
+  final webClips = <String, WebClip>{};
   String? lastLesson;
   final handoffs = <String, AgentRequest>{};
   String externalAgentName = '';
@@ -164,6 +177,16 @@ class StudyStore {
     for (final item in data["researchStudies"] ?? []) {
       final study = EvidenceStudy.fromJson(item);
       researchStudies[study.id] = study;
+    }
+    for (final entry in (data['webClips'] as Json? ?? {}).entries) {
+      final clip = WebClip.restore(entry.value);
+      final url = researchStudies[entry.key]?.passages.firstOrNull?.url;
+      final uri = url == null ? null : researchSourceUri(url);
+      if (clip != null &&
+          uri != null &&
+          WebClip.studyId(clip.parent, uri) == entry.key) {
+        webClips[entry.key] = clip;
+      }
     }
     final canvas = data['canvas'] as Json?;
     if (canvas != null) {
@@ -205,6 +228,8 @@ class StudyStore {
     'researchStudies': [
       for (final study in researchStudies.values) study.toJson(),
     ],
+    if (webClips.isNotEmpty)
+      'webClips': {for (final e in webClips.entries) e.key: e.value.toJson()},
     'lastLesson': lastLesson,
     'externalAgentName': externalAgentName,
     'handoffs': [for (final packet in handoffs.values) packet.toJson()],

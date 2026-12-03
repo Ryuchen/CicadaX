@@ -78,6 +78,15 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
             label: Text(tr.openOriginal),
           ),
         ),
+      if (record.node.clip case final clip?) ...[
+        field(tr.cardSource, tr.clipEvidenceKind(clip.kind)),
+        field(
+          tr.clipCaptureDate,
+          MaterialLocalizations.of(context)
+              .formatMediumDate(clip.capturedAt.toLocal()),
+        ),
+        if (clip.query.isNotEmpty) field(tr.webResearchQuery, clip.query),
+      ],
       if (record.path case final path?)
         field(tr.cardFile, path)
       else if (record.source == RecordSource.curriculum)
@@ -160,7 +169,10 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                DocumentText(e.passage.text, baseUrl: e.passage.url),
+                if (e.node.isWebEvidence)
+                  SelectableText(e.passage.text, style: prose)
+                else
+                  DocumentText(e.passage.text, baseUrl: e.passage.url),
                 const Divider(height: 20),
                 Wrap(
                   spacing: 4,

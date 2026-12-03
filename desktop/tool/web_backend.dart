@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'package:cicadax/backend/document_outline.dart';
+import 'package:cicadax/backend/search_excerpt.dart';
+import 'package:cicadax/backend/duckduckgo_search.dart';
 import 'package:cicadax/backend/study_outline.dart';
 
 import 'package:cicadax/backend/paper_excerpt.dart';
@@ -313,6 +315,8 @@ Future<String> documents(Uri uri) async {
     case '/doc-search':
       final term = (uri.queryParameters['q'] ?? '').trim().toLowerCase();
       if (term.isEmpty || term.length > 512) return '[]';
+      final previews = uri.queryParameters['preview'] == '1';
+      final terms = previews ? searchTerms(term) : null;
       return jsonEncode(
         library.entries
             .expand(
@@ -322,7 +326,15 @@ Future<String> documents(Uri uri) async {
                         s.title.toLowerCase().contains(term) ||
                         s.text.toLowerCase().contains(term),
                   )
-                  .map((s) => 'doc/${e.key}/${s.key}'),
+                  .map((s) {
+                    final id = 'doc/${e.key}/${s.key}';
+                    return previews
+                        ? {
+                            'id': id,
+                            'excerpt': searchExcerpt(s.text, term, terms),
+                          }
+                        : id;
+                  }),
             )
             .take(30)
             .toList(),
@@ -427,6 +439,12 @@ Future<void> handle(HttpRequest req) async {
         res.write(await studyIndex());
       case '/study-file':
         res.write(await studyFile(req.uri));
+      case '/web-search':
+        res.write(
+          jsonEncode(
+            await searchDuckDuckGo(req.uri.queryParameters['q'] ?? ''),
+          ),
+        );
       case '/weeks':
         res.write(await weekly(null, online));
       case '/case-excerpt':

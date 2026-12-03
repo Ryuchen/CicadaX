@@ -11,6 +11,11 @@ import 'package:material_ui/material_ui.dart';
 
 Future<void> openStudySource(BuildContext context, String url) async {
   final uri = Uri.tryParse(url);
+  if (kIsWeb &&
+      uri != null &&
+      DocumentNavigation.openSavedSource(context, uri)) {
+    return;
+  }
   if (uri?.scheme == 'cicadax-study' &&
       DocumentNavigation.follow(context, uri!)) {
     return;

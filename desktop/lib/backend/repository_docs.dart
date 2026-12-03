@@ -120,7 +120,7 @@ class RepositoryDocs implements DocumentSource {
 
 abstract interface class LazyDocumentSource implements DocumentSource {
   Future<void> hydrate(String path);
-  Future<List<String>> searchSections(String term);
+  Future<Map<String, String>> searchSections(String term);
 }
 
 class RepositoryDoc {

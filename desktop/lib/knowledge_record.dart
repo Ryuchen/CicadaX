@@ -4,6 +4,7 @@ enum RecordSource {
   localMarkdown,
   repository,
   study,
+  webSource,
   weekly,
   curriculum,
   collection,
@@ -37,6 +38,7 @@ class KnowledgeRecord {
       graph.personalDocs[node.id]?.revision ?? graph.documentRevisions[path];
   String? get url => node.url ?? node.focus?.url;
   RecordSource get source {
+    if (node.clip != null) return RecordSource.webSource;
     if (graph.personalDocs.containsKey(node.id)) {
       return RecordSource.localMarkdown;
     }

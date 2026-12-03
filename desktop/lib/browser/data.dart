@@ -115,8 +115,19 @@ class BrowserDocs implements LazyDocumentSource {
   }
 
   @override
-  Future<List<String>> searchSections(String term) async =>
-      List<String>.from(jsonDecode(await data('doc-search', {'q': term})));
+  Future<Map<String, String>> searchSections(String term) async {
+    final rows = jsonDecode(
+      await data('doc-search', {'q': term, 'preview': '1'}),
+    ) as List;
+    return {
+      for (final row in rows)
+        if (row case {'id': final String id, 'excerpt': final String text})
+          id: text
+        else if (row is String)
+          row: '',
+    };
+  }
+
   @override
   void close() {}
 }

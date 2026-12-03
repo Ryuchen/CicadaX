@@ -203,148 +203,224 @@ class _StudyCoachState extends State<StudyCoach> {
     _ => tr.coachEvidencePrompt,
   };
 
-  Widget source({required bool expanded}) => ExpansionTile(
-    key: ValueKey((step, widget.nodeId)),
-    tilePadding: EdgeInsets.zero,
-    childrenPadding: const EdgeInsets.only(bottom: 10),
-    initiallyExpanded: expanded,
-    title: Text(
-      readingPassage.title,
-      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+  static const _text = TextStyle(color: ink, fontSize: 13, height: 1.5);
+  static const _caption = TextStyle(color: muted, fontSize: 12, height: 1.35);
+  static const _label = TextStyle(
+    color: teal,
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    height: 1.35,
+  );
+
+  Widget surface(
+    Widget child, {
+    EdgeInsets padding = const EdgeInsets.all(12),
+  }) => Material(
+    color: frost,
+    shape: RoundedRectangleBorder(
+      side: const BorderSide(color: line),
+      borderRadius: BorderRadius.circular(14),
     ),
-    leading: const Icon(Icons.format_quote, size: 18, color: teal),
-    children: [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: SelectableText(
-          readingPassage.text,
-          style: const TextStyle(color: ink, height: 1.5),
+    clipBehavior: Clip.antiAlias,
+    child: Padding(padding: padding, child: child),
+  );
+
+  Widget source({required bool expanded}) {
+    final passage = readingPassage;
+    final total = widget.course?.sections.length ?? 1;
+    final title =
+        passage.title != widget.title && passage.title.trim().isNotEmpty
+        ? passage.title
+        : tr.coachKeyEvidence;
+    final original = SelectableText(passage.text, style: _text);
+    final paging = total > 1
+        ? Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr.coachReadingPage(page + 1, total),
+                  style: _caption,
+                ),
+              ),
+              IconButton(
+                tooltip: tr.coachPrevPassage,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: page > 0 ? () => change(() => page--) : null,
+                icon: const Icon(Icons.chevron_left, size: 19),
+              ),
+              IconButton(
+                tooltip: tr.coachNextPassage,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: page + 1 < total ? () => change(() => page++) : null,
+                icon: const Icon(Icons.chevron_right, size: 19),
+              ),
+            ],
+          )
+        : null;
+    if (expanded) {
+      return surface(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: readingHeading(13)),
+            const SizedBox(height: 4),
+            original,
+            ?paging,
+          ],
         ),
-      ),
-    ],
-  );
-
-  Widget action(String text, VoidCallback? fn) =>
-      FilledButton(onPressed: fn, child: Text(text));
-  Widget label(String text) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 6),
-    child: Text(
-      text,
-      style: const TextStyle(fontWeight: FontWeight.w600, color: teal),
-    ),
-  );
-
-  List<Widget> reading() => [
-    Text(
-      widget.course?.lead ?? readPrompt,
-      style: const TextStyle(height: 1.45, color: ink),
-    ),
-    const SizedBox(height: 12),
-    action(tr.coachStartPractice, () => go(_Step.practice)),
-    const SizedBox(height: 10),
-    if (widget.course case final c? when c.sections.length > 1)
-      Row(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 11),
+      );
+    }
+    return surface(
+      ExpansionTile(
+        key: ValueKey((step, widget.nodeId)),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: const Icon(Icons.format_quote, size: 17, color: teal),
+        title: Text(tr.coachKeyEvidence, style: readingHeading(13)),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              tr.coachReadingPage(page + 1, c.sections.length),
-              style: const TextStyle(fontSize: 12, color: muted),
-            ),
-          ),
-          IconButton(
-            tooltip: tr.coachPrevPassage,
-            onPressed: page > 0 ? () => change(() => page--) : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          IconButton(
-            tooltip: tr.coachNextPassage,
-            onPressed: page + 1 < c.sections.length
-                ? () => change(() => page++)
-                : null,
-            icon: const Icon(Icons.chevron_right),
-          ),
+          ?paging,
+          if (title != tr.coachKeyEvidence) ...[
+            Text(title, style: readingHeading(13)),
+            const SizedBox(height: 4),
+          ],
+          Align(alignment: AlignmentDirectional.centerStart, child: original),
         ],
       ),
+      padding: EdgeInsets.zero,
+    );
+  }
+
+  Widget action(String text, VoidCallback? callback) =>
+      FilledButton(onPressed: callback, child: Text(text));
+
+  List<Widget> reading() => [
+    Text(tr.coachReadingFocus, style: _label),
+    const SizedBox(height: 4),
+    Text(widget.course?.lead ?? readPrompt, style: _text),
+    const SizedBox(height: 12),
     source(expanded: true),
   ];
 
-  List<Widget> practice() {
-    final c = widget.course;
-    return [
-      if (c != null) ...[
-        Text(c.question, style: prose),
-        if (c.scenario.isNotEmpty) ...[
-          label(tr.fieldExample),
-          Text(c.scenario),
-        ],
-        const SizedBox(height: 10),
-        for (final (i, answer) in c.options.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 5),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                backgroundColor: choice == i ? frost : null,
-              ),
-              onPressed: () => change(() {
-                choice = i;
-                checked = false;
-              }),
-              child: Row(
-                children: [
-                  Icon(
-                    choice == i
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 17,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(answer)),
-                ],
-              ),
+  Widget option(int index, String answer) {
+    final selected = choice == index;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Semantics(
+        selected: selected,
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            alignment: AlignmentDirectional.centerStart,
+            backgroundColor: selected ? frost : Colors.transparent,
+            foregroundColor: ink,
+            side: BorderSide(color: selected ? teal : line),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
             ),
           ),
-      ] else ...[
-        Text(readPrompt, style: const TextStyle(color: ink, height: 1.45)),
-        const SizedBox(height: 12),
-        for (final (controller, title) in [
-          (claim, tr.coachMyClaim),
-          (quote, tr.coachMyQuote),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: TextField(
-              controller: controller,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: 1200,
-              decoration: InputDecoration(
-                labelText: title,
-                counterText: '',
-                border: const OutlineInputBorder(),
+          onPressed: () => change(() {
+            choice = index;
+            checked = false;
+          }),
+          child: Row(
+            children: [
+              Icon(
+                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: selected ? teal : muted,
+                size: 17,
               ),
-              onChanged: (_) => change(() => checked = false),
-            ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(answer, style: _text)),
+            ],
           ),
-      ],
-      action(
-        tr.coachCheck,
-        (c != null
-                ? choice != null
-                : claim.text.trim().isNotEmpty && quote.text.trim().isNotEmpty)
-            ? check
-            : null,
+        ),
       ),
+    );
+  }
+
+  Widget exerciseField(TextEditingController controller, String title) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: controller,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 1200,
+          style: _text,
+          decoration: InputDecoration(
+            labelText: title,
+            alignLabelWithHint: true,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            counterText: '',
+          ),
+          onChanged: (_) => change(() => checked = false),
+        ),
+      );
+
+  List<Widget> practice() {
+    final course = widget.course;
+    final canCheck = course != null
+        ? choice != null
+        : claim.text.trim().isNotEmpty && quote.text.trim().isNotEmpty;
+    return [
+      Text(tr.coachCaseQuestion, style: _label),
+      const SizedBox(height: 4),
+      Text(course?.question ?? readPrompt, style: readingHeading(15)),
+      const SizedBox(height: 12),
+      if (course != null) ...[
+        if (course.scenario.isNotEmpty) ...[
+          surface(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr.fieldExample, style: _caption),
+                const SizedBox(height: 4),
+                Text(course.scenario, style: _text),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        for (final (index, answer) in course.options.indexed)
+          option(index, answer),
+      ] else ...[
+        source(expanded: false),
+        const SizedBox(height: 13),
+        exerciseField(claim, tr.coachMyClaim),
+        exerciseField(quote, tr.coachMyQuote),
+      ],
+      action(tr.coachCheck, canCheck ? check : null),
       if (checked && !passed) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         DeskNotice(
-          c != null ? tr.coachWrong(c.reason) : tr.coachQuoteMiss,
+          course != null ? tr.coachWrong(course.reason) : tr.coachQuoteMiss,
           tone: NoticeTone.information,
         ),
+        if (course != null) ...[
+          const SizedBox(height: 8),
+          source(expanded: false),
+        ],
+        ...modelFeedback(),
       ],
-      if (checked && !passed) ...modelFeedback(),
-      if (c == null || checked) source(expanded: false),
-      TextButton(onPressed: () => go(_Step.read), child: Text(tr.coachReread)),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: () => go(_Step.read),
+          child: Text(tr.coachReread),
+        ),
+      ),
     ];
   }
 
@@ -367,128 +443,215 @@ class _StudyCoachState extends State<StudyCoach> {
       adviceId == null ? null : widget.savedAdvice(adviceId!);
 
   List<Widget> modelFeedback() => [
-    TextButton.icon(
-      onPressed: () =>
-          widget.onDiscuss(assessmentPassage, assessmentQuestion()),
-      icon: const Icon(Icons.forum_outlined, size: 16),
-      label: Text(tr.coachAgentReview),
+    Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        onPressed: () =>
+            widget.onDiscuss(assessmentPassage, assessmentQuestion()),
+        icon: const Icon(Icons.forum_outlined, size: 16),
+        label: Text(tr.coachAgentReview),
+      ),
     ),
     if (widget.engine.profile.enabled || widget.engine.installed) ...[
-      TextButton.icon(
-        onPressed: working ? null : explain,
-        icon: const Icon(Icons.school_outlined, size: 16),
-        label: Text(tr.coachGetAdvice),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: working ? null : explain,
+          icon: const Icon(Icons.school_outlined, size: 16),
+          label: Text(tr.coachGetAdvice),
+        ),
       ),
       if (working) const LinearProgressIndicator(minHeight: 2),
     ],
-    if (adviceError case final message?) Text(message),
-    if (savedReview case final turn?) ...[
-      if (turn.reply.agent case final author?) label(author),
-      DocumentText(
-        turn.reply.text,
-        baseUrl: assessmentPassage.url,
-        citationCount: turn.reply.passages.length,
-        onCitation: (index) =>
-            showEvidencePassage(context, turn.reply.passages[index]),
+    if (adviceError case final message?)
+      DeskNotice(message, tone: NoticeTone.error),
+    if (savedReview case final turn?)
+      surface(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (turn.reply.agent case final author?) ...[
+              Text(author, style: _caption),
+              const SizedBox(height: 6),
+            ],
+            DocumentText(
+              turn.reply.text,
+              baseUrl: assessmentPassage.url,
+              citationCount: turn.reply.passages.length,
+              onCitation: (index) =>
+                  showEvidencePassage(context, turn.reply.passages[index]),
+            ),
+            TextButton(
+              onPressed: () => widget.onOpenAdvice(turn),
+              child: Text(tr.historyResume),
+            ),
+          ],
+        ),
       ),
-      TextButton(
-        onPressed: () => widget.onOpenAdvice(turn),
-        child: Text(tr.historyResume),
-      ),
-    ],
   ];
 
   List<Widget> review() {
-    final c = widget.course;
+    final course = widget.course;
     return [
-      if (c != null) ...[
-        DeskNotice(tr.correctAnswer(c.reason), tone: NoticeTone.success),
-        label(tr.coachYourAnswer),
-        Text(c.options[c.correct]),
-        if (!widget.completed) ...[
-          const SizedBox(height: 12),
-          action(tr.markComplete, widget.onComplete),
-        ] else
-          label(tr.coachLessonDone),
+      if (course != null) ...[
+        Text(tr.coachRationale, style: _label),
+        const SizedBox(height: 5),
+        DeskNotice(tr.correctAnswer(course.reason), tone: NoticeTone.success),
+        const SizedBox(height: 10),
+        surface(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr.coachYourAnswer, style: _caption),
+              const SizedBox(height: 4),
+              Text(course.options[course.correct], style: _text),
+            ],
+          ),
+        ),
+        if (widget.completed) ...[
+          const SizedBox(height: 8),
+          Text(tr.coachLessonDone, style: _caption),
+        ],
       ] else ...[
         DeskNotice(tr.coachQuoteFound, tone: NoticeTone.success),
-        label(tr.coachMyClaim),
-        SelectableText(claim.text),
-        label(tr.coachMyQuote),
-        SelectableText(quote.text),
-        const SizedBox(height: 12),
-        Text(
-          evidenceFeedback(),
-          style: const TextStyle(color: muted, height: 1.45),
+        const SizedBox(height: 10),
+        surface(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr.coachMyClaim, style: _caption),
+              const SizedBox(height: 4),
+              SelectableText(claim.text, style: _text),
+              const SizedBox(height: 8),
+              const Divider(height: 1, color: line),
+              const SizedBox(height: 8),
+              Text(tr.coachMyQuote, style: _caption),
+              const SizedBox(height: 4),
+              SelectableText(quote.text, style: _text),
+            ],
+          ),
         ),
+        const SizedBox(height: 12),
+        Text(tr.coachCheckScope, style: _label),
+        const SizedBox(height: 4),
+        Text(evidenceFeedback(), style: _text),
       ],
+      const SizedBox(height: 4),
       ...modelFeedback(),
-      TextButton(
-        onPressed: () => change(() {
-          step = _Step.practice;
-          checked = false;
-        }, toTop: true),
-        child: Text(tr.coachRevise),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: () => change(() {
+            step = _Step.practice;
+            checked = false;
+          }, toTop: true),
+          child: Text(tr.coachRevise),
+        ),
       ),
       if (widget.nextTitle case final title?) ...[
-        const Divider(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr.coachCourse),
-          subtitle: Text(title),
-          trailing: const Icon(Icons.arrow_forward, size: 16),
-          onTap: widget.onNext,
+        const SizedBox(height: 6),
+        surface(
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            dense: true,
+            title: Text(tr.coachCourse, style: _caption),
+            subtitle: Text(title, style: readingHeading(13)),
+            trailing: const Icon(Icons.arrow_forward, color: teal, size: 16),
+            onTap: widget.onNext,
+          ),
+          padding: EdgeInsets.zero,
         ),
       ],
     ];
   }
 
+  Widget steps() {
+    final names = [tr.coachReadStep, tr.coachPracticeStep, tr.coachReviewStep];
+    return Wrap(
+      spacing: 5,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (index, name) in names.indexed) ...[
+          if (index > 0)
+            const Icon(Icons.chevron_right, size: 12, color: muted),
+          Semantics(
+            selected: index == step.index,
+            child: Text(name, style: index == step.index ? _label : _caption),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final names = [tr.coachReadStep, tr.coachPracticeStep, tr.coachReviewStep];
-    return ListView(
-      controller: scroll,
-      padding: const EdgeInsets.fromLTRB(15, 12, 15, 18),
-      children: [
-        Text(widget.title, style: heading(21)),
-        const SizedBox(height: 12),
-        Row(
+    final source = Uri.tryParse(widget.passage.url ?? '');
+    final contextLabel =
+        widget.course?.track ??
+        [
+          tr.cardKind(widget.kind.name),
+          if (source != null &&
+              (source.scheme == 'https' || source.scheme == 'http') &&
+              source.host.isNotEmpty)
+            source.host,
+        ].join(' · ');
+    final Widget? primaryAction = switch (step) {
+      _Step.read => action(tr.coachStartPractice, () => go(_Step.practice)),
+      _Step.review when widget.course != null && !widget.completed => action(
+        tr.markComplete,
+        widget.onComplete,
+      ),
+      _ => null,
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pinnedAction = constraints.maxHeight >= 195
+            ? primaryAction
+            : null;
+        return Column(
           children: [
-            for (final (i, name) in names.indexed)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        height: 3,
-                        color: i <= step.index ? teal : line,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        name,
-                        style: TextStyle(
-                          color: i == step.index ? teal : muted,
-                          fontSize: 12,
-                          fontWeight: i == step.index
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
+            Expanded(
+              child: ListView(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                children: [
+                  Text(
+                    contextLabel,
+                    style: _caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  const SizedBox(height: 3),
+                  Text(widget.title, style: readingHeading(19)),
+                  const SizedBox(height: 9),
+                  steps(),
+                  const SizedBox(height: 12),
+                  ...switch (step) {
+                    _Step.read => reading(),
+                    _Step.practice => practice(),
+                    _Step.review => review(),
+                  },
+                  if (pinnedAction == null && primaryAction != null) ...[
+                    const SizedBox(height: 10),
+                    primaryAction,
+                  ],
+                ],
+              ),
+            ),
+            if (pinnedAction != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 7),
+                decoration: const BoxDecoration(
+                  color: paper,
+                  border: Border(top: BorderSide(color: line)),
                 ),
+                child: pinnedAction,
               ),
           ],
-        ),
-        const SizedBox(height: 16),
-        ...switch (step) {
-          _Step.read => reading(),
-          _Step.practice => practice(),
-          _Step.review => review(),
-        },
-      ],
+        );
+      },
     );
   }
 }

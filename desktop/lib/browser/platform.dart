@@ -3,12 +3,22 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
+import '../backend/web_clip.dart';
+
 const _origin = 'http://127.0.0.1:8418';
 const _headers = {'X-CicadaX': 'workspace'};
 String? readPreference(String key) =>
     web.window.localStorage.getItem('cicadax.$key');
 void writePreference(String key, String value) =>
     web.window.localStorage.setItem('cicadax.$key', value);
+
+void setDocumentLanguage(String code, String name) {
+  web.document.title = name;
+  web.document.documentElement?.setAttribute(
+    'lang',
+    code == 'zh' ? 'zh-CN' : 'en',
+  );
+}
 
 Future<String> data(String path, [Map<String, String>? query]) async {
   final response = await http
@@ -32,6 +42,13 @@ bool openSource(String url) {
     return false;
   }
   web.window.open(url, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
+bool openResearchUrl(String value) {
+  final uri = researchSourceUri(value);
+  if (uri == null) return false;
+  web.window.open(uri.toString(), '_blank', 'noopener,noreferrer');
   return true;
 }
 

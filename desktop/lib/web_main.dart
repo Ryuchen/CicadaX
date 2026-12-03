@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/curriculum.dart';
 import 'backend/model_api.dart';
+import 'backend/web_clip.dart';
 import 'backend/workbench.dart';
 import 'browser/data.dart';
 import 'browser/document_navigation.dart';
@@ -16,7 +15,9 @@ import 'browser/knowledge_card.dart';
 import 'browser/node_article.dart';
 import 'browser/platform.dart';
 import 'browser/study_coach.dart';
+import 'browser/study_desk.dart';
 import 'browser/topic_history.dart';
+import 'browser/web_research.dart';
 import 'knowledge_graph.dart';
 import 'knowledge_map.dart';
 import 'language.dart';
@@ -32,16 +33,7 @@ import 'visuals.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   language.value = Locale(readPreference('language') == 'en' ? 'en' : 'zh');
-  try {
-    final bytes = await http
-        .readBytes(Uri.base.resolve('fonts/MiSans-Regular.ttf'))
-        .timeout(const Duration(seconds: 15));
-    await (FontLoader(
-      'MiSans',
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-  } catch (_) {
-    /* Keep the system font available if the local asset cannot load. */
-  }
+  setDocumentLanguage(language.value.languageCode, tr.appName);
   runApp(const WorkbenchApp(home: WebWorkspace()));
 }
 
@@ -104,7 +96,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     }),
   );
 
-  final general = EvidenceStudy('wiki|workspace', 'CicadaX', []);
+  EvidenceStudy general = EvidenceStudy('wiki|workspace', tr.appName, []);
   late Lesson conversation = Lesson.evidence(general);
   Passage? focus;
   KnowledgeNode? selected;
@@ -113,6 +105,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   String? readerWeek;
   bool readingWeek = false;
   bool cardOpen = false;
+  String? researchAnchor;
   @override
   void initState() {
     super.initState();
@@ -121,6 +114,13 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   }
 
   void languageChanged() {
+    setDocumentLanguage(language.value.languageCode, tr.appName);
+    general = EvidenceStudy(general.id, tr.appName, []);
+    if (conversation.id == general.id) conversation = Lesson.evidence(general);
+    if (store.researchStudies.containsKey(general.id)) {
+      store.researchStudies[general.id] = general;
+      tutor.knowledge.rebuild();
+    }
     setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) syncSelection();
@@ -142,6 +142,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   Future<void> load() async {
     await store.load();
+    if (store.researchStudies.containsKey(general.id)) {
+      store.researchStudies[general.id] = general;
+    }
     try {
       await studyLibrary.refresh();
     } catch (_) {
@@ -168,7 +171,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         if (p != null && !stack.contains(p)) stack.add(p);
       }
     } else {
-      stack.addAll([_Panel.history, _Panel.content, _Panel.agent]);
+      stack.addAll([_Panel.history, _Panel.content]);
     }
     conversation =
         lookup(ctx['lesson'] as String? ?? general.id) ??
@@ -219,8 +222,16 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       });
       unawaited(map.hydrate(id));
     } else {
+      if (selected == null && id.startsWith('study/wiki|web|')) {
+        final studyId = id.substring(6), clip = store.webClips[studyId];
+        final study = store.researchStudies[studyId];
+        if (clip?.board == map.boardId && study != null) {
+          setState(() => selected = KnowledgeNode.web(study, clip!));
+        }
+      }
       final week =
           RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d{2})').firstMatch(id)?[1] ??
+          clipWeek(id) ??
           savedNodeWeek ??
           (id.startsWith('x/')
               ? (map.weeks.toList()..sort()).lastOrNull
@@ -256,13 +267,22 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   String title(_Panel p) => switch (p) {
     _Panel.history => tr.studyCoach,
     _Panel.agent => tr.agentChat,
-    _Panel.content => selected?.label ?? tr.knowledgeMap,
+    _Panel.content =>
+      researchAnchor != null
+          ? tr.deskWebResearch
+          : selected?.label ?? tr.personalDesk,
     _Panel.settings => tr.settings,
   };
   void inspect(KnowledgeNode n, List<KnowledgeNode> related) {
+    final lesson = n.lesson;
+    if (lesson != null && !lesson.isResearch && store.lastLesson != lesson.id) {
+      store.lastLesson = lesson.id;
+      unawaited(session.save());
+    }
     setState(() {
       jumpSerial++;
       selected = n;
+      researchAnchor = null;
       cardOpen = false;
       restoreNode = null;
       readingWeek = false;
@@ -271,6 +291,104 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     });
     raise(_Panel.content, expand: true);
     saveContext();
+  }
+
+  // A turn or citation under a saved web source may also have a lazy weekly
+  // ancestor. The durable capture keeps the week across restarts.
+  String? clipWeek(String nodeId) {
+    if (!nodeId.startsWith('study/wiki|web|')) return null;
+    return store.webClips[nodeId.split('/')[1]]?.week;
+  }
+
+  void openDesk() {
+    setState(() {
+      selected = null;
+      restoreNode = null;
+      researchAnchor = null;
+      cardOpen = false;
+      readingWeek = false;
+      neighbors = [];
+      jumpSerial++;
+    });
+    raise(_Panel.content, expand: true);
+    saveContext();
+  }
+
+  void startResearch() {
+    final map = canvas.currentState;
+    if (map == null) return;
+    final id = selected?.id;
+    // The attachment target must actually be on the active canvas.
+    final anchor =
+        id != null && map.graph.nodes.containsKey(id) && map.onBoard(id)
+        ? id
+        : map.boardId;
+    setState(() => researchAnchor = anchor);
+    raise(_Panel.content, expand: true);
+  }
+
+  Future<void> captureSource(
+    String anchor, {
+    required String title,
+    required String url,
+    required String excerpt,
+    required String query,
+    required String kind,
+    required bool ask,
+  }) async {
+    final map = canvas.currentState, uri = researchSourceUri(url);
+    if (map == null || uri == null || researchAnchor != anchor) return;
+    if (!map.graph.nodes.containsKey(anchor) || !map.onBoard(anchor)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.cardMissing)));
+      return;
+    }
+    final studyId = WebClip.studyId(anchor, uri), nodeId = 'study/$studyId';
+    final old = store.webClips[studyId];
+    if (old == null || kind == 'manual') {
+      final week = map.graph
+          .path(anchor)
+          .map((id) => map.graph.nodes[id]?.week)
+          .nonNulls
+          .firstOrNull;
+      store.webClips[studyId] = WebClip(
+        parent: anchor,
+        board: map.boardId,
+        kind: kind,
+        query: query.isEmpty ? old?.query ?? '' : query,
+        capturedAt: DateTime.now().toUtc(),
+        week: week ?? clipWeek(anchor),
+      );
+      final origin = '${tr.clipEvidenceKind(kind)} · ${uri.host}';
+      store.researchStudies[studyId] = EvidenceStudy(studyId, title, [
+        Passage(title, excerpt, uri.toString(), origin),
+      ]);
+      tutor.knowledge.rebuild();
+    }
+    // Keep a live result list on screen while the learner collects sources.
+    // Its saved action then opens the attached node without another query.
+    if (old == null && kind != 'manual' && !ask) {
+      map.expanded.add(anchor);
+      setState(() => revision++);
+      await session.save();
+      return;
+    }
+    final serial = ++jumpSerial;
+    setState(() {
+      researchAnchor = null;
+      revision++;
+    });
+    await session.save();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted ||
+        jumpSerial != serial ||
+        !map.graph.nodes.containsKey(nodeId)) {
+      return;
+    }
+    map.locate(nodeId);
+    if (ask && map.graph.nodes[nodeId]!.body.isNotEmpty) {
+      await fromNode(map.graph.nodes[nodeId]!);
+    }
   }
 
   Future<void> discuss(
@@ -422,8 +540,10 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     final source = turn.evidence ?? turn.reply.passages.firstOrNull;
     final origin = turn.nodeId;
     if (origin != null) {
-      final week = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
-          .firstMatch(origin)?[1];
+      final week =
+          RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
+              .firstMatch(origin)?[1] ??
+          clipWeek(origin);
       if (!map.graph.nodes.containsKey(origin) && week != null) {
         await map.loadWeek(week);
       }
@@ -526,8 +646,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     final map = canvas.currentState;
     if (map == null) return;
     if (!map.graph.nodes.containsKey(id)) {
-      final week = RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)')
-          .firstMatch(id)?[1];
+      final week =
+          RegExp(r'^(?:week/|case/wiki\|)(\d{4}-W\d\d)').firstMatch(id)?[1] ??
+          clipWeek(id);
       final from = selected?.id;
       if (week != null) await map.loadWeek(week);
       if (!mounted || selected?.id != from) return;
@@ -535,37 +656,89 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     if (map.graph.nodes.containsKey(id)) {
       map.locate(id);
     } else {
+      final studyId = id.startsWith('study/') ? id.substring(6) : '';
+      final clip = store.webClips[studyId],
+          study = store.researchStudies[studyId];
+      if (clip != null && study != null && clip.board == map.boardId) {
+        inspect(KnowledgeNode.web(study, clip), []);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(tr.archivedNode)));
+        return;
+      }
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(tr.cardMissing)));
     }
   }
 
-  Widget content() {
-    final n = selected;
-    if (n == null) {
-      return ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          Text(tr.knowledgeMap, style: heading(24)),
-          const SizedBox(height: 12),
-          for (final track in courses.map((l) => l.track).toSet())
-            ListTile(
-              leading: const Icon(Icons.hub_outlined),
-              title: Text(track),
-              onTap: () => canvas.currentState?.locate('track/$track'),
+  Widget content(BuildContext context) {
+    final n = selected, map = canvas.currentState;
+    final anchor = map?.graph.nodes[researchAnchor];
+    if (anchor != null) {
+      final publicTitle =
+          anchor.id != 'root' &&
+          anchor.kind != NodeKind.personal &&
+          !anchor.id.startsWith('study/') &&
+          !anchor.id.contains('/turn/') &&
+          map!.graph.personalBoard(anchor.id) == null;
+      return WebResearchPane(
+        key: ValueKey(anchor.id),
+        anchorTitle: anchor.label,
+        initialQuery: publicTitle ? anchor.label : '',
+        search: (q) async =>
+            jsonDecode(await data('web-search', {'q': q})) as Json,
+        isSaved: (url) {
+          final uri = researchSourceUri(url);
+          return uri != null &&
+              store.webClips.containsKey(WebClip.studyId(anchor.id, uri));
+        },
+        openUrl: openResearchUrl,
+        capture:
+            ({
+              required title,
+              required url,
+              required excerpt,
+              required query,
+              required kind,
+              required ask,
+            }) => unawaited(
+              captureSource(
+                anchor.id,
+                title: title,
+                url: url,
+                excerpt: excerpt,
+                query: query,
+                kind: kind,
+                ask: ask,
+              ),
             ),
-          for (final item in [
-            ('weeks', tr.weeklyResearch),
-            ('docs', tr.canvasLibrary),
-          ])
-            ListTile(
-              title: Text(item.$2),
-              onTap: () => canvas.currentState?.locate(item.$1),
-            ),
-        ],
+        onBack: () => setState(() => researchAnchor = null),
       );
     }
-    final map = canvas.currentState;
+    if (n == null) {
+      final clips =
+          store.webClips.entries
+              .where(
+                (e) => e.value.board == (map?.boardId ?? store.activeBoard),
+              )
+              .toList()
+            ..sort((a, b) => b.value.capturedAt.compareTo(a.value.capturedAt));
+      return StudyDesk(
+        courses: courses,
+        completed: store.completed,
+        resume: store.lastLesson,
+        clips: [
+          for (final e in clips.take(5))
+            if (store.researchStudies[e.key] case final s?)
+              (
+                id: 'study/${s.id}',
+                title: s.title,
+                host: Uri.parse(s.passages.first.url!).host,
+              ),
+        ],
+        locate: locateRelated,
+        research: startResearch,
+      );
+    }
     if (map?.needsBody(n.id) == true) {
       return Center(
         child: map!.bodyFailed(n.id)
@@ -643,6 +816,11 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     final actions = Wrap(
       spacing: 6,
       children: [
+        TextButton.icon(
+          onPressed: startResearch,
+          icon: const Icon(Icons.travel_explore, size: 16),
+          label: Text(tr.deskWebResearch),
+        ),
         if (n.topic != null)
           TextButton.icon(
             onPressed: () {
@@ -658,11 +836,12 @@ class _WebWorkspaceState extends State<WebWorkspace> {
             icon: const Icon(Icons.north_east, size: 16),
             label: Text(tr.openOriginal),
           ),
-        FilledButton.tonalIcon(
-          onPressed: () => fromNode(n),
-          icon: const Icon(Icons.forum_outlined, size: 16),
-          label: Text(n.turn == null ? tr.askAgent : tr.openAnswer),
-        ),
+        if (n.clip == null || n.body.isNotEmpty)
+          FilledButton.tonalIcon(
+            onPressed: () => fromNode(n),
+            icon: const Icon(Icons.forum_outlined, size: 16),
+            label: Text(n.turn == null ? tr.askAgent : tr.openAnswer),
+          ),
       ],
     );
     return Column(
@@ -696,7 +875,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     saveLayout();
   }
 
-  Widget guidedStudy() {
+  Widget guidedStudy(BuildContext context) {
     final map = canvas.currentState, n = selected;
     final remaining = courses.where((l) => !store.completed.contains(l.id));
     final course = n == null
@@ -736,11 +915,11 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(n?.label ?? tr.knowledgeMap, style: heading(21)),
+          Text(n?.label ?? tr.knowledgeMap, style: readingHeading(19)),
           const SizedBox(height: 10),
           Text(
             neighbors.isEmpty ? tr.coachNoText : tr.coachPickReading,
-            style: const TextStyle(color: muted),
+            style: const TextStyle(color: muted, fontSize: 14, height: 1.5),
           ),
           if (n?.url case final url?)
             TextButton.icon(
@@ -748,13 +927,30 @@ class _WebWorkspaceState extends State<WebWorkspace> {
               icon: const Icon(Icons.open_in_new, size: 16),
               label: Text(tr.openOriginal),
             ),
-          for (final child in neighbors)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(child.label),
-              trailing: const Icon(Icons.chevron_right, size: 16),
-              onTap: () => map?.locate(child.id),
+          if (neighbors.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              tr.cardRelated,
+              style: const TextStyle(
+                color: teal,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
+            for (final child in neighbors)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                minLeadingWidth: 18,
+                leading: Icon(map?.icon(child.kind), color: teal, size: 18),
+                title: Text(child.label, style: readingHeading(14)),
+                subtitle: Text(
+                  [tr.cardKind(child.kind.name), ?child.week].join(' · '),
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 16),
+                onTap: () => map?.locate(child.id),
+              ),
+          ],
         ],
       );
     }
@@ -825,23 +1021,82 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     );
   }
 
-  Widget coachDesk() {
+  Widget coachDesk(BuildContext context) {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: false, label: Text(tr.coachGuide)),
-              ButtonSegment(value: true, label: Text(tr.coachHistory)),
-            ],
-            selected: {showHistory},
-            onSelectionChanged: (value) => leftTab(value.single),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Container(
+            width: 230,
+            height: 42,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: frost,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: line),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedAlign(
+                  alignment: showHistory
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: const Cubic(.2, .8, .2, 1),
+                  child: FractionallySizedBox(
+                    widthFactor: .5,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: deskRaised,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: deskLineStrong),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (final (history, label) in [
+                      (false, tr.coachGuide),
+                      (true, tr.coachHistory),
+                    ])
+                      Expanded(
+                        child: Semantics(
+                          selected: showHistory == history,
+                          child: TextButton(
+                            onPressed: () => leftTab(history),
+                            style: TextButton.styleFrom(
+                              foregroundColor: showHistory == history
+                                  ? ink
+                                  : muted,
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         const Divider(height: 1, color: line),
-        Expanded(child: showHistory ? history() : guidedStudy()),
+        Expanded(child: showHistory ? history() : guidedStudy(context)),
       ],
     );
   }
@@ -877,9 +1132,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     },
   );
 
-  Widget panel(_Panel p) => switch (p) {
-    _Panel.content => content(),
-    _Panel.history => coachDesk(),
+  Widget panel(_Panel p, BuildContext context) => switch (p) {
+    _Panel.content => content(context),
+    _Panel.history => coachDesk(context),
     _Panel.settings => SettingsPage(
       engine: tutor,
       onProfileChanged: () => setState(() {}),
@@ -899,45 +1154,113 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       showPassage: source,
     ),
   };
-  Widget bar() => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const SizedBox(width: 14),
-      const WingMark(size: 28, color: teal),
-      const SizedBox(width: 6),
-      const Text(
-        'CicadaX',
-        style: TextStyle(
-          fontFamily: "MiSans",
-          fontSize: 25,
-          fontWeight: FontWeight.w700,
-          color: ink,
+  Widget bar() {
+    final compact = MediaQuery.sizeOf(context).width < 660;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Tooltip(
+          message: tr.personalDesk,
+          child: TextButton(
+            onPressed: openDesk,
+            style: TextButton.styleFrom(
+              foregroundColor: ink,
+              minimumSize: Size(compact ? 36 : 90, 40),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/brand/cicada-badge.png',
+                  width: 28,
+                  height: 28,
+                  filterQuality: FilterQuality.medium,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  tr.appName,
+                  style: TextStyle(
+                    fontFamily: 'MiSans',
+                    fontSize: compact ? 16 : 20,
+                    letterSpacing: -.4,
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      const SizedBox(width: 12),
-      for (final item in [
-        (_Panel.history, Icons.school_outlined),
-        (_Panel.settings, Icons.tune),
-      ])
-        IconButton(
-          tooltip: title(item.$1),
-          isSelected: stack.contains(item.$1),
-          onPressed: () => toggle(item.$1),
-          icon: Icon(item.$2, size: 19),
+        const SizedBox(width: 4),
+        if (compact)
+          IconButton.filled(
+            tooltip: tr.deskWebResearch,
+            onPressed: startResearch,
+            icon: const Icon(
+              Icons.travel_explore,
+              size: 19,
+              color: deskAccentInk,
+            ),
+          )
+        else
+          FilledButton.icon(
+            onPressed: startResearch,
+            icon: const Icon(Icons.travel_explore, size: 17),
+            label: Text(tr.deskWebResearch),
+          ),
+        const SizedBox(width: 5),
+        for (final item in [
+          (_Panel.history, Icons.school_outlined),
+          (_Panel.settings, Icons.tune),
+        ])
+          IconButton(
+            tooltip: title(item.$1),
+            isSelected: stack.contains(item.$1),
+            selectedIcon: Icon(item.$2, size: 19, color: teal),
+            onPressed: () => toggle(item.$1),
+            icon: Icon(item.$2, size: 19),
+          ),
+        PopupMenuButton<String>(
+          tooltip: tr.interfaceLanguage,
+          initialValue: language.value.languageCode,
+          onSelected: (code) => changeLanguage(null, Locale(code)),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'zh', child: Text('简体中文')),
+            PopupMenuItem(value: 'en', child: Text('English')),
+          ],
+          child: Container(
+            height: 34,
+            padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 11),
+            decoration: BoxDecoration(
+              color: frost,
+              border: Border.all(color: line),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.language, size: 17, color: muted),
+                if (!compact) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    chinese ? '中文' : 'EN',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-      PopupMenuButton<String>(
-        tooltip: tr.interfaceLanguage,
-        icon: const Icon(Icons.translate, size: 19),
-        initialValue: language.value.languageCode,
-        onSelected: (code) => changeLanguage(null, Locale(code)),
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'zh', child: Text('简体中文')),
-          PopupMenuItem(value: 'en', child: Text('English')),
-        ],
-      ),
-      const SizedBox(width: 4),
-    ],
-  );
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: FutureBuilder<void>(
@@ -955,6 +1278,13 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           return const Center(child: CircularProgressIndicator());
         }
         return DocumentNavigation(
+          openCaptured: (uri) =>
+              store.webClips.keys.any(
+                (id) =>
+                    store.researchStudies[id]?.passages.firstOrNull?.url ==
+                    uri.toString(),
+              ) &&
+              openResearchUrl(uri.toString()),
           locate: (url) {
             final map = canvas.currentState,
                 id = map?.graph.documentTarget(url);
@@ -965,6 +1295,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           child: CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (canvas.currentState?.dismissSearch() == true) return;
                 if (stack.isNotEmpty) close(stack.last);
               },
             },
@@ -1056,6 +1387,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                                 onPressed: () => leftTab(true),
                               )
                             : p == _Panel.content &&
+                                  researchAnchor == null &&
                                   canvas.currentState?.graph.nodes.containsKey(
                                         selected?.id,
                                       ) ==
@@ -1085,7 +1417,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                           _Panel.agent => const Size(560, 300),
                           _Panel.content => Size(
                             (box.maxWidth * .34).clamp(374, 520),
-                            605,
+                            box.maxWidth < 860
+                                ? (box.maxHeight - 162).clamp(285, 605)
+                                : 605,
                           ),
                           _Panel.settings => const Size(580, 604),
                         },
@@ -1096,7 +1430,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                         },
                         close: () => close(p),
                         raise: () => raise(p),
-                        child: panel(p),
+                        child: Builder(builder: (ctx) => panel(p, ctx)),
                       ),
                   ],
                 ),

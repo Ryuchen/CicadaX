@@ -48,7 +48,9 @@ class NodeArticle extends StatelessWidget {
     } else if (body == title) {
       body = '';
     }
-    final excerpt = node.body.isEmpty ? reading : null;
+    final excerpt = node.body.isEmpty && reading?.text.isNotEmpty == true
+        ? reading
+        : null;
     final passages = node.kind == NodeKind.paper ? node.lesson?.sections : null;
     final hasPassages = passages?.isNotEmpty == true;
     return LayoutBuilder(
@@ -70,6 +72,31 @@ class NodeArticle extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(author, style: const TextStyle(color: muted)),
               ),
+            if (node.clip case final clip?) ...[
+              const SizedBox(height: 10),
+              Text(
+                tr.clipEvidenceKind(clip.kind),
+                style: const TextStyle(
+                  color: teal,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                '${Uri.parse(node.url!).host} · ${MaterialLocalizations.of(context).formatCompactDate(clip.capturedAt.toLocal())}',
+                style: const TextStyle(color: muted, fontSize: 13),
+              ),
+              if (clip.query.isNotEmpty)
+                Text(
+                  tr.clipQueryDetail(clip.query),
+                  style: const TextStyle(color: muted, fontSize: 13),
+                ),
+            ],
+            if (node.focus?.origin case final String origin
+                when node.isWebEvidence && node.clip == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(origin, style: const TextStyle(color: teal)),
+              ),
             if (hasPassages)
               for (final passage in passages!) ...[
                 const SizedBox(height: 20),
@@ -79,7 +106,10 @@ class NodeArticle extends StatelessWidget {
               ]
             else if (body.isNotEmpty) ...[
               if (!startsWithTitle) const SizedBox(height: 16),
-              DocumentText(body, baseUrl: node.url),
+              if (node.isWebEvidence)
+                SelectableText(body, style: prose)
+              else
+                DocumentText(body, baseUrl: node.url),
             ] else if (excerpt != null) ...[
               const SizedBox(height: 18),
               Text(tr.originalExcerpt, style: readingHeading(16)),

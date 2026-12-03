@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../language.dart';
-import '../paper_style.dart';
 import '../visuals.dart';
 
 enum WindowSide { left, center, right }
@@ -61,7 +60,7 @@ class FloatingWindow extends StatefulWidget {
 class _FloatingWindowState extends State<FloatingWindow> {
   Offset pointer = Offset.zero;
   Rect start = Rect.zero;
-  static const header = 43.0;
+  static const header = 48.0;
   void change(VoidCallback update) {
     setState(update);
     widget.persist();
@@ -93,7 +92,7 @@ class _FloatingWindowState extends State<FloatingWindow> {
         switch (side) {
           WindowSide.left => 142,
           WindowSide.center => v.height - size.height - 12,
-          WindowSide.right => 18,
+          WindowSide.right => v.width < 860 ? 135 : 14,
         },
       ),
     );
@@ -193,9 +192,9 @@ class _FloatingWindowState extends State<FloatingWindow> {
       },
     };
     final tint = switch (widget.side) {
-      WindowSide.left => const Color(0xffecc792),
-      WindowSide.right => const Color(0xffccdac5),
-      WindowSide.center => const Color(0xffefc2a8),
+      WindowSide.left => teal,
+      WindowSide.right => deskBlue,
+      WindowSide.center => deskMint,
     };
     return Positioned(
       left: pos.dx,
@@ -205,11 +204,12 @@ class _FloatingWindowState extends State<FloatingWindow> {
       child: Listener(
         onPointerDown: (_) => widget.raise(),
         child: Material(
-          shape: const PaperEdge(),
+          shape: deskFrame,
           color: paper,
           clipBehavior: Clip.antiAlias,
-          elevation: 5,
-          shadowColor: const Color(0x90604426),
+          elevation: 9,
+          shadowColor: const Color(0xb8000000),
+          surfaceTintColor: Colors.transparent,
           child: Stack(
             children: [
               Positioned(
@@ -224,8 +224,11 @@ class _FloatingWindowState extends State<FloatingWindow> {
                 left: 2,
                 right: 2,
                 height: header - 2,
-                child: ColoredBox(
-                  color: tint,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: paper,
+                    border: Border(bottom: BorderSide(color: line)),
+                  ),
                   child: Row(
                     children: [
                       CallbackShortcuts(
@@ -235,7 +238,11 @@ class _FloatingWindowState extends State<FloatingWindow> {
                           onPanUpdate: drag,
                           child: PopupMenuButton<WindowSide>(
                             tooltip: tr.windowGrip,
-                            icon: const Icon(Icons.drag_indicator, size: 18),
+                            icon: Icon(
+                              Icons.drag_indicator,
+                              size: 18,
+                              color: tint,
+                            ),
                             onSelected: (s) =>
                                 change(() => layout.position = dock(s)),
                             itemBuilder: (_) => [

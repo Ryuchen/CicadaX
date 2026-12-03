@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 flutter_bin="${FLUTTER_BIN:-flutter}"
+bash tool/prepare_misans.sh
 "$flutter_bin" pub get
 "$flutter_bin" build macos --release --no-pub
 app="build/macos/Build/Products/Release/CicadaX.app"

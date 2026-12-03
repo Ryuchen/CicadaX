@@ -1,72 +1,40 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
-const ink = kIsWeb ? Color(0xff3a322c) : Color(0xff183838);
-const ocean = kIsWeb ? Color(0xff374a43) : Color(0xff113f43);
-const teal = kIsWeb ? Color(0xff365f54) : Color(0xff09645f);
-const paper = kIsWeb ? Color(0xfffffaea) : Color(0xfffcfcf8);
-const muted = kIsWeb ? Color(0xff655d50) : Color(0xff506763);
-const line = kIsWeb ? Color(0xffcabda6) : Color(0xffd6e1da);
-const frost = kIsWeb ? Color(0xfff6efd9) : Color(0xffedf4ee);
+const brandInk = Color(0xff13251f), brandCeladon = Color(0xffa8dfc3);
+const brandRice = Color(0xfff4f0e8), brandWisteria = Color(0xffb7a4ff);
+
+// The Web desk and the native reader share brand colors across their themes.
+const deskPage = Color(0xff07080d), deskRaised = Color(0xff252632);
+const deskBlue = Color(0xff7db4ff), deskMint = brandCeladon;
+const deskAmber = Color(0xffffb26b), deskDanger = Color(0xffff7d8c);
+const deskAccentInk = Color(0xff0b0c12), deskLineStrong = Color(0x29ffffff);
+const ink = kIsWeb ? brandRice : Color(0xff183838);
+const ocean = kIsWeb ? Color(0xff0f0f10) : Color(0xff113f43);
+const teal = kIsWeb ? brandWisteria : Color(0xff09645f);
+const paper = kIsWeb ? Color(0xff13141c) : Color(0xfffcfcf8);
+const muted = kIsWeb ? Color(0xffafadb0) : Color(0xff506763);
+const line = kIsWeb ? Color(0x14ffffff) : Color(0xffd6e1da);
+const frost = kIsWeb ? Color(0xff1a1b25) : Color(0xffedf4ee);
+const deskFrame = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(20)),
+  side: BorderSide(color: line),
+);
 
 class WingMark extends StatelessWidget {
-  const WingMark({
-    super.key,
-    this.size = 32,
-    this.color = const Color(0xffbcead0),
-  });
+  const WingMark({super.key, this.size = 32, this.color = brandCeladon});
   final double size;
   final Color color;
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: _Wing(color));
-}
-
-class _Wing extends CustomPainter {
-  _Wing(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 40, size.height / 40);
-    final pen = Paint()
-      ..color = color
-      ..strokeWidth = 1.8
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    for (final mirrored in [false, true]) {
-      canvas.save();
-      if (mirrored) {
-        canvas.translate(40, 0);
-        canvas.scale(-1, 1);
-      }
-      canvas.drawPath(
-        Path()
-          ..moveTo(19, 13)
-          ..quadraticBezierTo(12, 5, 3, 5)
-          ..quadraticBezierTo(3, 22, 16, 28)
-          ..lineTo(19, 13)
-          ..close(),
-        pen,
-      );
-      canvas.drawPath(
-        Path()
-          ..moveTo(4, 7)
-          ..lineTo(16, 22)
-          ..lineTo(18, 14),
-        pen,
-      );
-      canvas.restore();
-    }
-    canvas.drawLine(
-      const Offset(20, 11),
-      const Offset(20, 33),
-      pen..strokeWidth = 2.8,
-    );
-    canvas.drawCircle(const Offset(20, 10), 2.6, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_Wing old) => old.color != color;
+  Widget build(BuildContext context) => Image.asset(
+    'assets/brand/cicada-mark.png',
+    width: size,
+    height: size,
+    color: color,
+    colorBlendMode: BlendMode.srcIn,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
+  );
 }
 
 class FlowFigure extends StatelessWidget {
@@ -87,7 +55,7 @@ class FlowFigure extends StatelessWidget {
               child: Icon(
                 Icons.chevron_right,
                 size: 17,
-                color: Color(0xff94c3b4),
+                color: kIsWeb ? muted : Color(0xff94c3b4),
               ),
             ),
           Expanded(
@@ -101,7 +69,7 @@ class FlowFigure extends StatelessWidget {
                     Icons.fact_check_outlined,
                   ][i],
                   size: 22,
-                  color: const Color(0xffbfe7d4),
+                  color: kIsWeb ? deskBlue : const Color(0xffbfe7d4),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -138,13 +106,13 @@ class DeskNotice extends StatelessWidget {
       NoticeTone.information => (Icons.info_outline, muted, frost),
       NoticeTone.success => (
         Icons.check_circle_outline,
-        teal,
-        const Color(0xffe6f3e9),
+        kIsWeb ? deskMint : teal,
+        kIsWeb ? const Color(0xff19332c) : const Color(0xffe6f3e9),
       ),
       NoticeTone.error => (
         Icons.error_outline,
-        const Color(0xff873b29),
-        const Color(0xffffeee6),
+        kIsWeb ? deskDanger : const Color(0xff873b29),
+        kIsWeb ? const Color(0xff35232d) : const Color(0xffffeee6),
       ),
     };
     return Semantics(
@@ -180,7 +148,7 @@ class DeskNotice extends StatelessWidget {
 }
 
 TextStyle heading(double size) => TextStyle(
-  fontFamily: kIsWeb ? 'MiSans' : 'Georgia',
+  fontFamily: 'MiSans',
   fontSize: size,
   color: ink,
   height: 1.13,

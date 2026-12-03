@@ -7,6 +7,7 @@ import 'backend/curriculum.dart';
 import 'backend/model_api.dart';
 import 'settings_page.dart';
 import 'language.dart';
+import 'browser/desk_theme.dart';
 import 'l10n/generated/strings.dart';
 
 import 'dart:io';
@@ -60,45 +61,47 @@ class WorkbenchApp extends StatelessWidget {
         if (kIsWeb) flutter_l10n.GlobalMaterialLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      title: 'CicadaX',
+      title: tr.appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: kIsWeb ? 'MiSans' : null,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: teal,
-          primary: teal,
-          surface: paper,
-        ),
-        scaffoldBackgroundColor: paper,
-        dividerColor: line,
-        appBarTheme: const AppBarThemeData(
-          centerTitle: false,
-          backgroundColor: paper,
-          foregroundColor: ink,
-          scrolledUnderElevation: 0,
-          shape: Border(bottom: BorderSide(color: line)),
-          titleTextStyle: TextStyle(
-            color: ink,
-            fontSize: 21,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        inputDecorationTheme: InputDecorationThemeData(
-          filled: true,
-          fillColor: Colors.white,
-          helperMaxLines: 3,
-          labelStyle: const TextStyle(color: muted),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: Color(0xff9aafa4)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: teal, width: 2),
-          ),
-        ),
-      ),
+      theme: kIsWeb
+          ? webDeskTheme()
+          : ThemeData(
+              useMaterial3: true,
+              fontFamily: 'MiSans',
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: teal,
+                primary: teal,
+                surface: paper,
+              ),
+              scaffoldBackgroundColor: paper,
+              dividerColor: line,
+              appBarTheme: const AppBarThemeData(
+                centerTitle: false,
+                backgroundColor: paper,
+                foregroundColor: ink,
+                scrolledUnderElevation: 0,
+                shape: Border(bottom: BorderSide(color: line)),
+                titleTextStyle: TextStyle(
+                  color: ink,
+                  fontSize: 21,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              inputDecorationTheme: InputDecorationThemeData(
+                filled: true,
+                fillColor: Colors.white,
+                helperMaxLines: 3,
+                labelStyle: const TextStyle(color: muted),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xff9aafa4)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: teal, width: 2),
+                ),
+              ),
+            ),
       home: home,
     ),
   );
@@ -448,22 +451,22 @@ class _WorkspaceState extends State<Workspace> {
     const faint = Color(0xffbad1cc);
     return Container(
       width: width,
-      color: ocean,
+      color: brandInk,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(17, 21, 8, 21),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(17, 21, 8, 21),
             child: Row(
               children: [
-                WingMark(),
-                SizedBox(width: 9),
+                const WingMark(),
+                const SizedBox(width: 9),
                 Text(
-                  'CicadaX',
-                  style: TextStyle(
+                  tr.appName,
+                  style: const TextStyle(
                     fontSize: 25,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    color: brandRice,
                     letterSpacing: -0.8,
                   ),
                 ),

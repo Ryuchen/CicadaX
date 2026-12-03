@@ -1,4 +1,4 @@
-# 蝉知 CicadaX
+# 禅知 CicadaX
 
 CicadaX 帮助学习者回答两个问题：一个安全概念与哪些实践相关，一项判断有哪些可复查的证据。默认入口是知识画布。读到难点时，可以沿概念探索其他课程，也可以选中一个段落或输入题号，让导师围绕具体材料回答。
 
@@ -19,10 +19,18 @@ CicadaX 帮助学习者回答两个问题：一个安全概念与哪些实践相
 
 ## 从检索到回答
 
+在 Web 学习台，研究从学习者选定的节点发起。学习者提交公开查询词，检查 DuckDuckGo 结果，决定哪条摘要或手动摘录值得进入个人脑图。来源记录保留查询、链接、收录时间与摘录类型。Agent 使用学习者选定的证据作答，每一轮保留自己的引用快照。学习者回到工作台时，可以从当前画布的近期收录继续。
+
 ```mermaid
 flowchart LR
     Catalog["GitHub 英文课程"] --> Concept["方向 → 概念 → 课程"]
     Docs["仓库 Markdown"] --> Sections["标题与原文章节"]
+    Concept --> Query["学习者提交查询词"]
+    Query --> DDG["DuckDuckGo 网页结果或即时答案"]
+    DDG --> Clip["选取摘要或手动摘录原文"]
+    Clip --> Source["发起节点下的来源卡"]
+    Source --> Index
+    Source --> Context
     Sections --> Search
     Catalog --> Index["本地段落索引"]
     Wiki["选定周报与已存研究"] --> Index

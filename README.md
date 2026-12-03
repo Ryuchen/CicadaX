@@ -1,6 +1,8 @@
-# CicadaX
+# 禅知 · CicadaX
 
 **AI 安全学习工作台与 Security for AI 研究工具集**
+
+「禅知」是 CicadaX 的中文名。标志取自收翼的蝉，两翼也像翻开的书页，对应工作台从阅读原文、核对证据到形成判断的学习过程。[品牌规范与 Logo 素材](desktop/brand/README.md)
 
 CicadaX 的产品设计第一原则是 **Bring Your Own Agent + Bring Your Own Key**。学习者自主选择 Agent 和推理服务，掌握自己的密钥，随时可以回到原文核对回答。[产品设计原则](desktop/PRODUCT.md#产品设计第一原则)
 
@@ -8,13 +10,17 @@ CicadaX 的产品设计第一原则是 **Bring Your Own Agent + Bring Your Own K
 
 ## 本地 Web 学习工作台
 
-在纸质风格的无限画布上探索 **Security for AI** 和 **AI for Security**。从主题展开课程、周报或题号，点击节点即可阅读原文，带着同一段证据向 Agent 追问。
+在深色无限画布上探索 **Security for AI** 和 **AI for Security**。从主题展开课程、周报或题号，点击节点即可阅读原文，带着同一段证据向 Agent 追问。
+
+![禅知的本地 Web 学习工作台，中央为知识图谱，左侧是随课导师，右侧可继续课程或打开学习资料。](desktop/docs/images/web-study-desk.png)
 
 用左上角的「切换画布」在知识总览、本地 Markdown 文档和主题脑图之间切换。每张画布记住上次阅读的节点、位置和缩放比例。导入本地资料时，可以排除整份文档，也可以只保留指定主题。[连接学习目录与设置过滤规则](desktop/README.md#个人-markdown-画布)
 
+点击左上角的品牌按钮可打开「我的学习台」，继续上次的课程或回看当前画布近期收录的来源。要给某个概念补充资料，先选中节点，再点「联网研究」。核对 DuckDuckGo 结果后，点「收录到画布」或「收录并向 Agent 提问」。来源卡会保留链接、摘录类型与收录日期。工作台只在你提交时发送查询词，联网研究可以直接使用，无需模型密钥。[从节点开始联网研究](desktop/README.md#从节点开始联网研究)
+
 ### 启动
 
-准备好 Flutter 3.50.1、Git、Bash、curl、unzip 和 shasum。从仓库根目录运行启动脚本。首次启动需要联网获取 Flutter 依赖、MiSans 和 Mermaid，后两者会缓存在本机。
+准备好 Flutter 3.50.1、Git、Bash、curl、unzip 和 shasum。从仓库根目录运行启动脚本。首次启动会获取 Flutter 依赖、Mermaid 和小米官方 MiSans，在本机校验并缓存渲染器与字体。后续启动复用缓存。[MiSans 许可与来源](desktop/assets/fonts/MiSans-NOTICE.txt)
 
 ```bash
 git clone https://github.com/Ryuchen/CicadaX.git
@@ -47,7 +53,7 @@ bash desktop/tool/run_web.sh
 
 课程和知识文档来自当前 Git 工作副本，按周归档的研究证据来自原生 Wiki。在画布搜索框输入 `2026-W48 validation 2-3` 可以找到该周的题号证据，点「打开原文」可前往对应论文。默认可用本地段落检索，连接模型后可生成回答。Web 版将学习记录和布局保存在当前浏览器中，API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
 
-## CicadaX（蝉知）桌面版
+## CicadaX（禅知）桌面版
 
 CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI（保护 AI 系统）** 和 **AI for Security（用 AI 做安全分析）** 两个方向，各 10 课。界面默认简体中文，可切换英文。课程、案例和练习统一使用英文，首次从 GitHub 读取后可离线阅读。新增课程按知识脑图节点组织，从沙箱证据和会话恢复延伸到检索重排与告警关联。[英文课程目录](docs/learn/README.md) · [桌面源码与构建指南](desktop/README.md)
 
@@ -55,7 +61,7 @@ CicadaX 是一款轻量的 macOS 学习应用。课程分为 **Security for AI�
 
 桌面版启动后进入可平移、缩放的**知识画布**。从任一方向展开 topic，可以沿连线读到课程原段、某一周的论文和引用它的模型总结，也可以从题号找到该周的评估方法和证据。拖动卡片可重新排列材料，虚线可记录自己的跨主题关联。仓库知识文档按原文标题拆成节点，笔记和导师问答也能在图上找回。[画布操作与使用示例](desktop/README.md#从知识脑图检索并追问) · [脑图与 RAG 数据流](desktop/PRODUCT.md)
 
-![蝉知知识画布的初始视图，两侧展开 Security for AI 和 AI for Security 的主题节点。](desktop/docs/images/knowledge-canvas.png)
+![禅知知识画布的初始视图，两侧展开 Security for AI 和 AI for Security 的主题节点。](desktop/docs/images/knowledge-canvas.png)
 
 ## Security for AI 研究工具集
 

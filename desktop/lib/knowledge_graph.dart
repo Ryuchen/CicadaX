@@ -5,6 +5,7 @@ import 'backend/topic_week.dart';
 import 'backend/repository_docs.dart';
 import 'backend/weekly_research.dart';
 import 'backend/workbench.dart';
+import 'backend/web_clip.dart';
 import 'language.dart';
 
 part 'knowledge_record.dart';
@@ -19,6 +20,7 @@ enum NodeKind {
   paper,
   summary,
   social,
+  webSource,
   personal,
 }
 
@@ -36,7 +38,21 @@ class KnowledgeNode {
     this.turn,
     this.author,
     this.caseEvidence,
+    this.clip,
   });
+  factory KnowledgeNode.web(EvidenceStudy study, WebClip clip) {
+    final p = study.passages.first;
+    return KnowledgeNode(
+      'study/${study.id}',
+      study.title,
+      NodeKind.webSource,
+      body: p.text,
+      url: p.url,
+      focus: p,
+      lesson: Lesson.evidence(study),
+      clip: clip,
+    );
+  }
   final String id, label, body;
   final NodeKind kind;
   final String? url, week;
@@ -46,7 +62,10 @@ class KnowledgeNode {
   final int? turn;
   final String? author;
   final CaseEvidence? caseEvidence;
+  final WebClip? clip;
   final children = <String>{};
+  bool get isWebEvidence =>
+      clip != null || id.startsWith('study/wiki|web|') && focus != null;
 
   Iterable<Passage> get evidence sync* {
     if (focus case final p?) {
@@ -171,7 +190,7 @@ class KnowledgeGraph {
     Iterable<WeeklyReport> reports,
     Map<String, RepositoryDoc> docs,
   ) {
-    put(null, KnowledgeNode('root', 'CicadaX', NodeKind.hub));
+    put(null, KnowledgeNode('root', tr.appName, NodeKind.hub));
     for (final l in index.courses) {
       final track = put(
         'root',
@@ -258,12 +277,15 @@ class KnowledgeGraph {
       addReport(r);
     }
     addDocs(docs);
-    if (store.researchStudies.isNotEmpty) {
+    final discussions = store.researchStudies.values.where(
+      (s) => !store.webClips.containsKey(s.id),
+    );
+    if (discussions.isNotEmpty) {
       final saved = put(
         'root',
         KnowledgeNode('saved', tr.savedDiscussions, NodeKind.personal),
       );
-      for (final study in store.researchStudies.values) {
+      for (final study in discussions) {
         final l = Lesson.evidence(study);
         final id = put(
           saved,
@@ -278,6 +300,35 @@ class KnowledgeGraph {
         addTurns(id, l, store);
       }
     }
+  }
+
+  // Attach after the personal, repository and weekly outlines exist. A
+  // deferred parent appears on the next rebuild when its source is loaded.
+  void addWebClips(StudyStore store) {
+    for (final entry in store.webClips.entries) {
+      final clip = entry.value, study = store.researchStudies[entry.key];
+      if (!nodes.containsKey(clip.parent) ||
+          study == null ||
+          study.passages.isEmpty) {
+        continue;
+      }
+      final node = KnowledgeNode.web(study, clip);
+      put(clip.parent, node);
+      addTurns(node.id, node.lesson!, store);
+    }
+  }
+
+  String? personalBoard(String id) {
+    if (personalDocs[id] case final doc?) return doc.root;
+    if (!id.startsWith('study/wiki|web|')) return null;
+    for (String? at = id; at != null; at = owners[at]) {
+      final savedBoard = nodes[at]?.clip?.board;
+      if (savedBoard != null && boards.containsKey(savedBoard)) {
+        return savedBoard;
+      }
+      if (boards.containsKey(at)) return at;
+    }
+    return null;
   }
 
   void addStudyCanvases(Iterable<StudyOutline> files) {

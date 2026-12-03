@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'agent_handoff.dart';
 import 'document_text.dart';
 import 'language.dart';
@@ -67,6 +71,8 @@ class _TutorPaneState extends State<TutorPane> {
   Passage? resumedEvidence;
   bool resumed = false;
   Passage? get selection => resumed ? resumedEvidence : widget.evidence;
+  bool get webAgent => kIsWeb && widget.agentMode;
+  bool get working => widget.controller.workingLesson != null;
   final input = TextEditingController();
   final scroll = ScrollController();
   StudyGraph get graph => widget.controller.graph(widget.lesson.id);
@@ -93,11 +99,16 @@ class _TutorPaneState extends State<TutorPane> {
 
   void toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted && scroll.hasClients) {
-      scroll.animateTo(
-        scroll.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
+      final end = scroll.position.maxScrollExtent;
+      if (webAgent && MediaQuery.disableAnimationsOf(context)) {
+        scroll.jumpTo(end);
+      } else {
+        scroll.animateTo(
+          end,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      }
     }
   });
 
@@ -106,13 +117,15 @@ class _TutorPaneState extends State<TutorPane> {
     if (question.isEmpty || widget.controller.workingLesson != null) return;
     widget.onDraftConsumed?.call();
     input.clear();
-    await widget.controller.ask(
+    final answer = widget.controller.ask(
       widget.lesson,
       question,
       focus: selection,
       nodeId: widget.nodeId,
       agentMode: true,
     );
+    if (webAgent) toEnd();
+    await answer;
     if (mounted) toEnd();
   }
 
@@ -164,11 +177,199 @@ class _TutorPaneState extends State<TutorPane> {
     }
   }
 
+  void openSelected(Passage passage) {
+    if (widget.showPassage case final show?) {
+      show(passage);
+    } else {
+      showEvidencePassage(context, passage);
+    }
+  }
+
+  void newEvidenceTopic() {
+    input.clear();
+    widget.controller.select(widget.lesson.id, null);
+    focus.requestFocus();
+  }
+
+  Widget? webHandoffMenu() {
+    final requests = widget.controller.store.handoffs.values
+        .where((r) => r.lesson == widget.lesson.id)
+        .toList();
+    if (requests.isEmpty) return null;
+    return PopupMenuButton<AgentRequest>(
+      tooltip: tr.pendingAgentRequests,
+      padding: EdgeInsets.zero,
+      iconSize: 17,
+      constraints: const BoxConstraints(minWidth: 140, maxWidth: 300),
+      icon: const Icon(Icons.move_to_inbox_outlined, size: 17),
+      onSelected: review,
+      itemBuilder: (_) => [
+        for (final request in requests)
+          PopupMenuItem(
+            value: request,
+            child: Text(
+              request.question,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget webComposer(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final transition = reducedMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    final label = widget.controller.engine.providerLabel;
+    final hint = graph.cursor == null
+        ? tr.threadHint
+        : tr.followup(graph.cursor!);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([focus, input]),
+        builder: (_, _) => Stack(
+          children: [
+            AnimatedContainer(
+              duration: transition,
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+              decoration: BoxDecoration(
+                color: frost,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: working
+                      ? teal.withValues(alpha: .44)
+                      : focus.hasFocus
+                      ? teal.withValues(alpha: .76)
+                      : line,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x35000000),
+                    offset: Offset(0, 5),
+                    blurRadius: 16,
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSize(
+                    alignment: Alignment.bottomLeft,
+                    duration: transition,
+                    curve: Curves.easeOutCubic,
+                    child: TextField(
+                      controller: input,
+                      focusNode: focus,
+                      enabled: !working,
+                      maxLength: 600,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: ask,
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 15,
+                        height: 1.5,
+                      ),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        filled: false,
+                        hintText: hint,
+                        hintMaxLines: 1,
+                        hintStyle: const TextStyle(color: muted),
+                        contentPadding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
+                        isDense: true,
+                        border: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      IconButton.outlined(
+                        constraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          side: const BorderSide(color: line),
+                        ),
+                        tooltip: tr.reviewAgentRequest,
+                        icon: const Icon(Icons.ios_share, size: 17),
+                        onPressed: () => review(),
+                      ),
+                      if (webHandoffMenu() case final menu?)
+                        SizedBox.square(dimension: 36, child: menu),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        fit: FlexFit.tight,
+                        child: _PreviewModel(
+                          label: label,
+                          onSettings: widget.onSettings,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      SizedBox.square(
+                        dimension: 36,
+                        child: IconButton.filled(
+                          padding: EdgeInsets.zero,
+                          tooltip: working ? tr.reading : tr.sendQuestion,
+                          onPressed: working || input.text.trim().isEmpty
+                              ? null
+                              : () => ask(input.text),
+                          style: IconButton.styleFrom(
+                            backgroundColor: ink,
+                            foregroundColor: paper,
+                            disabledBackgroundColor: ink.withValues(alpha: .08),
+                            disabledForegroundColor: muted,
+                          ),
+                          icon: AnimatedSwitcher(
+                            duration: transition,
+                            child: working
+                                ? workingIndicator(reducedMotion)
+                                : const Icon(
+                                    Icons.arrow_upward_rounded,
+                                    size: 20,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (working && !reducedMotion)
+              const Positioned.fill(
+                child: IgnorePointer(child: _WorkingPromptBorder()),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget workingIndicator(bool reducedMotion) => reducedMotion
+      ? const Icon(Icons.hourglass_top_rounded, size: 17, color: teal)
+      : const SizedBox.square(
+          dimension: 15,
+          child: CircularProgressIndicator(strokeWidth: 2, color: teal),
+        );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (_, _) => ColoredBox(
-      color: frost,
+      color: webAgent ? paper : frost,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -177,7 +378,10 @@ class _TutorPaneState extends State<TutorPane> {
               padding: const EdgeInsets.fromLTRB(19, 20, 15, 16),
               child: Row(
                 children: [
-                  const WingMark(size: 26, color: teal),
+                  const WingMark(
+                    size: 26,
+                    color: kIsWeb ? brandCeladon : brandInk,
+                  ),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
@@ -206,59 +410,68 @@ class _TutorPaneState extends State<TutorPane> {
               ),
             ),
           if (selection case final p?)
-            InkWell(
-              onTap: () {
-                if (widget.showPassage != null) {
-                  widget.showPassage!(p);
-                } else {
-                  showEvidencePassage(context, p);
-                }
-              },
-              child: Container(
-                color: const Color(0xffffe8ae),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
+            if (webAgent)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                child: _WebEvidenceCard(
+                  icon: Icons.format_quote_rounded,
+                  title: p.title,
+                  passage: p.text,
+                  onTap: () => openSelected(p),
+                  trailing: graph.cursor == null
+                      ? null
+                      : IconButton(
+                          tooltip: tr.agentNewEvidenceTopic,
+                          icon: const Icon(
+                            Icons.add_comment_outlined,
+                            size: 17,
+                          ),
+                          onPressed: working ? null : newEvidenceTopic,
+                        ),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.format_quote, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        p.text.replaceAll(RegExp(r'\s+'), ' ').trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: ink,
-                          fontStyle: FontStyle.italic,
+              )
+            else
+              InkWell(
+                onTap: () => openSelected(p),
+                child: Container(
+                  color: const Color(0xffffe8ae),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.format_quote, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          p.text.replaceAll(RegExp(r'\s+'), ' ').trim(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: ink,
+                            fontStyle: FontStyle.italic,
+                          ),
                         ),
                       ),
-                    ),
-                    if (widget.agentMode && graph.cursor != null)
-                      IconButton(
-                        tooltip: tr.agentNewEvidenceTopic,
-                        icon: const Icon(Icons.add_comment_outlined, size: 17),
-                        onPressed: widget.controller.workingLesson == null
-                            ? () {
-                                input.clear();
-                                widget.controller.select(
-                                  widget.lesson.id,
-                                  null,
-                                );
-                                focus.requestFocus();
-                              }
-                            : null,
-                      ),
-                  ],
+                      if (widget.agentMode && graph.cursor != null)
+                        IconButton(
+                          tooltip: tr.agentNewEvidenceTopic,
+                          icon: const Icon(
+                            Icons.add_comment_outlined,
+                            size: 17,
+                          ),
+                          onPressed: working ? null : newEvidenceTopic,
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           const Divider(height: 1, color: line),
           Expanded(
             child: ListView(
               controller: scroll,
-              padding: const EdgeInsets.all(19),
+              padding: EdgeInsets.all(webAgent ? 14 : 19),
               children: [
                 if (history.isEmpty && pending == null && widget.agentMode)
                   Text(tr.agentEmpty, style: const TextStyle(color: muted)),
@@ -341,26 +554,42 @@ class _TutorPaneState extends State<TutorPane> {
                         style: const TextStyle(color: muted, fontSize: 12),
                       ),
                     ),
-                  const SizedBox(height: 12),
-                  Text(
-                    turn.reply.generated
-                        ? tr.suppliedPassages
-                        : tr.matchedReading,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      color: muted,
-                    ),
-                  ),
-                  for (final (i, p) in turn.reply.passages.indexed)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.menu_book_outlined, size: 14),
-                        label: Text('[S${i + 1}] ${p.title}'),
-                        onPressed: () => citation(turn, i),
+                  if (!webAgent || turn.reply.passages.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      turn.reply.generated
+                          ? tr.suppliedPassages
+                          : tr.matchedReading,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: muted,
                       ),
                     ),
+                    for (final (i, p) in turn.reply.passages.indexed)
+                      if (webAgent)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: _WebEvidenceCard(
+                            source: '[S${i + 1}]',
+                            title: p.title,
+                            passage: p.text,
+                            onTap: () => citation(turn, i),
+                          ),
+                        )
+                      else
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            icon: const Icon(
+                              Icons.menu_book_outlined,
+                              size: 14,
+                            ),
+                            label: Text('[S${i + 1}] ${p.title}'),
+                            onPressed: () => citation(turn, i),
+                          ),
+                        ),
+                  ],
                   Wrap(
                     children: [
                       TextButton.icon(
@@ -407,97 +636,315 @@ class _TutorPaneState extends State<TutorPane> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const LinearProgressIndicator(minHeight: 2),
-                  const SizedBox(height: 8),
-                  Text(tr.reading, style: TextStyle(color: muted)),
+                  if (!webAgent) ...[
+                    const LinearProgressIndicator(minHeight: 2),
+                    const SizedBox(height: 8),
+                  ],
+                  Semantics(
+                    liveRegion: webAgent,
+                    child: Text(
+                      tr.reading,
+                      style: const TextStyle(color: muted),
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(15, 8, 15, 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: input,
-                  focusNode: focus,
-                  maxLength: 600,
-                  enabled: widget.controller.workingLesson == null,
-                  minLines: 1,
-                  maxLines: 3,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: ask,
-                  decoration: InputDecoration(
-                    counterText: '',
-                    filled: true,
-                    fillColor: paper,
-                    hintText: graph.cursor == null
-                        ? tr.threadHint
-                        : tr.followup(graph.cursor!),
-                    contentPadding: const EdgeInsets.all(12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(9),
-                      borderSide: const BorderSide(color: line),
-                    ),
-                    suffixIcon: IconButton(
-                      tooltip: tr.sendQuestion,
-                      icon: const Icon(Icons.arrow_upward, size: 19),
-                      onPressed: widget.controller.workingLesson == null
-                          ? () => ask(input.text)
-                          : null,
+          if (webAgent)
+            webComposer(context)
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 8, 15, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: input,
+                    focusNode: focus,
+                    maxLength: 600,
+                    enabled: widget.controller.workingLesson == null,
+                    minLines: 1,
+                    maxLines: 3,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: ask,
+                    decoration: InputDecoration(
+                      counterText: '',
+                      filled: true,
+                      fillColor: paper,
+                      hintText: graph.cursor == null
+                          ? tr.threadHint
+                          : tr.followup(graph.cursor!),
+                      contentPadding: const EdgeInsets.all(12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: const BorderSide(color: line),
+                      ),
+                      suffixIcon: IconButton(
+                        tooltip: tr.sendQuestion,
+                        icon: const Icon(Icons.arrow_upward, size: 19),
+                        onPressed: widget.controller.workingLesson == null
+                            ? () => ask(input.text)
+                            : null,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.controller.engine.providerLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 11),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.controller.engine.providerLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: muted, fontSize: 11),
+                        ),
                       ),
-                    ),
-                    if (widget.onSettings != null)
+                      if (widget.onSettings != null)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: tr.agentSettings,
+                          icon: const Icon(Icons.tune, size: 17),
+                          onPressed: widget.onSettings,
+                        ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: tr.agentSettings,
-                        icon: const Icon(Icons.tune, size: 17),
-                        onPressed: widget.onSettings,
+                        tooltip: tr.reviewAgentRequest,
+                        icon: const Icon(Icons.ios_share, size: 17),
+                        onPressed: () => review(),
                       ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: tr.reviewAgentRequest,
-                      icon: const Icon(Icons.ios_share, size: 17),
-                      onPressed: () => review(),
-                    ),
-                    if (widget.controller.store.handoffs.values.any(
-                      (r) => r.lesson == widget.lesson.id,
-                    ))
-                      PopupMenuButton<AgentRequest>(
-                        tooltip: tr.pendingAgentRequests,
-                        icon: const Icon(
-                          Icons.move_to_inbox_outlined,
-                          size: 17,
+                      if (widget.controller.store.handoffs.values.any(
+                        (r) => r.lesson == widget.lesson.id,
+                      ))
+                        PopupMenuButton<AgentRequest>(
+                          tooltip: tr.pendingAgentRequests,
+                          icon: const Icon(
+                            Icons.move_to_inbox_outlined,
+                            size: 17,
+                          ),
+                          onSelected: review,
+                          itemBuilder: (_) => [
+                            for (final r
+                                in widget.controller.store.handoffs.values
+                                    .where((r) => r.lesson == widget.lesson.id))
+                              PopupMenuItem(value: r, child: Text(r.question)),
+                          ],
                         ),
-                        onSelected: review,
-                        itemBuilder: (_) => [
-                          for (final r
-                              in widget.controller.store.handoffs.values.where(
-                                (r) => r.lesson == widget.lesson.id,
-                              ))
-                            PopupMenuItem(value: r, child: Text(r.question)),
-                        ],
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     ),
   );
+}
+
+class _PreviewModel extends StatelessWidget {
+  const _PreviewModel({required this.label, this.onSettings});
+
+  final String label;
+  final VoidCallback? onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: muted,
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final openSettings = onSettings;
+    if (openSettings == null) return text;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Tooltip(
+        message: '${tr.agentSettings} · $label',
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: tr.agentSettings,
+          button: true,
+          child: Material(
+            color: Colors.transparent,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: openSettings,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: text),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 15,
+                      color: muted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WebEvidenceCard extends StatelessWidget {
+  const _WebEvidenceCard({
+    required this.title,
+    required this.passage,
+    required this.onTap,
+    this.icon,
+    this.source,
+    this.trailing,
+  });
+
+  final String title, passage;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final String? source;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: frost,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(11),
+      side: const BorderSide(color: line),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+              child: Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: teal.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: source != null
+                        ? Text(
+                            source!,
+                            style: const TextStyle(
+                              color: teal,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        : Icon(icon, size: 16, color: teal),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (passage.trim().isNotEmpty)
+                          Text(
+                            passage.replaceAll(RegExp(r'\s+'), ' ').trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: muted, fontSize: 11),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+class _WorkingPromptBorder extends StatefulWidget {
+  const _WorkingPromptBorder();
+
+  @override
+  State<_WorkingPromptBorder> createState() => _WorkingPromptBorderState();
+}
+
+class _WorkingPromptBorderState extends State<_WorkingPromptBorder>
+    with SingleTickerProviderStateMixin {
+  late final _rotation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _PromptBorderPainter(_rotation));
+}
+
+class _PromptBorderPainter extends CustomPainter {
+  _PromptBorderPainter(this.rotation) : super(repaint: rotation);
+
+  final Animation<double> rotation;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final frame = (Offset.zero & size).deflate(.7);
+    final shader = SweepGradient(
+      transform: GradientRotation(rotation.value * math.pi * 2),
+      colors: [
+        Colors.transparent,
+        Colors.transparent,
+        const Color(0xff83ded8).withValues(alpha: .7),
+        teal,
+        Colors.transparent,
+      ],
+      stops: const [0, .56, .74, .88, 1],
+    ).createShader(frame);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(frame, const Radius.circular(19)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = shader,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PromptBorderPainter oldDelegate) =>
+      oldDelegate.rotation != rotation;
 }

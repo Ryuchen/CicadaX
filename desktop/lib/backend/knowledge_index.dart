@@ -135,7 +135,12 @@ class KnowledgeIndex {
       ]) {
         final hit = KnowledgeHit(
           lesson,
-          Passage(passage.title, passage.text, passage.url, lesson.title),
+          Passage(
+            passage.title,
+            passage.text,
+            passage.url,
+            lesson.id.startsWith('wiki|web|') ? lesson.source : lesson.title,
+          ),
         );
         _hits.add(hit);
         for (final term in {
