@@ -67,7 +67,10 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
       const SizedBox(height: 8),
       Text(
         '${tr.cardOrigin(record.source.name)} · ${tr.cardKind(record.node.kind.name)}',
-        style: const TextStyle(color: teal, fontWeight: FontWeight.w600),
+        style: const TextStyle(
+          color: readingColor,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       if (record.url case final url?)
         Align(
@@ -134,7 +137,7 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
         return ListTile(
           title: Text(item.title),
           subtitle: Text(tr.cardRelation(item.relation.name)),
-          trailing: const Icon(Icons.my_location, size: 16, color: teal),
+          trailing: const Icon(Icons.my_location, size: 16, color: actionColor),
           onTap: () => widget.onLocate(item.id),
         );
       },
@@ -165,7 +168,7 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
                   e.passage.title,
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: teal,
+                    color: readingColor,
                   ),
                 ),
                 const SizedBox(height: 8),

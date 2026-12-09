@@ -14,7 +14,7 @@ CicadaX 的产品设计第一原则是 **Bring Your Own Agent + Bring Your Own K
 
 ![禅知的本地 Web 学习工作台，中央为知识图谱，左侧是随课导师，右侧可继续课程或打开学习资料。](desktop/docs/images/web-study-desk.png)
 
-用左上角的「切换画布」在知识总览、本地 Markdown 文档和主题脑图之间切换。每张画布记住上次阅读的节点、位置和缩放比例。导入本地资料时，可以排除整份文档，也可以只保留指定主题。[连接学习目录与设置过滤规则](desktop/README.md#个人-markdown-画布)
+禅知把课程、论文证据、笔记和问答分支写进同一个 Obsidian 知识库。可以在 Obsidian 中编辑 Markdown，回到禅知重新读取，继续沿着原来的画布节点学习。左上角「切换画布」可以打开知识总览、个人笔记和主题脑图。[知识库存储与迁移](desktop/README.md#obsidian-知识库)
 
 点击左上角的品牌按钮可打开「我的学习台」，继续上次的课程或回看当前画布近期收录的来源。要给某个概念补充资料，先选中节点，再点「联网研究」。核对 DuckDuckGo 结果后，点「收录到画布」或「收录并向 Agent 提问」。来源卡会保留链接、摘录类型与收录日期。工作台只在你提交时发送查询词，联网研究可以直接使用，无需模型密钥。[从节点开始联网研究](desktop/README.md#从节点开始联网研究)
 
@@ -51,7 +51,7 @@ bash desktop/tool/run_web.sh
 
 画布先载入文档目录和章节索引，打开节点时再读取正文。未打开的文档也能按正文搜索。平移和缩放时，画布会复用布局并按可见区域绘制节点与连线。[知识记录与懒加载设计](desktop/docs/session-architecture.md#web-knowledge-records-and-lazy-loading)
 
-课程和知识文档来自当前 Git 工作副本，按周归档的研究证据来自原生 Wiki。在画布搜索框输入 `2026-W48 validation 2-3` 可以找到该周的题号证据，点「打开原文」可前往对应论文。默认可用本地段落检索，连接模型后可生成回答。Web 版将学习记录和布局保存在当前浏览器中，API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
+本地 Web 从当前 Git 工作副本导入课程和文档，从 GitHub 原生 Wiki 同步每周研究。导入后的资料可在 Obsidian 中离线阅读。在画布搜索框输入 `2026-W48 validation 2-3` 可以找到该周的题号证据，点「打开原文」可前往对应论文。默认可用本地段落检索，连接模型后可生成回答。Web 和 macOS 从同一个 Vault 读写学习记录。浮窗位置等界面偏好保存在浏览器，Web API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
 
 ## CicadaX（禅知）桌面版
 

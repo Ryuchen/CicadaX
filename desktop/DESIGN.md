@@ -6,13 +6,13 @@ The composer names the active model and host for direct connections. Its share a
 
 The native macOS app is a reading desk for extended technical study. A pine-ink syllabus rail carries the celadon cicada beside an ivory reader. A narrow, pale blue-green tutor pane remains beside the lesson on wide screens. At smaller sizes the tutor becomes a separate view.
 
-The course sequence, lesson title and first teaching passage lead the page. A three-stage figure makes the current lesson's reasoning visible. Dark teal identifies actions and coral marks checkpoints. The reader uses MiSans for titles, controls and body text. Keep progress, citations and quiz feedback close to the action they describe.
+The course sequence, lesson title and first teaching passage lead the page. A three-stage figure makes the current lesson's reasoning visible. The rice reading surface carries pine-ink text. Filled actions use wisteria with pine-ink labels. Small links and citations use a deeper celadon on rice, and keyboard focus uses deep wisteria. The reader uses MiSans for titles, controls and body text.
 
-The learning map places related questions on connected lanes. The active answer uses the syllabus rail color. Selecting a card opens that turn in the lesson tutor. Pins in the notebook open the same turn and its saved sources.
+The learning map places related questions on connected lanes. A wisteria outline identifies the active answer. Selecting a card opens that turn in the lesson tutor. Pins in the notebook open the same turn and its saved sources.
 
 ## Personal study desk on the Web
 
-The Web desk uses the dark surfaces from Lucian Labs. The canvas uses `#07080D`, floating surfaces use `#13141C` and `#1A1B25`, and text uses rice `#F4F0E8`. Wisteria `#B7A4FF` identifies the active control, blue `#7DB4FF` marks reading paths and celadon `#A8DFC3` identifies collected sources. Low-opacity white outlines separate the layers. The brand button opens the study desk. It pairs an ink cicada on a celadon tile with a live MiSans Semibold name, 禅知 in Chinese and CicadaX in English. The tab icon uses a small-size drawing with open wing folds. [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) · [Brand artwork and usage](brand/README.md)
+The Web desk uses the brand's pine ink `#13251F` for the canvas and first paint. Panels use `#1C3028`, inset cards use `#263C32`, and rice `#F4F0E8` carries body text. Celadon `#A8DFC3` anchors each canvas at its center and identifies reading paths, Markdown links and cited evidence. Wisteria `#B7A4FF` identifies actions, keyboard focus and the selected node. Warm red accompanies errors. Controls and cards retain the Lucian Labs component geometry. The brand button opens the study desk under the localized MiSans name. [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) · [Brand artwork and usage](brand/README.md)
 
 | Reference component | Application in the Web desk |
 | --- | --- |

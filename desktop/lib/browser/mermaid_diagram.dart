@@ -42,7 +42,7 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
           children: [
             if (!invalid && !showSource)
               ColoredBox(
-                color: ocean,
+                color: diagramSurface,
                 child: LayoutBuilder(
                   builder: (_, box) => SizedBox(
                     height: (box.maxWidth / ratio).clamp(90, 740).toDouble(),
@@ -319,7 +319,7 @@ class _DiagramViewerState extends State<_DiagramViewer> {
 
   @override
   Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: ocean,
+    backgroundColor: diagramSurface,
     child: SafeArea(
       child: Column(
         children: [

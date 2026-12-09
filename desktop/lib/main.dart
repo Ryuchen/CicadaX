@@ -1,19 +1,18 @@
 import 'dart:async';
-
-import 'package:flutter_localizations/flutter_localizations.dart'
-    as flutter_l10n;
+import 'dart:convert';
 
 import 'backend/curriculum.dart';
 import 'backend/model_api.dart';
+import 'backend/obsidian_vault.dart';
+import 'backend/vault_native.dart';
+import 'backend/vault_workspace.dart';
+import 'browser/document_navigation.dart';
 import 'settings_page.dart';
 import 'language.dart';
-import 'browser/desk_theme.dart';
-import 'l10n/generated/strings.dart';
 
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
@@ -21,12 +20,14 @@ import 'reader.dart';
 import 'document_text.dart';
 import 'knowledge_map.dart';
 import 'topic_research_page.dart';
-import 'backend/weekly_research.dart';
 import 'research_library.dart';
 import 'study_controller.dart';
 import 'learning_map.dart';
 import 'tutor_pane.dart';
 import 'visuals.dart';
+import 'workbench_app.dart';
+
+export 'workbench_app.dart';
 
 const platform = MethodChannel('cicadax/workspace');
 
@@ -42,69 +43,7 @@ Future<void> main() async {
   } on FileSystemException {
     /* Chinese on first launch. */
   }
-  runApp(const WorkbenchApp());
-}
-
-class WorkbenchApp extends StatelessWidget {
-  const WorkbenchApp({super.key, this.home = const Workspace()});
-  final Widget home;
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<Locale>(
-    valueListenable: language,
-    builder: (_, locale, _) => MaterialApp(
-      locale: locale,
-      supportedLocales: Strings.supportedLocales,
-      localizationsDelegates: [
-        Strings.delegate,
-        // flutter_markdown_plus uses Flutter’s built-in Material widgets.
-        // ignore: deprecated_member_use
-        if (kIsWeb) flutter_l10n.GlobalMaterialLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      title: tr.appName,
-      debugShowCheckedModeBanner: false,
-      theme: kIsWeb
-          ? webDeskTheme()
-          : ThemeData(
-              useMaterial3: true,
-              fontFamily: 'MiSans',
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: teal,
-                primary: teal,
-                surface: paper,
-              ),
-              scaffoldBackgroundColor: paper,
-              dividerColor: line,
-              appBarTheme: const AppBarThemeData(
-                centerTitle: false,
-                backgroundColor: paper,
-                foregroundColor: ink,
-                scrolledUnderElevation: 0,
-                shape: Border(bottom: BorderSide(color: line)),
-                titleTextStyle: TextStyle(
-                  color: ink,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              inputDecorationTheme: InputDecorationThemeData(
-                filled: true,
-                fillColor: Colors.white,
-                helperMaxLines: 3,
-                labelStyle: const TextStyle(color: muted),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xff9aafa4)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: teal, width: 2),
-                ),
-              ),
-            ),
-      home: home,
-    ),
-  );
+  runApp(const WorkbenchApp(home: Workspace()));
 }
 
 class Workspace extends StatefulWidget {
@@ -115,10 +54,15 @@ class Workspace extends StatefulWidget {
 
 enum DeskView { reader, knowledge, map, notebook }
 
+enum _VaultAction { open, reload, sync }
+
 class _WorkspaceState extends State<Workspace> {
   late Future<void> ready;
-  bool cached = false, settingsOpen = false;
-  late final List<Lesson> lessons;
+  bool settingsOpen = false, needsVault = false;
+  final canvas = GlobalKey<KnowledgeMapState>();
+  late List<Lesson> lessons;
+  VaultWorkspace? _vault;
+  VaultWorkspace get vault => _vault!;
   late StudyStore store;
   StudyController? _controller;
   StudyController get session => _controller!;
@@ -150,71 +94,176 @@ class _WorkspaceState extends State<Workspace> {
     });
   }
 
-  Future<void> load() async {
+  Future<void> load({bool choose = false, bool sync = false}) async {
     final path = await platform.invokeMethod<String>('storage');
-    store = StudyStore(Directory(path!));
-    await store.load();
-    final tutor = LocalTutor();
-    tutor.knowledge.saved = store.researchStudies;
-    tutor.knowledge.rebuild();
-    await tutor.initialize();
-    try {
-      tutor.profile = (await ModelSettings.read()).active;
-    } on PlatformException {
-      /* Settings can retry a locked keychain. */
+    if (path == null) throw StateError('Application storage is unavailable');
+    final root = await platform.invokeMethod<String>(
+      choose ? 'chooseVault' : 'vaultPath',
+      choose
+          ? <String, String>{
+              'message': tr.vaultChooseFolderHint,
+              'prompt': tr.vaultChooseFolder,
+            }
+          : null,
+    );
+    needsVault = root == null;
+    if (root == null) {
+      throw StateError('Obsidian vault authorization is required');
     }
-    if (!mounted) return;
-    _controller ??= StudyController(store, tutor);
-    final (catalog, online) = await Curriculum(
-      Directory('${store.directory.path}/curriculum'),
-    ).load();
-    if (!mounted) return;
-    lessons = catalog;
+
+    final local = Directory(path);
+    final existing = _vault;
+    final initial = existing == null || existing.files.root.path != root;
+    final workspace = initial
+        ? VaultWorkspace(VaultFiles(Directory(root)), legacyApp: local)
+        : existing;
+    await workspace.initialize();
+    if (sync) await workspace.syncSources();
+    await workspace.notes.refresh();
+    final catalog = Curriculum.parse(await workspace.catalog());
+    final nextStore = initial ? StudyStore(local, workspace.learning) : store;
+    if (initial) {
+      await nextStore.load();
+    } else {
+      await nextStore.reloadVault();
+    }
+
+    final tutor = initial ? LocalTutor() : session.engine;
+    tutor.knowledge.saved = nextStore.researchStudies;
     tutor.knowledge.courses = catalog;
+    tutor.knowledge.archives.clear();
     tutor.knowledge.rebuild();
-    unawaited(restoreResearchIndex(tutor.knowledge));
-    cached = !online;
-    final saved = lessons.indexWhere((l) => l.id == store.lastLesson);
+    if (initial) {
+      await tutor.initialize();
+      try {
+        tutor.profile = (await ModelSettings.read()).active;
+      } on PlatformException {
+        // Settings can retry a locked keychain.
+      }
+    }
+
+    if (!mounted) return;
+    if (initial) {
+      _controller?.dispose();
+      _controller = StudyController(nextStore, tutor);
+    } else {
+      session.storageError = null;
+    }
+    _vault = workspace;
+    store = nextStore;
+    lessons = catalog;
+    final saved = lessons.indexWhere((item) => item.id == store.lastLesson);
     index = saved < 0 ? 0 : saved;
-    track = lesson.track;
+    track = lessons.isEmpty ? '' : lesson.track;
+    if (lessons.isEmpty && (view == DeskView.reader || view == DeskView.map)) {
+      view = DeskView.knowledge;
+    }
+    unawaited(restoreResearchIndex(tutor.knowledge, workspace));
   }
 
-  Future<void> restoreResearchIndex(KnowledgeIndex knowledge) async {
-    final dir = Directory('${store.directory.path}/weekly-research');
-    final shelf = ResearchShelf(dir);
+  Future<void> restoreResearchIndex(
+    KnowledgeIndex knowledge,
+    VaultWorkspace workspace,
+  ) async {
+    final shelf = NativeVaultWeeks(workspace);
     try {
-      if (!await dir.exists()) return;
-      final weeks = <String>[];
-      await for (final entity in dir.list()) {
-        final name = entity.uri.pathSegments.last;
-        if (name.endsWith('.json')) {
-          final week = name.substring(0, name.length - 5);
-          if (weekPattern.hasMatch(week)) weeks.add(week);
-        }
-      }
-      weeks.sort((a, b) => b.compareTo(a));
+      final weeks = await shelf.cachedWeeks();
       for (final week in weeks) {
-        if (!mounted || knowledge.archives.isNotEmpty) return;
+        if (!mounted ||
+            !identical(workspace, _vault) ||
+            knowledge.archives.isNotEmpty) {
+          return;
+        }
         try {
           final report = await shelf.report(week, online: false);
-          if (mounted && knowledge.archives.isEmpty) {
+          if (mounted &&
+              identical(workspace, _vault) &&
+              knowledge.archives.isEmpty) {
             report.indexPapers(knowledge);
             setState(() {});
           }
           return;
-        } on FormatException {
-          continue;
-        } on FileSystemException {
-          continue;
-        } on TypeError {
+        } on Exception {
           continue;
         }
       }
-    } on FileSystemException {
-      // Reading and retrieval still work with the downloaded course catalog.
-    } finally {
-      shelf.close();
+    } on Exception {
+      // The course and the local notes still work without weekly reports.
     }
+  }
+
+  Future<void> reloadVault({bool choose = false, bool sync = false}) async {
+    if (_controller?.workingLesson != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.pleaseWait)));
+      return;
+    }
+    if (_controller?.storageError != null && !await preserveDraft()) return;
+    if (mounted) setState(() => ready = load(choose: choose, sync: sync));
+  }
+
+  Future<bool> preserveDraft() async {
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr.vaultDraftTitle),
+        content: Text(
+          tr.vaultNativeRecoveryHint,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr.vaultSaveCopyAndContinue),
+          ),
+        ],
+      ),
+    );
+    if (save != true || !mounted) return false;
+    try {
+      final time = DateTime.now().microsecondsSinceEpoch;
+      await vault.files.writeText(
+        '.cicadax/recovery/macos-$time.json',
+        jsonEncode(store.snapshot()),
+      );
+      return true;
+    } catch (_) {
+      if (mounted) showVaultNotice(tr.vaultRefreshFailed);
+      return false;
+    }
+  }
+
+  void showVaultNotice(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> openObsidian([String? node]) async {
+    try {
+      final uri = await vault.noteUri(node);
+      if (uri == null && node != null) {
+        if (mounted) showVaultNotice(tr.vaultMissingNote);
+        return;
+      }
+      final opened = await platform.invokeMethod<bool>(
+        'openObsidian',
+        uri?.toString(),
+      );
+      if (opened == true) return;
+    } on Exception {
+      // A revoked bookmark can make the vault unavailable.
+    }
+    if (mounted) showVaultNotice(tr.vaultOpenFailed);
+  }
+
+  bool followDocument(Uri url) {
+    final map = canvas.currentState;
+    final id = map?.graph.documentTarget(url);
+    if (id == null) return false;
+    map!.locate(id, inspectTarget: true);
+    return true;
   }
 
   void openConcept(String concept) => setState(() {
@@ -251,7 +300,7 @@ class _WorkspaceState extends State<Workspace> {
           track: direction,
           topic: concept,
           initialWeek: week,
-          directory: Directory('${store.directory.path}/weekly-research'),
+          weeklySource: NativeVaultWeeks(vault),
           indexReport: (report) => report.indexPapers(session.engine.knowledge),
           lessons: lessons
               .where(
@@ -385,6 +434,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void select(int i) {
+    if (i < 0 || i >= lessons.length) return;
     setState(() {
       index = i;
       tutorFocus = null;
@@ -413,9 +463,20 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> research() async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => ResearchLibrary(session)));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ResearchLibrary(
+          session,
+          weeklySource: NativeVaultWeeks(vault),
+          readExcerpt: (evidence) => vault.excerpt(
+            week: evidence.report.week,
+            stamp: evidence.report.stamp,
+            method: evidence.method,
+            paper: evidence.paperId,
+          ),
+        ),
+      ),
+    );
     if (mounted) setState(() {});
   }
 
@@ -448,7 +509,6 @@ class _WorkspaceState extends State<Workspace> {
         .where((l) => store.completed.contains(l.id))
         .length;
     final tracks = lessons.map((l) => l.track).toSet();
-    const faint = Color(0xffbad1cc);
     return Container(
       width: width,
       color: brandInk,
@@ -483,18 +543,20 @@ class _WorkspaceState extends State<Workspace> {
                   active: view == DeskView.knowledge,
                   onTap: () => openConcept(''),
                 ),
-                _RailAction(
-                  icon: Icons.menu_book_outlined,
-                  label: tr.courseReader,
-                  active: view == DeskView.reader,
-                  onTap: () => setState(() => view = DeskView.reader),
-                ),
-                _RailAction(
-                  icon: Icons.account_tree_outlined,
-                  label: tr.learningMap,
-                  active: view == DeskView.map,
-                  onTap: () => setState(() => view = DeskView.map),
-                ),
+                if (lessons.isNotEmpty)
+                  _RailAction(
+                    icon: Icons.menu_book_outlined,
+                    label: tr.courseReader,
+                    active: view == DeskView.reader,
+                    onTap: () => setState(() => view = DeskView.reader),
+                  ),
+                if (lessons.isNotEmpty)
+                  _RailAction(
+                    icon: Icons.account_tree_outlined,
+                    label: tr.learningMap,
+                    active: view == DeskView.map,
+                    onTap: () => setState(() => view = DeskView.map),
+                  ),
                 _RailAction(
                   icon: Icons.edit_note,
                   label: tr.notebook,
@@ -502,13 +564,13 @@ class _WorkspaceState extends State<Workspace> {
                   onTap: () => setState(() => view = DeskView.notebook),
                 ),
                 if (view != DeskView.knowledge) ...[
-                  const Divider(color: Color(0xff386162), height: 29),
+                  const Divider(color: mutedOnRice, height: 29),
                   Padding(
                     padding: EdgeInsets.only(left: 9, bottom: 7),
                     child: Text(
                       tr.syllabus,
                       style: TextStyle(
-                        color: faint,
+                        color: mutedOnPine,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -551,21 +613,20 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 Text(
                   tr.progress(completed, lessons.length),
-                  style: const TextStyle(color: faint, fontSize: 12),
+                  style: const TextStyle(color: mutedOnPine, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
-                  value: completed / lessons.length,
+                  value: lessons.isEmpty ? 0 : completed / lessons.length,
                   minHeight: 3,
-                  color: const Color(0xffaee3bb),
-                  backgroundColor: const Color(0xff386162),
+                  color: brandCeladon,
+                  backgroundColor: mutedOnRice,
                 ),
-                if (cached)
-                  Text(tr.cachedCourse, style: const TextStyle(color: faint)),
+
                 TextButton.icon(
                   icon: const Icon(
                     Icons.settings_outlined,
-                    color: faint,
+                    color: mutedOnPine,
                     size: 17,
                   ),
                   onPressed: session.workingLesson != null
@@ -573,7 +634,7 @@ class _WorkspaceState extends State<Workspace> {
                       : openSettings,
                   label: Text(
                     tr.settings,
-                    style: const TextStyle(color: faint),
+                    style: const TextStyle(color: mutedOnPine),
                   ),
                 ),
                 InkWell(
@@ -585,10 +646,10 @@ class _WorkspaceState extends State<Workspace> {
                         Expanded(
                           child: Text(
                             tr.weeklyResearch,
-                            style: TextStyle(color: Colors.white, fontSize: 13),
+                            style: TextStyle(color: brandRice, fontSize: 13),
                           ),
                         ),
-                        Icon(Icons.chevron_right, color: faint, size: 14),
+                        Icon(Icons.chevron_right, color: mutedOnPine, size: 14),
                       ],
                     ),
                   ),
@@ -624,7 +685,9 @@ class _WorkspaceState extends State<Workspace> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: () => setState(() => view = DeskView.reader),
+              onPressed: lessons.isEmpty
+                  ? null
+                  : () => setState(() => view = DeskView.reader),
               child: Text(tr.returnLesson),
             ),
           ),
@@ -689,7 +752,10 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      DocumentNavigation(locate: followDocument, child: workspaceBody());
+
+  Widget workspaceBody() => Scaffold(
     body: FutureBuilder<void>(
       future: ready,
       builder: (ctx, snap) {
@@ -701,22 +767,25 @@ class _WorkspaceState extends State<Workspace> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(tr.courseUnavailable),
-                TextButton(
-                  onPressed: () => setState(() {
-                    _controller?.dispose();
-                    _controller = null;
-                    ready = load();
-                  }),
-                  child: Text(tr.retry),
+                Text(
+                  needsVault
+                      ? tr.vaultChooseTitle
+                      : tr.courseUnavailable,
                 ),
-                if (_controller != null)
-                  TextButton(onPressed: openSettings, child: Text(tr.settings)),
-                if (_controller != null)
-                  TextButton(
-                    onPressed: research,
-                    child: Text(tr.weeklyResearch),
+                if (snap.error case final VaultConflict conflict)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SelectableText(
+                      conflict.message,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
+                if (!needsVault)
+                  TextButton(onPressed: reloadVault, child: Text(tr.retry)),
+                FilledButton(
+                  onPressed: () => reloadVault(choose: true),
+                  child: Text(tr.vaultChooseFolder),
+                ),
               ],
             ),
           );
@@ -765,6 +834,44 @@ class _WorkspaceState extends State<Workspace> {
                                   ),
                                 ),
                               ),
+                              IconButton(
+                                tooltip:
+                                    view == DeskView.knowledge ||
+                                        view == DeskView.reader
+                                    ? tr.vaultOpenNote
+                                    : tr.vaultOpen,
+                                icon: const Icon(Icons.open_in_new_outlined),
+                                onPressed: () => openObsidian(
+                                  view == DeskView.knowledge
+                                      ? canvas.currentState?.selected
+                                      : view == DeskView.reader
+                                      ? 'lesson/${lesson.id}'
+                                      : null,
+                                ),
+                              ),
+                              PopupMenuButton<_VaultAction>(
+                                tooltip: tr.vaultMenu,
+                                icon: const Icon(Icons.refresh),
+                                onSelected: (action) => switch (action) {
+                                  _VaultAction.open => openObsidian(),
+                                  _VaultAction.reload => reloadVault(),
+                                  _VaultAction.sync => reloadVault(sync: true),
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: _VaultAction.open,
+                                    child: Text(tr.vaultOpen),
+                                  ),
+                                  PopupMenuItem(
+                                    value: _VaultAction.reload,
+                                    child: Text(tr.vaultReload),
+                                  ),
+                                  PopupMenuItem(
+                                    value: _VaultAction.sync,
+                                    child: Text(tr.vaultSync),
+                                  ),
+                                ],
+                              ),
                               if (lessonView)
                                 TextButton.icon(
                                   icon: const Icon(
@@ -787,7 +894,7 @@ class _WorkspaceState extends State<Workspace> {
                         ),
                         if (session.storageError != null)
                           TextButton(
-                            onPressed: persist,
+                            onPressed: reloadVault,
                             child: Text(session.storageError!),
                           ),
                         Expanded(
@@ -798,7 +905,7 @@ class _WorkspaceState extends State<Workspace> {
                                     ? notebookView()
                                     : view == DeskView.knowledge
                                     ? KnowledgeMap(
-                                        key: ValueKey((mapQuery, mapNode)),
+                                        key: canvas,
                                         initialNode: mapNode,
                                         store: store,
                                         save: persist,
@@ -808,6 +915,10 @@ class _WorkspaceState extends State<Workspace> {
                                         open: openKnowledge,
                                         busy: session.workingLesson != null,
                                         openTopic: openTopic,
+                                        weeklySource: NativeVaultWeeks(vault),
+                                        documentSource: NativeVaultDocs(vault),
+                                        studyLibrary: vault.notes,
+                                        openInObsidian: openObsidian,
                                       )
                                     : view == DeskView.map
                                     ? LearningMap(
@@ -897,7 +1008,7 @@ class _RailAction extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 2),
     child: Material(
-      color: active ? const Color(0xff2d5d5b) : Colors.transparent,
+      color: active ? selectedOnPine : Colors.transparent,
       borderRadius: BorderRadius.circular(7),
       child: InkWell(
         onTap: onTap,
@@ -912,16 +1023,14 @@ class _RailAction extends StatelessWidget {
               Icon(
                 icon,
                 size: small ? 12 : 17,
-                color: active
-                    ? const Color(0xffc3f0cb)
-                    : const Color(0xffc6d9d4),
+                color: active ? brandWisteria : mutedOnPine,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   label,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: active ? brandWisteria : brandRice,
                     fontSize: small ? 12 : 13,
                     fontWeight: active ? FontWeight.w600 : FontWeight.normal,
                   ),

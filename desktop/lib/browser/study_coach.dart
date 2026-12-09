@@ -9,7 +9,6 @@ import '../document_text.dart';
 import '../knowledge_graph.dart';
 import '../language.dart';
 import '../visuals.dart';
-import 'platform.dart';
 
 class StudyCoach extends StatefulWidget {
   const StudyCoach({
@@ -23,6 +22,8 @@ class StudyCoach extends StatefulWidget {
     required this.onDiscuss,
     required this.onAssess,
     required this.savedAdvice,
+    required this.draft,
+    required this.onDraft,
     required this.onOpenAdvice,
     required this.completed,
     required this.onComplete,
@@ -39,6 +40,8 @@ class StudyCoach extends StatefulWidget {
   final StudyTurn? Function(int) savedAdvice;
   final ValueChanged<StudyTurn> onOpenAdvice;
   final bool completed;
+  final Json? draft;
+  final ValueChanged<Json> onDraft;
   final String? nextTitle;
   final VoidCallback onComplete, onNext;
   @override
@@ -66,7 +69,6 @@ class _StudyCoachState extends State<StudyCoach> {
   String? adviceError;
   int adviceRequest = 0;
   late final String version;
-  String get storageKey => 'coach/${widget.nodeId}';
   static String normalize(String value) =>
       value.trim().replaceAll(RegExp(r'\s+'), ' ');
   bool get quoteMatches {
@@ -102,10 +104,10 @@ class _StudyCoachState extends State<StudyCoach> {
         )
         .toString();
     try {
-      final saved = jsonDecode(readPreference(storageKey) ?? 'null');
-      if (saved is Map && saved['version'] == version) {
-        if (saved['claim'] case final String text) claim.text = text;
-        if (saved['quote'] case final String text) quote.text = text;
+      final saved = widget.draft;
+      if (saved?['claim'] case final String text) claim.text = text;
+      if (saved?['quote'] case final String text) quote.text = text;
+      if (saved != null && saved['version'] == version) {
         if (saved['page'] case final int i
             when c != null && i >= 0 && i < c.sections.length) {
           page = i;
@@ -126,19 +128,16 @@ class _StudyCoachState extends State<StudyCoach> {
     }
   }
 
-  void save() => writePreference(
-    storageKey,
-    jsonEncode({
-      'version': version,
-      'step': step.name,
-      'choice': choice,
-      'page': page,
-      'claim': claim.text,
-      'quote': quote.text,
-      'checked': checked,
-      if (adviceId != null) 'adviceId': adviceId,
-    }),
-  );
+  void save() => widget.onDraft({
+    'version': version,
+    'step': step.name,
+    'choice': choice,
+    'page': page,
+    'claim': claim.text,
+    'quote': quote.text,
+    'checked': checked,
+    if (adviceId != null) 'adviceId': adviceId,
+  });
 
   void change(VoidCallback update, {bool toTop = false}) {
     setState(() {
@@ -206,7 +205,7 @@ class _StudyCoachState extends State<StudyCoach> {
   static const _text = TextStyle(color: ink, fontSize: 13, height: 1.5);
   static const _caption = TextStyle(color: muted, fontSize: 12, height: 1.35);
   static const _label = TextStyle(
-    color: teal,
+    color: readingColor,
     fontSize: 12,
     fontWeight: FontWeight.w600,
     height: 1.35,
@@ -286,7 +285,7 @@ class _StudyCoachState extends State<StudyCoach> {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         shape: const Border(),
         collapsedShape: const Border(),
-        leading: const Icon(Icons.format_quote, size: 17, color: teal),
+        leading: const Icon(Icons.format_quote, size: 17, color: readingColor),
         title: Text(tr.coachKeyEvidence, style: readingHeading(13)),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -322,9 +321,9 @@ class _StudyCoachState extends State<StudyCoach> {
         child: OutlinedButton(
           style: OutlinedButton.styleFrom(
             alignment: AlignmentDirectional.centerStart,
-            backgroundColor: selected ? frost : Colors.transparent,
+            backgroundColor: selected ? selectedSurface : Colors.transparent,
             foregroundColor: ink,
-            side: BorderSide(color: selected ? teal : line),
+            side: BorderSide(color: selected ? actionColor : line),
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(11),
@@ -338,7 +337,7 @@ class _StudyCoachState extends State<StudyCoach> {
             children: [
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? teal : muted,
+                color: selected ? actionColor : muted,
                 size: 17,
               ),
               const SizedBox(width: 8),
@@ -556,7 +555,11 @@ class _StudyCoachState extends State<StudyCoach> {
             dense: true,
             title: Text(tr.coachCourse, style: _caption),
             subtitle: Text(title, style: readingHeading(13)),
-            trailing: const Icon(Icons.arrow_forward, color: teal, size: 16),
+            trailing: const Icon(
+              Icons.arrow_forward,
+              color: actionColor,
+              size: 16,
+            ),
             onTap: widget.onNext,
           ),
           padding: EdgeInsets.zero,

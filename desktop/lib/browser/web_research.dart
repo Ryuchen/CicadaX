@@ -257,7 +257,7 @@ class _WebResearchPaneState extends State<WebResearchPane> {
               Icon(
                 saved ? Icons.bookmark : Icons.language_outlined,
                 size: 15,
-                color: deskMint,
+                color: readingColor,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -289,7 +289,7 @@ class _WebResearchPaneState extends State<WebResearchPane> {
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: deskMint,
+                color: readingColor,
               ),
             ),
             const SizedBox(height: 3),
@@ -298,7 +298,7 @@ class _WebResearchPaneState extends State<WebResearchPane> {
                 final excerpt = searchHighlight(
                   item.excerpt,
                   terms,
-                  deskMint,
+                  readingColor,
                   const TextStyle(
                     color: ink,
                     fontSize: 14,

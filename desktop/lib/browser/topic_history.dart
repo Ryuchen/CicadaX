@@ -45,7 +45,7 @@ class TopicHistory extends StatelessWidget {
               if (turn.reply.imported) tr.importedReply,
               if (active) tr.historyActive,
             ].join(' · '),
-            style: TextStyle(fontSize: 12, color: active ? teal : muted),
+            style: TextStyle(fontSize: 12, color: active ? actionColor : muted),
           ),
           SelectableText(
             turn.question,
@@ -151,7 +151,10 @@ class TopicHistory extends StatelessWidget {
           padding: const EdgeInsets.only(top: 12, bottom: 4),
           child: Text(
             lesson.title,
-            style: const TextStyle(color: teal, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              color: readingColor,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       );

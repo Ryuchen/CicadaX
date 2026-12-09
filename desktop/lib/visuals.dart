@@ -4,18 +4,63 @@ import 'package:material_ui/material_ui.dart';
 const brandInk = Color(0xff13251f), brandCeladon = Color(0xffa8dfc3);
 const brandRice = Color(0xfff4f0e8), brandWisteria = Color(0xffb7a4ff);
 
-// The Web desk and the native reader share brand colors across their themes.
-const deskPage = Color(0xff07080d), deskRaised = Color(0xff252632);
-const deskBlue = Color(0xff7db4ff), deskMint = brandCeladon;
-const deskAmber = Color(0xffffb26b), deskDanger = Color(0xffff7d8c);
-const deskAccentInk = Color(0xff0b0c12), deskLineStrong = Color(0x29ffffff);
-const ink = kIsWeb ? brandRice : Color(0xff183838);
-const ocean = kIsWeb ? Color(0xff0f0f10) : Color(0xff113f43);
-const teal = kIsWeb ? brandWisteria : Color(0xff09645f);
-const paper = kIsWeb ? Color(0xff13141c) : Color(0xfffcfcf8);
-const muted = kIsWeb ? Color(0xffafadb0) : Color(0xff506763);
-const line = kIsWeb ? Color(0x14ffffff) : Color(0xffd6e1da);
-const frost = kIsWeb ? Color(0xff1a1b25) : Color(0xffedf4ee);
+// The Web canvas is pine ink. The native reader uses the rice-paper face.
+const canvasSurface = kIsWeb ? brandInk : brandRice;
+const paper = kIsWeb ? Color(0xff1c3028) : brandRice;
+const frost = kIsWeb ? Color(0xff263c32) : Color(0xffe6ece2);
+const raisedSurface = kIsWeb ? Color(0xff31483d) : Color(0xffdce5d8);
+const diagramSurface = Color(0xff0f2019);
+const ink = kIsWeb ? brandRice : brandInk;
+const mutedOnPine = Color(0xffbacabd), mutedOnRice = Color(0xff4b6052);
+const muted = kIsWeb ? mutedOnPine : mutedOnRice;
+const line = kIsWeb ? Color(0xff394f43) : Color(0xffc7d2c4);
+const gridDot = kIsWeb ? Color(0xff304639) : Color(0xffced7cb);
+const graphLine = kIsWeb ? Color(0xff597364) : Color(0xff728273);
+const controlOutline = kIsWeb ? Color(0xff7e9989) : Color(0xff728273);
+
+// Pastel accents take a deeper tone when used as text on a light surface.
+const wisteriaOnRice = Color(0xff5d4986);
+const actionColor = kIsWeb ? brandWisteria : wisteriaOnRice;
+const readingColor = kIsWeb ? brandCeladon : Color(0xff3d654d);
+const selectedOnPine = Color(0xff383743);
+const selectedSurface = kIsWeb ? selectedOnPine : Color(0xffe8e1f1);
+const evidenceSurface = kIsWeb ? Color(0xff284535) : Color(0xffdaebdd);
+const errorInk = kIsWeb ? Color(0xfff1ab9f) : Color(0xff893e34);
+const errorSurface = kIsWeb ? Color(0xff442c29) : Color(0xfffae4dc);
+
+const workbenchColors = ColorScheme(
+  brightness: kIsWeb ? Brightness.dark : Brightness.light,
+  primary: actionColor,
+  onPrimary: kIsWeb ? brandInk : brandRice,
+  primaryContainer: selectedSurface,
+  onPrimaryContainer: actionColor,
+  secondary: readingColor,
+  onSecondary: kIsWeb ? brandInk : brandRice,
+  secondaryContainer: selectedSurface,
+  onSecondaryContainer: actionColor,
+  tertiary: readingColor,
+  onTertiary: kIsWeb ? brandInk : brandRice,
+  tertiaryContainer: evidenceSurface,
+  onTertiaryContainer: readingColor,
+  error: errorInk,
+  onError: kIsWeb ? brandInk : brandRice,
+  errorContainer: errorSurface,
+  onErrorContainer: errorInk,
+  surface: paper,
+  onSurface: ink,
+  onSurfaceVariant: muted,
+  surfaceContainerLowest: canvasSurface,
+  surfaceContainerLow: paper,
+  surfaceContainer: frost,
+  surfaceContainerHigh: raisedSurface,
+  surfaceContainerHighest: raisedSurface,
+  outline: controlOutline,
+  outlineVariant: line,
+  inverseSurface: ink,
+  onInverseSurface: canvasSurface,
+  inversePrimary: kIsWeb ? wisteriaOnRice : brandWisteria,
+  surfaceTint: Colors.transparent,
+);
 const deskFrame = RoundedRectangleBorder(
   borderRadius: BorderRadius.all(Radius.circular(20)),
   side: BorderSide(color: line),
@@ -44,7 +89,7 @@ class FlowFigure extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 17),
     decoration: BoxDecoration(
-      color: ocean,
+      color: diagramSurface,
       borderRadius: BorderRadius.circular(10),
     ),
     child: Row(
@@ -52,11 +97,7 @@ class FlowFigure extends StatelessWidget {
         for (final (i, label) in labels.indexed) ...[
           if (i > 0)
             const ExcludeSemantics(
-              child: Icon(
-                Icons.chevron_right,
-                size: 17,
-                color: kIsWeb ? muted : Color(0xff94c3b4),
-              ),
+              child: Icon(Icons.chevron_right, size: 17, color: mutedOnPine),
             ),
           Expanded(
             child: Column(
@@ -69,14 +110,14 @@ class FlowFigure extends StatelessWidget {
                     Icons.fact_check_outlined,
                   ][i],
                   size: 22,
-                  color: kIsWeb ? deskBlue : const Color(0xffbfe7d4),
+                  color: brandCeladon,
                 ),
                 const SizedBox(height: 6),
                 Text(
                   label,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: brandRice,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -106,14 +147,10 @@ class DeskNotice extends StatelessWidget {
       NoticeTone.information => (Icons.info_outline, muted, frost),
       NoticeTone.success => (
         Icons.check_circle_outline,
-        kIsWeb ? deskMint : teal,
-        kIsWeb ? const Color(0xff19332c) : const Color(0xffe6f3e9),
+        readingColor,
+        evidenceSurface,
       ),
-      NoticeTone.error => (
-        Icons.error_outline,
-        kIsWeb ? deskDanger : const Color(0xff873b29),
-        kIsWeb ? const Color(0xff35232d) : const Color(0xffffeee6),
-      ),
+      NoticeTone.error => (Icons.error_outline, errorInk, errorSurface),
     };
     return Semantics(
       liveRegion: true,
