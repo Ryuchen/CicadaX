@@ -14,6 +14,8 @@ class StudyDesk extends StatelessWidget {
     required this.clips,
     required this.locate,
     required this.research,
+    required this.vaultName,
+    required this.vaultMenu,
   });
   final List<Lesson> courses;
   final Set<String> completed;
@@ -21,6 +23,8 @@ class StudyDesk extends StatelessWidget {
   final List<({String id, String title, String host})> clips;
   final ValueChanged<String> locate;
   final VoidCallback research;
+  final String vaultName;
+  final Widget vaultMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -34,12 +38,23 @@ class StudyDesk extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
       children: [
+        ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.only(left: 2),
+          leading: const Icon(
+            Icons.folder_special_outlined,
+            color: readingColor,
+          ),
+          title: Text(vaultName, style: readingHeading(14)),
+          trailing: vaultMenu,
+        ),
+        const SizedBox(height: 8),
         if (next != null)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: frost,
-              border: Border.all(color: deskLineStrong),
+              border: Border.all(color: line),
               borderRadius: BorderRadius.circular(18),
             ),
             child: Column(
@@ -47,13 +62,17 @@ class StudyDesk extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.menu_book_outlined, size: 16, color: teal),
+                    const Icon(
+                      Icons.menu_book_outlined,
+                      size: 16,
+                      color: readingColor,
+                    ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         tr.deskCourse,
                         style: const TextStyle(
-                          color: teal,
+                          color: readingColor,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -83,8 +102,8 @@ class StudyDesk extends StatelessWidget {
                           LinearProgressIndicator(
                             value: done / courses.length,
                             minHeight: 3,
-                            color: teal,
-                            backgroundColor: deskLineStrong,
+                            color: readingColor,
+                            backgroundColor: line,
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ],
@@ -123,7 +142,7 @@ class StudyDesk extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            leading: const Icon(Icons.language, color: deskMint, size: 20),
+            leading: const Icon(Icons.language, color: readingColor, size: 20),
             minLeadingWidth: 22,
             title: Text(n.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(n.host),
@@ -147,21 +166,18 @@ class StudyDesk extends StatelessWidget {
                     (
                       'track/$track',
                       track,
-                      Icons.account_tree_outlined,
-                      track == 'AI for Security' ? deskBlue : teal,
+                      track == 'AI for Security'
+                          ? Icons.manage_search_outlined
+                          : Icons.shield_outlined,
+                      readingColor,
                     ),
                   (
                     'weeks',
                     tr.weeklyResearch,
                     Icons.date_range_outlined,
-                    deskBlue,
+                    readingColor,
                   ),
-                  (
-                    'docs',
-                    tr.canvasLibrary,
-                    Icons.folder_open_outlined,
-                    deskAmber,
-                  ),
+                  ('docs', tr.canvasLibrary, Icons.folder_open_outlined, muted),
                 ])
                   SizedBox(
                     width: width,

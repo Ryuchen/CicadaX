@@ -35,6 +35,7 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
   final response = TextEditingController();
   bool busy = false;
   String? notice;
+  StudyTurn? imported;
 
   AgentRequest get request => widget.packet.select(
     widget.packet.sources.where(selected.contains).toList(),
@@ -57,7 +58,7 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
     if (mounted) {
       setState(() {
         busy = false;
-        saved = true;
+        saved = widget.session.storageError == null;
         notice = widget.session.storageError ?? message;
       });
     }
@@ -74,12 +75,24 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
       return;
     }
     setState(() => busy = true);
-    final turn = await widget.session.importReply(
-      packet,
-      agent.text,
-      response.text,
-    );
-    if (mounted) Navigator.pop(context, turn);
+    if (imported == null) {
+      imported = await widget.session.importReply(
+        packet,
+        agent.text,
+        response.text,
+      );
+    } else {
+      await widget.session.saveChecked();
+    }
+    if (!mounted) return;
+    if (widget.session.storageError != null) {
+      setState(() {
+        busy = false;
+        notice = widget.session.storageError;
+      });
+      return;
+    }
+    Navigator.pop(context, imported);
   }
 
   @override
@@ -148,11 +161,13 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
             if (saved) ...[
               TextField(
                 controller: agent,
+                readOnly: imported != null,
                 maxLength: 96,
                 decoration: InputDecoration(labelText: tr.externalAgentName),
               ),
               TextField(
                 controller: response,
+                readOnly: imported != null,
                 minLines: 3,
                 maxLines: 7,
                 decoration: InputDecoration(
@@ -176,20 +191,30 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
           onPressed: busy ? null : () => Navigator.pop(context),
           child: Text(tr.close),
         ),
-        if (saved)
+        if (saved && imported == null)
           TextButton(
             onPressed: busy
                 ? null
                 : () async {
+                    setState(() => busy = true);
                     await widget.session.discardHandoff(packet.id);
-                    if (context.mounted) Navigator.pop(context);
+                    if (!context.mounted) return;
+                    if (widget.session.storageError == null) {
+                      Navigator.pop(context);
+                    } else {
+                      setState(() {
+                        busy = false;
+                        notice = widget.session.storageError;
+                      });
+                    }
                   },
             child: Text(tr.discardHandoff),
           ),
-        OutlinedButton(
-          onPressed: canSend ? copy : null,
-          child: Text(tr.copyAgentMaterial),
-        ),
+        if (imported == null)
+          OutlinedButton(
+            onPressed: canSend ? copy : null,
+            child: Text(tr.copyAgentMaterial),
+          ),
         if (saved)
           FilledButton(
             onPressed: busy ? null : bringBack,

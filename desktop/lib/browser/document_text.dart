@@ -3,6 +3,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
+import '../backend/obsidian_links.dart';
 import '../visuals.dart';
 import 'mermaid_diagram.dart';
 import 'document_navigation.dart';
@@ -143,7 +144,11 @@ class DocumentText extends StatelessWidget {
     child: MarkdownBody(
       data: data,
       extensionSet: md.ExtensionSet.gitHubFlavored,
-      inlineSyntaxes: [if (onCitation != null) _CitationSyntax(citationCount)],
+      inlineSyntaxes: [
+        if (Uri.tryParse(baseUrl ?? '')?.scheme == 'cicadax-study')
+          ObsidianLinkSyntax(),
+        if (onCitation != null) _CitationSyntax(citationCount),
+      ],
       blockSyntaxes: const [_DiagramFence(), _NoteQuote()],
       builders: {'mermaid-diagram': _DiagramBuilder()},
       onTapLink: (_, href, _) {
@@ -156,12 +161,15 @@ class DocumentText extends StatelessWidget {
         }
         final local = Uri.tryParse(baseUrl ?? '');
         final reference = Uri.tryParse(href ?? '');
-        if (local?.scheme == 'cicadax-study' &&
-            reference != null &&
-            !reference.hasAuthority &&
-            !reference.hasScheme) {
-          DocumentNavigation.follow(context, local!.resolveUri(reference));
-          return;
+        if (local?.scheme == 'cicadax-study' && reference != null) {
+          if (ObsidianLink.locate(local!, reference) case final target?) {
+            DocumentNavigation.follow(context, target);
+            return;
+          }
+          if (!reference.hasAuthority && !reference.hasScheme) {
+            DocumentNavigation.follow(context, local.resolveUri(reference));
+            return;
+          }
         }
         final link = resolve(href);
         if (link == null) return;
@@ -187,9 +195,9 @@ class DocumentText extends StatelessWidget {
       styleSheet: MarkdownStyleSheet(
         p: prose.copyWith(fontFamily: 'MiSans'),
         a: const TextStyle(
-          color: teal,
+          color: readingColor,
           decoration: TextDecoration.underline,
-          decorationColor: teal,
+          decorationColor: readingColor,
         ),
         h1: readingHeading(25),
         h2: readingHeading(22),
@@ -231,7 +239,7 @@ class DocumentText extends StatelessWidget {
         blockquotePadding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
         blockquoteDecoration: const BoxDecoration(
           color: frost,
-          border: Border(left: BorderSide(color: teal)),
+          border: Border(left: BorderSide(color: readingColor)),
         ),
         horizontalRuleDecoration: const BoxDecoration(
           border: Border(top: BorderSide(color: line)),

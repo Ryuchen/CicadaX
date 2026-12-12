@@ -59,7 +59,7 @@ class _ReaderState extends State<Reader> {
                         tr.lessonNumber(widget.index + 1),
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: teal,
+                          color: readingColor,
                         ),
                       ),
                       const SizedBox(width: 9),
@@ -140,7 +140,7 @@ class _ReaderState extends State<Reader> {
                           tr.fieldExample,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: teal,
+                            color: readingColor,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -163,7 +163,9 @@ class _ReaderState extends State<Reader> {
                             horizontal: 14,
                             vertical: 12,
                           ),
-                          side: BorderSide(color: answer == i ? teal : line),
+                          side: BorderSide(
+                            color: answer == i ? actionColor : line,
+                          ),
                           minimumSize: const Size.fromHeight(42),
                           backgroundColor: answer == i ? frost : paper,
                           shape: RoundedRectangleBorder(
@@ -178,7 +180,7 @@ class _ReaderState extends State<Reader> {
                                   ? Icons.radio_button_checked
                                   : Icons.radio_button_off,
                               size: 19,
-                              color: answer == i ? teal : muted,
+                              color: answer == i ? actionColor : muted,
                             ),
                             const SizedBox(width: 12),
                             Expanded(

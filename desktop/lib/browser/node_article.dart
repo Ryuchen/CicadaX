@@ -77,7 +77,7 @@ class NodeArticle extends StatelessWidget {
               Text(
                 tr.clipEvidenceKind(clip.kind),
                 style: const TextStyle(
-                  color: teal,
+                  color: readingColor,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -95,7 +95,10 @@ class NodeArticle extends StatelessWidget {
                 when node.isWebEvidence && node.clip == null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(origin, style: const TextStyle(color: teal)),
+                child: Text(
+                  origin,
+                  style: const TextStyle(color: readingColor),
+                ),
               ),
             if (hasPassages)
               for (final passage in passages!) ...[

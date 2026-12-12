@@ -21,7 +21,7 @@ import 'browser/web_research.dart';
 import 'knowledge_graph.dart';
 import 'knowledge_map.dart';
 import 'language.dart';
-import 'main.dart' show WorkbenchApp;
+import 'workbench_app.dart';
 import 'reader.dart';
 import 'settings_page.dart';
 import 'source_links.dart';
@@ -39,6 +39,8 @@ Future<void> main() async {
 
 enum _Panel { history, agent, content, settings }
 
+enum _VaultAction { open, reload, sync, recovery }
+
 class WebWorkspace extends StatefulWidget {
   const WebWorkspace({super.key});
   @override
@@ -48,7 +50,22 @@ class WebWorkspace extends StatefulWidget {
 class _WebWorkspaceState extends State<WebWorkspace> {
   final canvas = GlobalKey<KnowledgeMapState>();
   final store = BrowserStudyStore(), tutor = LocalTutor();
-  late final session = StudyController(store, tutor);
+  final vault = BrowserVault();
+  late final VoidCallback _removeUnloadGuard;
+  Timer? _coachSave;
+  String vaultName = '';
+  bool _vaultBusy = false;
+  int _coachGeneration = 0;
+  bool _legacyNoticeDismissed = false;
+  Json? _recovery;
+  final _pendingClips = <String>{};
+  late final session = StudyController(
+    store,
+    tutor,
+    describeStorageError: (error) => error is VaultHttpError && error.conflict
+        ? tr.vaultSaveConflict
+        : tr.vaultSaveFailed,
+  );
   late Future<void> ready;
   late List<Lesson> courses;
   final weekly = BrowserWeeks(),
@@ -78,7 +95,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     }),
   );
   void saveContext() => writePreference(
-    'deskContext',
+    store.legacyRecovery != null ? 'vaultDeskNavigation' : 'deskContext',
     jsonEncode({
       'node': selected?.id,
       'readingWeek': readingWeek,
@@ -92,7 +109,6 @@ class _WebWorkspaceState extends State<WebWorkspace> {
             .firstOrNull,
       'lesson': conversation.id,
       'agentNode': agentNode,
-      'focus': focus?.toJson(),
     }),
   );
 
@@ -110,6 +126,10 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   void initState() {
     super.initState();
     language.addListener(languageChanged);
+    session.addListener(studyChanged);
+    _removeUnloadGuard = installUnloadGuard(
+      () => store.writing || store.unsaved || _coachSave?.isActive == true,
+    );
     ready = load();
   }
 
@@ -142,21 +162,30 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   Future<void> load() async {
     await store.load();
+    await Future.wait<void>([
+      studyLibrary.refresh(),
+      vault.name().then((name) {
+        vaultName = name;
+      }),
+      data('catalog').then((text) {
+        courses = Curriculum.parse(text);
+      }),
+    ]);
     if (store.researchStudies.containsKey(general.id)) {
       store.researchStudies[general.id] = general;
     }
-    try {
-      await studyLibrary.refresh();
-    } catch (_) {
-      // The main workspace remains available while a local study folder is offline.
-    }
-    courses = Curriculum.parse(await data('catalog'));
     tutor.knowledge
       ..courses = courses
       ..saved = store.researchStudies
       ..rebuild();
     tutor.profile = (await ModelSettings.read()).active;
-    final state = readMap('windows'), ctx = readMap('deskContext');
+    final state = readMap('windows');
+    final latestNavigation = store.legacyRecovery == null
+        ? const {}
+        : readMap('vaultDeskNavigation');
+    final ctx = latestNavigation.isEmpty
+        ? readMap('deskContext')
+        : latestNavigation;
     showHistory = state['historyTab'] == true;
     pinsOnly = state['historyNotebook'] == true;
     if (state['frames'] case final Map frames) {
@@ -182,13 +211,10 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     readingWeek = ctx['readingWeek'] == true;
     readerWeek = ctx['readerWeek'] as String?;
     cardOpen = ctx['cardOpen'] == true;
-    if (ctx['focus'] case final Json p) {
-      focus = Passage.fromJson(p);
-    }
+    focus = store.deskFocus;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) restoreSelection();
     });
-    session.addListener(studyChanged);
   }
 
   void studyChanged() {
@@ -203,9 +229,211 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   @override
   void dispose() {
     language.removeListener(languageChanged);
+    _removeUnloadGuard();
+    if (_coachSave?.isActive == true) {
+      _coachSave!.cancel();
+      unawaited(session.save());
+    }
     session.removeListener(studyChanged);
     session.dispose();
     super.dispose();
+  }
+
+  void vaultNotice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> openVault([String? node]) async {
+    try {
+      final uri = await vault.uri(node);
+      if (!mounted) return;
+      if (uri == null) {
+        vaultNotice(tr.vaultMissingNote);
+      } else {
+        openVaultUri(uri);
+      }
+    } catch (_) {
+      vaultNotice(tr.vaultOpenFailed);
+    }
+  }
+
+  bool backupDraft(Json study) {
+    try {
+      downloadVaultDraft(const JsonEncoder.withIndent('  ').convert(study));
+      return true;
+    } catch (_) {
+      vaultNotice(tr.vaultDownloadFailed);
+      return false;
+    }
+  }
+
+  Json get recoveryDraft => {
+    ...store.snapshot(),
+    if (agentDraft != null && agentDraft!.isNotEmpty)
+      'draftQuestion': agentDraft,
+  };
+
+  Future<bool> confirmRecovery() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr.vaultDraftTitle),
+          content: Text(tr.vaultDraftBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(tr.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                final snapshot = recoveryDraft;
+                if (backupDraft(snapshot)) {
+                  _recovery = snapshot;
+                  Navigator.pop(context, true);
+                }
+              },
+              child: Text(tr.vaultSaveDraftAndReload),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> refreshVault({bool sync = false}) async {
+    if (_vaultBusy) return;
+    if (session.workingLesson != null) {
+      vaultNotice(tr.vaultWaitForReply);
+      return;
+    }
+    setState(() => _vaultBusy = true);
+    try {
+      final map = canvas.currentState;
+      if (_coachSave?.isActive == true) {
+        _coachSave!.cancel();
+        await session.save();
+      }
+      await map?.flushPendingVaultSave();
+      await store.settled;
+      if (!mounted) return;
+      if (store.unsaved && !await confirmRecovery()) return;
+      if (sync) await vault.sync();
+      final nextCourses = Curriculum.parse(await data('catalog'));
+      await Future.wait([documents.refresh(), studyLibrary.refresh()]);
+      await store.reloadVault();
+      if (!mounted) return;
+      session.clearStorageError();
+      tutor.knowledge
+        ..archives.clear()
+        ..courses = nextCourses
+        ..saved = store.researchStudies
+        ..rebuild();
+      final previous = selected?.id ?? restoreNode;
+      savedNodeWeek = previous == null
+          ? null
+          : clipWeek(previous) ?? readerWeek;
+      setState(() {
+        restoringWeek = null;
+        restoreNode = previous;
+        selected = null;
+        _pendingClips.clear();
+        neighbors = [];
+        courses = nextCourses;
+        conversation = lookup(conversation.id) ?? Lesson.evidence(general);
+        focus = store.deskFocus;
+        _coachGeneration++;
+        revision++;
+      });
+      map?.restoreVault();
+      syncSelection();
+      vaultNotice(sync ? tr.vaultSynced : tr.vaultReloaded);
+    } catch (_) {
+      vaultNotice(tr.vaultRefreshFailed);
+    } finally {
+      if (mounted) setState(() => _vaultBusy = false);
+    }
+  }
+
+  void vaultAction(_VaultAction action) {
+    switch (action) {
+      case _VaultAction.open:
+        unawaited(openVault());
+      case _VaultAction.reload:
+        unawaited(refreshVault());
+      case _VaultAction.sync:
+        unawaited(refreshVault(sync: true));
+      case _VaultAction.recovery:
+        final draft = store.unsaved
+            ? recoveryDraft
+            : store.legacyRecovery ?? _recovery;
+        if (draft != null && backupDraft(draft)) {
+          vaultNotice(tr.vaultDownloaded);
+        }
+    }
+  }
+
+  PopupMenuButton<_VaultAction> vaultMenu() => PopupMenuButton(
+    tooltip: tr.vaultMenu,
+    enabled: !_vaultBusy,
+    onSelected: vaultAction,
+    itemBuilder: (_) => [
+      PopupMenuItem(value: _VaultAction.open, child: Text(tr.vaultOpen)),
+      PopupMenuItem(value: _VaultAction.reload, child: Text(tr.vaultReload)),
+      PopupMenuItem(value: _VaultAction.sync, child: Text(tr.vaultSync)),
+      if (store.unsaved || store.legacyRecovery != null || _recovery != null)
+        PopupMenuItem(
+          value: _VaultAction.recovery,
+          child: Text(tr.vaultDownloadDraft),
+        ),
+    ],
+  );
+
+  Widget storageNotice() {
+    final failed = store.unsaved;
+    final message = failed
+        ? (store.conflict ? tr.vaultSaveConflict : tr.vaultSaveFailed)
+        : tr.vaultMigrationConflict;
+    return Material(
+      color: errorSurface,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(message, style: const TextStyle(color: ink, height: 1.4)),
+            Wrap(
+              spacing: 6,
+              children: [
+                if (failed)
+                  TextButton(
+                    onPressed: store.conflict
+                        ? () => refreshVault()
+                        : () async {
+                            if (await session.saveChecked() && mounted) {
+                              setState(_pendingClips.clear);
+                            }
+                          },
+                    child: Text(store.conflict ? tr.vaultReload : tr.retry),
+                  ),
+                TextButton(
+                  onPressed: () => vaultAction(_VaultAction.recovery),
+                  child: Text(tr.vaultDownloadDraft),
+                ),
+                if (!failed)
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _legacyNoticeDismissed = true),
+                    child: Text(tr.close),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String? restoringWeek;
@@ -364,21 +592,27 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         Passage(title, excerpt, uri.toString(), origin),
       ]);
       tutor.knowledge.rebuild();
+      _pendingClips.add(studyId);
     }
     // Keep a live result list on screen while the learner collects sources.
     // Its saved action then opens the attached node without another query.
     if (old == null && kind != 'manual' && !ask) {
       map.expanded.add(anchor);
       setState(() => revision++);
-      await session.save();
+      if (await session.saveChecked() && mounted) {
+        setState(() => _pendingClips.remove(studyId));
+      }
       return;
     }
     final serial = ++jumpSerial;
+    if (!await session.saveChecked() || !mounted || serial != jumpSerial) {
+      return;
+    }
     setState(() {
+      _pendingClips.remove(studyId);
       researchAnchor = null;
       revision++;
     });
-    await session.save();
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
         jumpSerial != serial ||
@@ -404,7 +638,6 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         () => EvidenceStudy(l.id, l.title, l.sections),
       );
       tutor.knowledge.rebuild();
-      unawaited(session.save());
     }
     setState(() {
       conversation = l;
@@ -415,7 +648,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         composerSession++;
       }
       agentDraft = draft;
-      focus = p;
+      focus = store.deskFocus = p;
       agentNode =
           origin ??
           (p == null ? null : canvas.currentState?.graph.passageNode(l, p)) ??
@@ -424,6 +657,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     });
     raise(_Panel.agent, expand: true);
     saveContext();
+    await session.save();
   }
 
   void source(Passage p, [int? turnId, int? index]) {
@@ -512,12 +746,12 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   void openHistoryAgent(Lesson lesson, StudyTurn? turn) {
     jumpSerial++;
-    unawaited(session.select(lesson.id, turn?.id));
     setState(() {
       if (turn == null) pinsOnly = false;
       conversation = lesson;
       agentDraft = null;
-      focus = turn?.evidence ?? turn?.reply.passages.firstOrNull;
+      focus = store.deskFocus =
+          turn?.evidence ?? turn?.reply.passages.firstOrNull;
       agentNode = turn?.nodeId;
       if (turn != null && agentNode == null && focus != null) {
         final suffix = turn.evidence == null ? 'source/0' : 'evidence';
@@ -528,6 +762,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     raise(_Panel.agent, expand: true);
     if (turn == null) saveLayout();
     saveContext();
+    unawaited(session.select(lesson.id, turn?.id));
   }
 
   void resumeTurn(Lesson lesson, StudyTurn turn) =>
@@ -688,8 +923,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
             jsonDecode(await data('web-search', {'q': q})) as Json,
         isSaved: (url) {
           final uri = researchSourceUri(url);
-          return uri != null &&
-              store.webClips.containsKey(WebClip.studyId(anchor.id, uri));
+          if (uri == null) return false;
+          final id = WebClip.studyId(anchor.id, uri);
+          return store.webClips.containsKey(id) && !_pendingClips.contains(id);
         },
         openUrl: openResearchUrl,
         capture:
@@ -737,6 +973,8 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         ],
         locate: locateRelated,
         research: startResearch,
+        vaultName: vaultName,
+        vaultMenu: vaultMenu(),
       );
     }
     if (map?.needsBody(n.id) == true) {
@@ -877,6 +1115,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
 
   Widget guidedStudy(BuildContext context) {
     final map = canvas.currentState, n = selected;
+    if (n == null && courses.isEmpty) return Center(child: Text(tr.coachNoText));
     final remaining = courses.where((l) => !store.completed.contains(l.id));
     final course = n == null
         ? remaining.firstOrNull ?? courses.first
@@ -932,7 +1171,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
             Text(
               tr.cardRelated,
               style: const TextStyle(
-                color: teal,
+                color: readingColor,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -941,7 +1180,11 @@ class _WebWorkspaceState extends State<WebWorkspace> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 minLeadingWidth: 18,
-                leading: Icon(map?.icon(child.kind), color: teal, size: 18),
+                leading: Icon(
+                  map?.icon(child.kind),
+                  color: readingColor,
+                  size: 18,
+                ),
                 title: Text(child.label, style: readingHeading(14)),
                 subtitle: Text(
                   [tr.cardKind(child.kind.name), ?child.week].join(' · '),
@@ -975,7 +1218,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           ),
         );
     return StudyCoach(
-      key: ValueKey((id, passage.text, course?.question)),
+      key: ValueKey((id, passage.text, course?.question, _coachGeneration)),
       nodeId: id,
       title: n?.label ?? course!.title,
       course: course,
@@ -1002,6 +1245,12 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           newTopic: true,
         );
         return session.answer(studyLesson, packet);
+      },
+      draft: store.coach[id],
+      onDraft: (draft) {
+        store.coach[id] = draft;
+        _coachSave?.cancel();
+        _coachSave = Timer(const Duration(milliseconds: 400), session.save);
       },
       savedAdvice: (turn) => store.graphs[studyLesson.id]?.turns[turn],
       onOpenAdvice: (turn) => resumeTurn(studyLesson, turn),
@@ -1051,9 +1300,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                     heightFactor: 1,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: deskRaised,
+                        color: selectedSurface,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: deskLineStrong),
+                        border: Border.all(color: actionColor),
                       ),
                     ),
                   ),
@@ -1071,7 +1320,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                             onPressed: () => leftTab(history),
                             style: TextButton.styleFrom(
                               foregroundColor: showHistory == history
-                                  ? ink
+                                  ? actionColor
                                   : muted,
                               padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
@@ -1143,6 +1392,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       key: ValueKey((conversation.id, composerSession)),
       draft: agentDraft,
       onDraftConsumed: () => agentDraft = null,
+      onDraftChanged: (value) => agentDraft = value,
       onSettings: () => raise(_Panel.settings, expand: true),
       onResumeTurn: (turn) => resumeTurn(conversation, turn),
       lesson: conversation,
@@ -1154,6 +1404,54 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       showPassage: source,
     ),
   };
+  Widget? windowAction(_Panel panel) {
+    if (panel == _Panel.agent) {
+      return IconButton(
+        tooltip: tr.coachHistory,
+        icon: const Icon(Icons.history, size: 18),
+        onPressed: () => leftTab(true),
+      );
+    }
+    if (panel != _Panel.content || researchAnchor != null) return null;
+    final node = selected, graph = canvas.currentState?.graph;
+    if (node == null || graph == null || !graph.nodes.containsKey(node.id)) {
+      return null;
+    }
+    final id = node.id;
+    final hasVaultSource =
+        graph.personalDocs.containsKey(id) ||
+        const [
+          'doc/',
+          'lesson/',
+          'study/',
+          'week/',
+          'case/wiki|',
+        ].any(id.startsWith);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasVaultSource)
+          IconButton(
+            tooltip: tr.vaultOpenNote,
+            icon: const Icon(Icons.north_east, size: 18),
+            onPressed: () => openVault(id),
+          ),
+        IconButton(
+          tooltip: cardOpen ? tr.cardRead : tr.knowledgeRecord,
+          icon: Icon(
+            cardOpen ? Icons.menu_book_outlined : Icons.style_outlined,
+            size: 18,
+          ),
+          onPressed: () {
+            setState(() => cardOpen = !cardOpen);
+            saveContext();
+            raise(_Panel.content, expand: true);
+          },
+        ),
+      ],
+    );
+  }
+
   Widget bar() {
     final compact = MediaQuery.sizeOf(context).width < 660;
     return Row(
@@ -1198,11 +1496,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           IconButton.filled(
             tooltip: tr.deskWebResearch,
             onPressed: startResearch,
-            icon: const Icon(
-              Icons.travel_explore,
-              size: 19,
-              color: deskAccentInk,
-            ),
+            icon: const Icon(Icons.travel_explore, size: 19, color: brandInk),
           )
         else
           FilledButton.icon(
@@ -1218,7 +1512,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           IconButton(
             tooltip: title(item.$1),
             isSelected: stack.contains(item.$1),
-            selectedIcon: Icon(item.$2, size: 19, color: teal),
+            selectedIcon: Icon(item.$2, size: 19, color: actionColor),
             onPressed: () => toggle(item.$1),
             icon: Icon(item.$2, size: 19),
           ),
@@ -1300,6 +1594,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
               },
             },
             child: Focus(
+              descendantsAreFocusable: !_vaultBusy,
               autofocus: true,
               child: LayoutBuilder(
                 builder: (_, box) => Stack(
@@ -1365,50 +1660,11 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                           ),
                         ),
                       ),
-                    if (session.storageError != null)
-                      Positioned(
-                        top: 138,
-                        left: 12,
-                        child: Material(
-                          child: TextButton(
-                            onPressed: session.save,
-                            child: Text(session.storageError!),
-                          ),
-                        ),
-                      ),
                     for (final p in stack)
                       FloatingWindow(
                         key: ValueKey(p),
                         title: title(p),
-                        headerAction: p == _Panel.agent
-                            ? IconButton(
-                                tooltip: tr.coachHistory,
-                                icon: const Icon(Icons.history, size: 18),
-                                onPressed: () => leftTab(true),
-                              )
-                            : p == _Panel.content &&
-                                  researchAnchor == null &&
-                                  canvas.currentState?.graph.nodes.containsKey(
-                                        selected?.id,
-                                      ) ==
-                                      true
-                            ? IconButton(
-                                tooltip: cardOpen
-                                    ? tr.cardRead
-                                    : tr.knowledgeRecord,
-                                icon: Icon(
-                                  cardOpen
-                                      ? Icons.menu_book_outlined
-                                      : Icons.style_outlined,
-                                  size: 18,
-                                ),
-                                onPressed: () {
-                                  setState(() => cardOpen = !cardOpen);
-                                  saveContext();
-                                  raise(_Panel.content, expand: true);
-                                },
-                              )
-                            : null,
+                        headerAction: windowAction(p),
                         viewport: box.biggest,
                         layout: layouts[p]!,
                         persist: saveLayout,
@@ -1432,6 +1688,30 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                         raise: () => raise(p),
                         child: Builder(builder: (ctx) => panel(p, ctx)),
                       ),
+                    if (store.unsaved ||
+                        (!_legacyNoticeDismissed &&
+                            store.legacyRecovery != null))
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        top: 62,
+                        child: Align(
+                          alignment: AlignmentDirectional.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: storageNotice(),
+                          ),
+                        ),
+                      ),
+                    if (_vaultBusy)
+                      const Positioned.fill(
+                        child: ModalBarrier(
+                          dismissible: false,
+                          color: Color(0x66000000),
+                        ),
+                      ),
+                    if (_vaultBusy)
+                      const Center(child: CircularProgressIndicator()),
                   ],
                 ),
               ),

@@ -1,5 +1,6 @@
 import 'backend/study_outline.dart';
 import 'backend/document_outline.dart';
+import 'backend/obsidian_links.dart';
 
 import 'backend/topic_week.dart';
 import 'backend/repository_docs.dart';
@@ -102,18 +103,33 @@ class KnowledgeGraph {
   final personalDocs = <String, StudyOutline>{};
   final boards = <String, String>{};
   final localTargets = <String, String>{};
+  final _managedNotes = <String, String>{};
+  StudyWikiLinks? _studyWikiLinks;
   String? documentTarget(Uri url) {
+    if (url.scheme == 'cicadax-wikilink' &&
+        !url.hasAuthority &&
+        url.path.isEmpty &&
+        !url.hasFragment) {
+      final from = Uri.tryParse(url.queryParameters['from'] ?? '');
+      final target = url.queryParameters['target'];
+      return from == null || target == null
+          ? null
+          : _studyWikiLinks?.resolve(from, target);
+    }
     if (url.scheme == 'cicadax-study') {
       return localTargets[url.toString()] ??
           (url.fragment.isEmpty
               ? localTargets[url.removeFragment().toString()]
-              : null);
+              : _studyWikiLinks?.resolve(
+                  url.removeFragment(),
+                  '#${Uri.decodeComponent(url.fragment)}',
+                ));
     }
     final parts = url.pathSegments;
     if (url.scheme != 'https' ||
         url.host != 'github.com' ||
         parts.length < 5 ||
-        parts.take(4).join('/') != '${RepositoryDocs.repo}/blob/main') {
+        parts.take(4).join('/') != '$repositorySlug/blob/main') {
       return null;
     }
     final path = parts.skip(4).join('/').replaceFirst(RegExp(r'/$'), '');
@@ -122,6 +138,27 @@ class KnowledgeGraph {
         _targets[('$path/README.md', anchor)] ??
         _targets[(path, '')] ??
         _targets[('$path/README.md', '')];
+  }
+
+  String? _managedNoteTarget(String vaultPath, String heading) {
+    final id = _managedNotes[vaultPath], node = nodes[id];
+    if (node == null) return null;
+    if (heading.isEmpty) return node.id;
+    final normalized = heading.toLowerCase();
+    final doc = documentPaths[id];
+    if (doc == null) {
+      return node.label.toLowerCase() == normalized ? node.id : null;
+    }
+    final matches = node.children.where(
+      (child) =>
+          owners[child] == id &&
+          documentPaths[child] == doc &&
+          nodes[child]?.label.toLowerCase() == normalized,
+    );
+    if (matches.isNotEmpty) {
+      return matches.length == 1 ? matches.first : null;
+    }
+    return _targets[(doc, normalized)];
   }
 
   KnowledgeNode sectionNode(RepositoryDoc doc, DocSection s, String id) {
@@ -203,6 +240,7 @@ class KnowledgeGraph {
         lesson: l,
         body: [l.lead, l.source].join('\n\n'),
       );
+      _managedNotes['Curriculum/${l.id}.md'] = node.id;
       if (l.concepts.isEmpty) put(track, node);
       for (final topic in l.concepts) {
         final id = put(
@@ -332,6 +370,7 @@ class KnowledgeGraph {
   }
 
   void addStudyCanvases(Iterable<StudyOutline> files) {
+    _studyWikiLinks = StudyWikiLinks(files, managedTarget: _managedNoteTarget);
     final links = <(String, Uri)>[];
     for (final doc in files) {
       for (final row in doc.rows) {
@@ -361,9 +400,11 @@ class KnowledgeGraph {
         if (id == doc.fileRoot) localTargets[doc.uri('').toString()] = id;
         for (final ref in (row['links'] as List? ?? [])) {
           final relative = Uri.tryParse(ref as String);
-          if (relative != null &&
-              !relative.hasScheme &&
-              !relative.hasAuthority) {
+          if (relative == null) continue;
+          final target = ObsidianLink.locate(uri, relative);
+          if (target != null) {
+            links.add((id, target));
+          } else if (!relative.hasScheme && !relative.hasAuthority) {
             links.add((id, uri.resolveUri(relative)));
           }
         }
@@ -393,6 +434,7 @@ class KnowledgeGraph {
           body: doc.text,
         ),
       );
+      _managedNotes['Library/$path'] = id;
       documentRevisions[path] = doc.sha;
       if (doc.loaded) loadedDocuments.add(path);
       _targets[(path, '')] = id;
@@ -411,7 +453,7 @@ class KnowledgeGraph {
           final base = Uri.parse(doc.url);
           final url = ref.path.startsWith('/')
               ? Uri.parse(
-                  'https://github.com/${RepositoryDocs.repo}/blob/main${ref.toString()}',
+                  'https://github.com/$repositorySlug/blob/main${ref.toString()}',
                 )
               : base.resolveUri(ref);
           links.add((section, url, link.value));
@@ -423,7 +465,7 @@ class KnowledgeGraph {
       if (target != null) {
         if (section != target) nodes[section]!.children.add(target);
       } else if (url.pathSegments.take(4).join('/') ==
-          '${RepositoryDocs.repo}/blob/main') {
+          '$repositorySlug/blob/main') {
         final path = url.pathSegments.skip(4).join('/');
         final refId = 'reference/$path';
         put(
@@ -513,6 +555,10 @@ class KnowledgeGraph {
       'weeks',
       KnowledgeNode('week/${r.week}', r.week, NodeKind.archive, week: r.week),
     );
+    // The vault names weekly folders from the loaded report revision.
+    final version = studyDigest(r.stamp).substring(0, 12);
+    final path = 'Research/${r.week}/$version';
+    _managedNotes['$path/Overview.md'] = w;
     final papers = put(
       w,
       KnowledgeNode('$w/papers', tr.papers, NodeKind.archive),
@@ -544,6 +590,7 @@ class KnowledgeGraph {
           lesson: l,
         ),
       );
+      _managedNotes['$path/Papers/${entry.key}.md'] = id;
       addPassages(id, l, notes);
     }
     for (final direction
@@ -648,6 +695,7 @@ class KnowledgeGraph {
           body: skill.value['acceptance'],
         ),
       );
+      _managedNotes['$path/Methods/${skill.key}.md'] = id;
       for (final entry in (skill.value['evidence'] as Json).entries) {
         final paper = entry.key, record = entry.value;
         final evidence = put(
@@ -660,6 +708,7 @@ class KnowledgeGraph {
             url: record['source'],
           ),
         );
+        _managedNotes['$path/Evidence/${skill.key}/$paper.md'] = evidence;
         nodes[evidence]!.children.add('$w/paper/$paper');
       }
     }
@@ -693,6 +742,7 @@ class KnowledgeGraph {
           body: '${splitName(row['split'])} · ${row['id']}',
         ),
       );
+      _managedNotes["$path/Questions/${row['split']}/${row['id']}.md"] = id;
       for (final item in r.evidence(row)) {
         final study = item.study(null), p = study.passages.first;
         final source = put(
