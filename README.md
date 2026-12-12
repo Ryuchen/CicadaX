@@ -1,35 +1,99 @@
-# 禅知 · CicadaX
+<div align="center">
 
-**把原文留在问题旁边。** 禅知用一张可缩放的画布组织 AI 安全课程、本地文档、论文与讨论。你可以从一段原文提出问题，选择自己的 Agent，再把答案放回对应的阅读分支。
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/cicadax-dark.svg">
+    <img src="docs/brand/cicadax-light.svg" alt="CicadaX · 禅知" width="302">
+  </picture>
+</p>
 
-![禅知 Web 学习工作台中的课程、画布与问答区](desktop/docs/images/web-study-desk.png)
+<h1>在一张画布上读论文、学 AI 安全</h1>
 
-[桌面版手册](desktop/README.md) · [产品设计](desktop/PRODUCT.md) · [视觉规范](desktop/brand/README.md)
+<p>把原文留在问题旁边。选中段落就能提问，点回答中的引用编号就能回到原文。<br>
+禅知把课程、论文和个人笔记连成知识画布，问答和引文保存在你的 Obsidian 知识库里。</p>
 
-## 先读一份材料
+<p>
+  <a href="#全部运行入口"><img src="https://img.shields.io/badge/Web-macOS-275a49?style=for-the-badge" alt="Web 和 macOS"></a>
+  <a href="#快速开始"><img src="https://img.shields.io/badge/Flutter-3.50.1-275a49?style=for-the-badge" alt="Flutter 3.50.1"></a>
+  <a href="#知识库与备份"><img src="https://img.shields.io/badge/Obsidian-Markdown-67549e?style=for-the-badge" alt="Obsidian Markdown 知识库"></a>
+</p>
 
-准备 Flutter 3.50.1、Git、Bash、curl、unzip 和 shasum。在仓库根目录运行
+<p><strong>
+  <a href="#快速开始">快速开始</a> ·
+  <a href="docs/learn/README.md">课程</a> ·
+  <a href="#知识库与备份">知识库</a> ·
+  <a href="desktop/README.md">使用手册</a>
+</strong></p>
 
-```sh
+<img src="desktop/docs/images/reading-with-citations.png" alt="禅知的知识画布，左侧是学习导师，右侧是课程原文，底部对话附有当轮引文" width="920">
+
+<sub>Security for AI · 原文、提问与引文</sub>
+
+</div>
+
+## 快速开始
+
+准备 Flutter 3.50.1、Git、Bash、curl、unzip 和 shasum。在仓库根目录运行以下命令，首次启动会下载依赖、Mermaid 和 [MiSans 字体](desktop/assets/fonts/MiSans-NOTICE.txt)。
+
+```bash
 bash desktop/tool/run_web.sh
 ```
 
-首次启动需要下载依赖、Mermaid 和 [MiSans 字体](desktop/assets/fonts/MiSans-NOTICE.txt)。在浏览器打开 [127.0.0.1:8417](http://127.0.0.1:8417/)，Dart 数据服务使用本机 8418 端口。回到终端按 `q` 退出。
+打开 [127.0.0.1:8417](http://127.0.0.1:8417/)，保持终端运行。本地数据服务使用 `8418` 端口。按 `q` 可停止服务。**第一次练习无需模型密钥，也无需安装 Obsidian。**
 
-1. 选择 Security for AI 或 AI for Security 的一个主题，展开课程，选取一小段原文。也可切换到本地 Markdown 画布。
-2. 提出一个可以对照材料回答的问题，例如“作者怎样定义对照组？”。
-3. 在提问预览中只保留需要的引文，按需附上最近两轮对话。回答回来后，标出原文能够支持的部分和仍需核查的推断。
+### 核对第一条引文
 
-## 在 Web 与 macOS 之间继续学习
+如果一个 Agent 说“读完了”，怎样确认它读过的是指定版本的报告？
 
-禅知把课程、论文证据、笔记和问答分支写进同一个 Obsidian 知识库。可以在 Obsidian 中编辑 Markdown，回到禅知重新读取，继续沿着原来的画布节点学习。左上角「切换画布」可以打开知识总览、个人笔记和主题脑图。[知识库存储与迁移](desktop/README.md#obsidian-知识库)
+1. 在「知识总览」搜索 `Check the effect`，打开 *The agent trust boundary* 这节课中的同名片段。
+2. 点右侧阅读窗的「向 Agent 提问」，保留「本地段落检索」，发送下面的问题。
 
-本地 Web 从当前 Git 工作副本导入课程和文档，从 GitHub 原生 Wiki 同步每周研究。导入后的资料可在 Obsidian 中离线阅读。在画布搜索框输入 `2026-W48 validation 2-3` 可以找到该周的题号证据，点「打开原文」可前往对应论文。默认可用本地段落检索，连接模型后可生成回答。Web 和 macOS 从同一个 Vault 读写学习记录。浮窗位置等界面偏好保存在浏览器，Web API 密钥仅驻留当前标签页内存。[工作台使用指南](desktop/README.md#在本机浏览器使用) · [每周研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)
+   > What does a useful receipt identify for a document-reading task?
 
-## Bring Your Own Agent / Key
+3. 在回答中找到 `document version` 和 `read event`，点 `[S1]` 查看这轮对话保存的原文。再读最后一句，想想缺少读取回执时，能否认定任务已经完成。
 
-在设置中填写兼容接口、自选模型或 Agent 标识和密钥。希望在其他工具中完成讨论时，使用「预览或交给其他 Agent」复制材料，再从历史话题回填回答。联网研究会向搜索服务提交查询词，模型请求会将所选内容交给相应服务。请先去除个人资料、内部文档和密钥。
+本地检索从所选材料中摘出相关原句。检索英文课程时，沿用原文里的关键词更容易命中。界面可在简体中文和 English 之间切换，课程与引文保留原始语言。
 
-## 阅读项目源码
+## 沿着问题继续读
 
-[desktop](desktop/) 维护 Flutter 客户端，论文归档与良性样本评估属于独立研究流程。日常学习只需工作台。复核研究记录时，建议同时记录文献出处、选用的良性对照、模型版本和人工判定理由。引用论文、数据或模型前应检查各自许可。项目代码的开源许可证尚待声明。
+| 你想做什么 | 从哪里开始 |
+| --- | --- |
+| 系统学习一个主题 | 打开 [Security for AI 或 AI for Security](docs/learn/README.md)，从左侧导师的导读进入「开始练习」，答题后对照解析。 |
+| 回到上次讨论的某一步 | 在「历史话题」展开首问，选择「从这轮追问」。可以从同一段引文探索另一种解释，保留原有分支。 |
+| 从周报追到论文 | 同步[每周研究](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly)后，在知识总览搜索 `2026-W48 validation 2-3`。选中题号证据，点「打开原文」核对论文。 |
+| 读自己的笔记 | 在知识库中添加 Markdown 文件，回到禅知点「重新读取 Obsidian」→「切换画布」。标题和列表会展开成[个人画布](desktop/README.md#个人-markdown-画布)。 |
+| 给节点补充来源 | 在 Web 版选中节点，打开[联网研究](desktop/README.md#从节点开始联网研究)，核对原文后把摘录收录到该节点。 |
+
+## 知识库与备份
+
+本地 Web 默认在 `~/Documents/禅知 CicadaX` 建立独立知识库。要换目录，在启动前设置 `CICADAX_OBSIDIAN_VAULT`。在 Obsidian 和 macOS 客户端中选中同一目录，就能继续阅读和追问。
+
+| 文件或目录 | 内容 |
+| --- | --- |
+| `CicadaX Home.md`、`Curriculum/` | 知识库首页与课程原文 |
+| `Library/`、`Research/Weeks.md` | 项目文档与按周归档的论文证据 |
+| `Learner/` | 学习进度、笔记、问答分支和当轮引文 |
+
+本地 Web 从当前 Git 副本导入课程和文档，从 GitHub Wiki 更新周报。编辑导入的笔记时请保留 `cicadax_*` 属性及段落两侧的注释。备份时复制整个目录，包括隐藏的 `.cicadax/` 和已有的 `.obsidian/`。[迁移与冲突处理](desktop/README.md#obsidian-知识库)
+
+## 配置与凭据
+
+- **使用自己的模型**。在[设置](desktop/README.md#配置语言和导师)填写服务地址、模型和密钥。Web 密钥只保留在当前标签页内存中，刷新后需重新填写。macOS 使用系统钥匙串。
+- **在其他工具里讨论**。点「预览或交给其他 Agent」，选择引文和最多两轮历史对话，复制给自己的 Agent。在「历史话题」中找到待回填的问题，点「带回答案」。[查看完整流程](desktop/README.md#用自己的-agent-学习)
+- **发送前检查材料**。联网搜索会提交查询词，远程模型会收到问题和选中的上下文。请先移除密钥、个人信息和内部文档中的敏感内容。
+
+## 全部运行入口
+
+| 入口 | 用途 |
+| --- | --- |
+| [本地 Web](desktop/README.md#在本机浏览器使用) | 运行 `bash desktop/tool/run_web.sh`，按 `r` 热重载。 |
+| [macOS 客户端](desktop/README.md#从源码构建) | 安装 Xcode 后运行 `bash desktop/tool/build_macos.sh`，打开 `desktop/build/macos/Build/Products/Release/CicadaX.app`。 |
+| [研究与维护文档](docs/README.md) | [论文归档](docs/Paper-Archive.md)与良性样本评估属于独立研究流程，日常学习只需工作台。 |
+
+[产品说明](desktop/PRODUCT.md) · [会话与证据存储](desktop/docs/session-architecture.md) · [开发指南](docs/Development.md) · [视觉规范](desktop/brand/README.md)
+
+[图标](docs/brand/cicadax-mark.svg) · [浅色背景字标](docs/brand/cicadax-light.svg) · [深色背景字标](docs/brand/cicadax-dark.svg) · [MiSans 字体许可](desktop/assets/fonts/MiSans-LICENSE.pdf)
+
+## 许可
+
+本仓库尚未声明项目代码的开源许可证。引用或再分发论文、数据、字体和模型时，请分别核对其许可条款。
