@@ -2,8 +2,6 @@ import 'document_text.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/topic_week.dart';
@@ -19,8 +17,7 @@ class TopicResearchPage extends StatefulWidget {
     required this.track,
     this.initialWeek,
     required this.topic,
-    this.directory,
-    this.weeklySource,
+    required this.weeklySource,
     required this.indexReport,
     required this.lessons,
     required this.readLesson,
@@ -29,8 +26,7 @@ class TopicResearchPage extends StatefulWidget {
   });
   final String track, topic;
   final String? initialWeek;
-  final Directory? directory;
-  final WeeklySource? weeklySource;
+  final WeeklySource weeklySource;
   final ValueChanged<WeeklyReport> indexReport;
   final List<Lesson> lessons;
   final ValueChanged<Lesson> readLesson;
@@ -41,7 +37,7 @@ class TopicResearchPage extends StatefulWidget {
 }
 
 class _TopicResearchPageState extends State<TopicResearchPage> {
-  late final shelf = widget.weeklySource ?? ResearchShelf(widget.directory!);
+  WeeklySource get shelf => widget.weeklySource;
   List<String> weeks = [];
   String? selected, error;
   TopicWeek? current, previous;
@@ -220,12 +216,15 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
         if (isNew(p))
           Text(
             tr.newToTopic,
-            style: const TextStyle(color: teal, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              color: readingColor,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         if (hasBaseline &&
             !isNew(p) &&
             !previous!.papers.any((old) => old.id == p.id))
-          Text(tr.paperRevision, style: const TextStyle(color: teal)),
+          Text(tr.paperRevision, style: const TextStyle(color: readingColor)),
         Text(p.title, style: heading(20)),
         Text(
           '${switch (p.role) {
@@ -277,7 +276,10 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
           children: [
             Text(
               widget.track,
-              style: const TextStyle(color: teal, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: readingColor,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,

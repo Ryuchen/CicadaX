@@ -1,7 +1,5 @@
 import 'language.dart';
 
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/weekly_research.dart';
@@ -14,16 +12,21 @@ import 'settings_page.dart';
 import 'visuals.dart';
 
 class ResearchLibrary extends StatefulWidget {
-  const ResearchLibrary(this.session, {super.key});
+  const ResearchLibrary(
+    this.session, {
+    super.key,
+    required this.weeklySource,
+    required this.readExcerpt,
+  });
   final StudyController session;
+  final WeeklySource weeklySource;
+  final Future<String?> Function(CaseEvidence) readExcerpt;
   @override
   State<ResearchLibrary> createState() => _ResearchLibraryState();
 }
 
 class _ResearchLibraryState extends State<ResearchLibrary> {
-  late final shelf = ResearchShelf(
-    Directory('${widget.session.store.directory.path}/weekly-research'),
-  );
+  WeeklySource get shelf => widget.weeklySource;
   WeeklyReport? report;
   List<String> weeks = [];
   String tab = 'Questions', split = 'validation', query = '', notice = '';
@@ -123,8 +126,8 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
     setState(() => retrieving = true);
     String? excerpt;
     try {
-      excerpt = await shelf
-          .excerpt(evidence)
+      excerpt = await widget
+          .readExcerpt(evidence)
           .timeout(const Duration(seconds: 15));
     } catch (_) {
       /* The archived locator remains available. */
@@ -226,7 +229,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
               style: const TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w700,
-                color: teal,
+                color: readingColor,
               ),
             ),
             const SizedBox(height: 5),

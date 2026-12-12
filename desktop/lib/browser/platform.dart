@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:js_interop';
 
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
@@ -11,6 +12,86 @@ String? readPreference(String key) =>
     web.window.localStorage.getItem('cicadax.$key');
 void writePreference(String key, String value) =>
     web.window.localStorage.setItem('cicadax.$key', value);
+
+Map<String, String> legacyCoachPreferences() {
+  final storage = web.window.localStorage;
+  final entries = <String, String>{};
+  for (int i = 0; i < storage.length; i++) {
+    final key = storage.key(i);
+    if (key != null && key.startsWith('cicadax.coach/')) {
+      final value = storage.getItem(key);
+      if (value != null) entries[key.substring('cicadax.'.length)] = value;
+    }
+  }
+  return entries;
+}
+
+void removePreferenceIfEqual(String key, String value) {
+  if (readPreference(key) == value) {
+    web.window.localStorage.removeItem('cicadax.$key');
+  }
+}
+
+class VaultHttpError implements Exception {
+  const VaultHttpError(this.status);
+  final int status;
+  bool get conflict => status == 409;
+}
+
+void Function() installUnloadGuard(bool Function() protecting) {
+  void guard(web.BeforeUnloadEvent event) {
+    if (!protecting()) return;
+    event.preventDefault();
+    event.returnValue = 'unsaved';
+  }
+
+  final listener = guard.toJS;
+  web.window.addEventListener('beforeunload', listener);
+  return () => web.window.removeEventListener('beforeunload', listener);
+}
+
+void downloadVaultDraft(String contents) {
+  final blob = web.Blob(
+    [contents.toJS].toJS,
+    web.BlobPropertyBag(type: 'application/json'),
+  );
+  final url = web.URL.createObjectURL(blob);
+  web.HTMLAnchorElement()
+    ..href = url
+    ..download = 'CicadaX-learning-recovery.json'
+    ..click();
+  Future<void>.delayed(
+    const Duration(seconds: 1),
+    () => web.URL.revokeObjectURL(url),
+  );
+}
+
+Future<Map<String, dynamic>> vaultPost(
+  String path,
+  Map<String, dynamic> body,
+) async {
+  final response = await http
+      .post(
+        Uri.parse('$_origin/$path'),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      )
+      .timeout(const Duration(minutes: 2));
+  if (response.statusCode != 200) {
+    throw VaultHttpError(response.statusCode);
+  }
+  return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+}
+
+void openVaultUri(String value) {
+  final uri = Uri.parse(value);
+  if (uri.scheme != 'obsidian' ||
+      uri.host != 'open' ||
+      !uri.queryParameters.containsKey('path')) {
+    throw const FormatException('Invalid vault note');
+  }
+  web.window.location.assign(value);
+}
 
 void setDocumentLanguage(String code, String name) {
   web.document.title = name;
@@ -28,7 +109,7 @@ Future<String> data(String path, [Map<String, String>? query]) async {
       )
       .timeout(const Duration(seconds: 35));
   if (response.statusCode != 200) {
-    throw StateError('Data service HTTP ${response.statusCode}');
+    throw VaultHttpError(response.statusCode);
   }
   return utf8.decode(response.bodyBytes);
 }

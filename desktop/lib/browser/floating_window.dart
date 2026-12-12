@@ -192,9 +192,9 @@ class _FloatingWindowState extends State<FloatingWindow> {
       },
     };
     final tint = switch (widget.side) {
-      WindowSide.left => teal,
-      WindowSide.right => deskBlue,
-      WindowSide.center => deskMint,
+      WindowSide.left => muted,
+      WindowSide.right => readingColor,
+      WindowSide.center => actionColor,
     };
     return Positioned(
       left: pos.dx,

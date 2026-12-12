@@ -97,6 +97,7 @@ class StudyGraph {
 
   Json toJson() => {
     'cursor': cursor,
+    'nextId': _nextId,
     'positions': {
       for (final e in positions.entries)
         e.key.toString(): [e.value.$1, e.value.$2],
@@ -128,6 +129,7 @@ class StudyGraph {
         );
       }
     }
+    if (data['nextId'] case final int next when next > g._nextId) g._nextId = next;
     g.cursor = data['cursor'];
     if (g.cursor != null && !g.turns.containsKey(g.cursor)) {
       throw const FormatException('Unknown active turn');

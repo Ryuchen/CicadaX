@@ -3,30 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../visuals.dart';
 
 ThemeData webDeskTheme() {
-  const scheme = ColorScheme.dark(
-    primary: teal,
-    onPrimary: deskAccentInk,
-    primaryContainer: Color(0xff302a49),
-    onPrimaryContainer: ink,
-    secondary: deskBlue,
-    onSecondary: deskAccentInk,
-    secondaryContainer: deskRaised,
-    onSecondaryContainer: ink,
-    tertiary: deskMint,
-    error: deskDanger,
-    onError: deskAccentInk,
-    surface: paper,
-    onSurface: ink,
-    onSurfaceVariant: muted,
-    surfaceContainerLowest: deskPage,
-    surfaceContainerLow: paper,
-    surfaceContainer: frost,
-    surfaceContainerHigh: deskRaised,
-    surfaceContainerHighest: Color(0xff30313c),
-    outline: deskLineStrong,
-    outlineVariant: line,
-    surfaceTint: Colors.transparent,
-  );
   OutlineInputBorder fieldBorder(Color color, [double width = 1]) =>
       OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -35,15 +11,15 @@ ThemeData webDeskTheme() {
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'MiSans',
-    colorScheme: scheme,
-    scaffoldBackgroundColor: deskPage,
+    colorScheme: workbenchColors,
+    scaffoldBackgroundColor: canvasSurface,
     canvasColor: paper,
     dividerColor: line,
     iconTheme: const IconThemeData(color: muted, size: 19),
-    textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: teal,
-      selectionColor: Color(0x60b7a4ff),
-      selectionHandleColor: teal,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: actionColor,
+      selectionColor: actionColor.withValues(alpha: .28),
+      selectionHandleColor: actionColor,
     ),
     dividerTheme: const DividerThemeData(color: line, thickness: 1),
     appBarTheme: const AppBarThemeData(
@@ -60,11 +36,11 @@ ThemeData webDeskTheme() {
       labelStyle: const TextStyle(color: muted),
       prefixIconColor: muted,
       suffixIconColor: muted,
-      border: fieldBorder(deskLineStrong),
-      enabledBorder: fieldBorder(deskLineStrong),
-      focusedBorder: fieldBorder(teal, 1.5),
-      errorBorder: fieldBorder(deskDanger),
-      focusedErrorBorder: fieldBorder(deskDanger, 1.5),
+      border: fieldBorder(controlOutline),
+      enabledBorder: fieldBorder(controlOutline),
+      focusedBorder: fieldBorder(actionColor, 2),
+      errorBorder: fieldBorder(errorInk),
+      focusedErrorBorder: fieldBorder(errorInk, 2),
     ),
     popupMenuTheme: const PopupMenuThemeData(
       color: frost,
@@ -93,8 +69,8 @@ ThemeData webDeskTheme() {
     listTileTheme: const ListTileThemeData(iconColor: muted, textColor: ink),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
-        color: deskRaised,
-        border: Border.all(color: deskLineStrong),
+        color: raisedSurface,
+        border: Border.all(color: line),
         borderRadius: BorderRadius.circular(8),
       ),
       textStyle: const TextStyle(color: ink, fontSize: 12),

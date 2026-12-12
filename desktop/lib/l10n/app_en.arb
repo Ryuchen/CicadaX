@@ -659,5 +659,30 @@
         "type": "String"
       }
     }
-  }
+  },
+  "vaultChooseFolder": "Select vault",
+  "vaultChooseTitle": "Select the CicadaX Obsidian vault",
+  "vaultChooseFolderHint": "Select the CicadaX vault folder. You can create it in Documents.",
+  "vaultNativeRecoveryHint": "Save a recovery copy of your edits in the vault before reloading.",
+  "vaultSaveCopyAndContinue": "Save a copy and continue",
+  "vaultOpen": "Open vault in Obsidian",
+  "vaultOpenNote": "Open this note in Obsidian",
+  "vaultReload": "Reload from Obsidian",
+  "vaultSync": "Sync public sources",
+  "vaultMenu": "Obsidian vault actions",
+  "vaultMissingNote": "This selection has no Obsidian note yet.",
+  "vaultOpenFailed": "Obsidian could not be opened.",
+  "vaultSaveConflict": "Obsidian or another window changed the vault. Your edits are still in this tab.",
+  "vaultSaveFailed": "The vault could not save your edits. They are still in this tab.",
+  "vaultMigrationConflict": "Some old browser records overlap with the vault. You can download the original browser copy.",
+  "vaultDraftTitle": "Keep your unsaved changes",
+  "vaultDraftBody": "Save a recovery copy of your edits before loading the current vault. Cancel to continue working in this tab.",
+  "vaultSaveDraftAndReload": "Download draft and reload",
+  "vaultDownloadDraft": "Download recovery copy",
+  "vaultDownloadFailed": "The recovery copy could not be downloaded. Your edits are still in this tab.",
+  "vaultDownloaded": "Recovery download started.",
+  "vaultReloaded": "Obsidian vault reloaded.",
+  "vaultSynced": "Public sources synced to Obsidian.",
+  "vaultRefreshFailed": "The Obsidian vault could not be refreshed.",
+  "vaultWaitForReply": "Let the current Agent reply finish before refreshing the vault."
 }

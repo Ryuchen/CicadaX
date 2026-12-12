@@ -48,12 +48,14 @@ class TutorPane extends StatefulWidget {
     this.draft,
     this.onSettings,
     this.onDraftConsumed,
+    this.onDraftChanged,
     this.nodeId,
     this.showPassage,
     this.onResumeTurn,
   });
   final String? draft;
   final VoidCallback? onSettings, onDraftConsumed;
+  final ValueChanged<String>? onDraftChanged;
   final ValueChanged<StudyTurn>? onResumeTurn;
   final Lesson lesson;
   final StudyController controller;
@@ -241,9 +243,9 @@ class _TutorPaneState extends State<TutorPane> {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: working
-                      ? teal.withValues(alpha: .44)
+                      ? actionColor.withValues(alpha: .44)
                       : focus.hasFocus
-                      ? teal.withValues(alpha: .76)
+                      ? actionColor.withValues(alpha: .76)
                       : line,
                 ),
                 boxShadow: const [
@@ -264,6 +266,7 @@ class _TutorPaneState extends State<TutorPane> {
                     curve: Curves.easeOutCubic,
                     child: TextField(
                       controller: input,
+                      onChanged: widget.onDraftChanged,
                       focusNode: focus,
                       enabled: !working,
                       maxLength: 600,
@@ -359,10 +362,10 @@ class _TutorPaneState extends State<TutorPane> {
   }
 
   Widget workingIndicator(bool reducedMotion) => reducedMotion
-      ? const Icon(Icons.hourglass_top_rounded, size: 17, color: teal)
+      ? const Icon(Icons.hourglass_top_rounded, size: 17, color: actionColor)
       : const SizedBox.square(
           dimension: 15,
-          child: CircularProgressIndicator(strokeWidth: 2, color: teal),
+          child: CircularProgressIndicator(strokeWidth: 2, color: actionColor),
         );
 
   @override
@@ -434,7 +437,7 @@ class _TutorPaneState extends State<TutorPane> {
               InkWell(
                 onTap: () => openSelected(p),
                 child: Container(
-                  color: const Color(0xffffe8ae),
+                  color: evidenceSurface,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 6,
@@ -522,7 +525,7 @@ class _TutorPaneState extends State<TutorPane> {
                   Text(
                     turn.question,
                     style: const TextStyle(
-                      color: teal,
+                      color: ink,
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
                     ),
@@ -632,7 +635,7 @@ class _TutorPaneState extends State<TutorPane> {
                     pending!,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: teal,
+                      color: actionColor,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -661,6 +664,7 @@ class _TutorPaneState extends State<TutorPane> {
                 children: [
                   TextField(
                     controller: input,
+                    onChanged: widget.onDraftChanged,
                     focusNode: focus,
                     maxLength: 600,
                     enabled: widget.controller.workingLesson == null,
@@ -835,19 +839,19 @@ class _WebEvidenceCard extends StatelessWidget {
                     height: 30,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: teal.withValues(alpha: .12),
+                      color: evidenceSurface,
                       borderRadius: BorderRadius.circular(7),
                     ),
                     child: source != null
                         ? Text(
                             source!,
                             style: const TextStyle(
-                              color: teal,
+                              color: readingColor,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                             ),
                           )
-                        : Icon(icon, size: 16, color: teal),
+                        : Icon(icon, size: 16, color: readingColor),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -929,8 +933,8 @@ class _PromptBorderPainter extends CustomPainter {
       colors: [
         Colors.transparent,
         Colors.transparent,
-        const Color(0xff83ded8).withValues(alpha: .7),
-        teal,
+        brandCeladon.withValues(alpha: .7),
+        actionColor,
         Colors.transparent,
       ],
       stops: const [0, .56, .74, .88, 1],
