@@ -153,10 +153,16 @@ class _LearningMapState extends State<LearningMap> {
                                   width: 192,
                                   height: 82,
                                   child: Material(
-                                    color: t.id == graph.cursor ? ocean : frost,
+                                    color: t.id == graph.cursor
+                                        ? selectedSurface
+                                        : frost,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8),
-                                      side: const BorderSide(color: line),
+                                      side: BorderSide(
+                                        color: t.id == graph.cursor
+                                            ? actionColor
+                                            : line,
+                                      ),
                                     ),
                                     child: InkWell(
                                       onTap: () => widget.open(t.id),
@@ -180,10 +186,7 @@ class _LearningMapState extends State<LearningMap> {
                                                         TextOverflow.ellipsis,
                                                     style: TextStyle(
                                                       fontSize: 11,
-                                                      color:
-                                                          t.id == graph.cursor
-                                                          ? Colors.white70
-                                                          : muted,
+                                                      color: muted,
                                                     ),
                                                   ),
                                                 ),
@@ -223,10 +226,7 @@ class _LearningMapState extends State<LearningMap> {
                                                       child: Icon(
                                                         Icons.drag_indicator,
                                                         size: 16,
-                                                        color:
-                                                            t.id == graph.cursor
-                                                            ? Colors.white70
-                                                            : muted,
+                                                        color: muted,
                                                       ),
                                                     ),
                                                   ),
@@ -236,8 +236,8 @@ class _LearningMapState extends State<LearningMap> {
                                                     Icons.bookmark,
                                                     size: 13,
                                                     color: t.id == graph.cursor
-                                                        ? Colors.white
-                                                        : teal,
+                                                        ? actionColor
+                                                        : readingColor,
                                                   ),
                                               ],
                                             ),
@@ -247,9 +247,7 @@ class _LearningMapState extends State<LearningMap> {
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                color: t.id == graph.cursor
-                                                    ? Colors.white
-                                                    : ink,
+                                                color: ink,
                                                 fontWeight: FontWeight.w600,
                                               ),
                                             ),
@@ -279,7 +277,7 @@ class _Connections extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = const Color(0xff86aba0)
+      ..color = graphLine
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
     for (final node in nodes) {

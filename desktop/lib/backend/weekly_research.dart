@@ -1,14 +1,9 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
 import '../language.dart';
 import 'paper_excerpt.dart';
 import 'workbench.dart';
 
 export 'paper_excerpt.dart' show paperUrl;
 
-const archiveRoot = 'https://raw.githubusercontent.com/wiki/Ryuchen/CicadaX';
 const wikiRoot = 'https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly';
 
 final weekPattern = RegExp(r'^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$');
@@ -189,113 +184,4 @@ abstract interface class WeeklySource {
   Future<List<String>> weeks();
   Future<WeeklyReport> report(String week, {required bool online});
   void close();
-}
-
-class ResearchShelf implements WeeklySource {
-  ResearchShelf(this.directory);
-  final Directory directory;
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-  @override
-  void close() => client.close(force: true);
-  Future<String> readUrl(String url, int maxBytes) async {
-    final req = await client
-        .getUrl(Uri.parse(url))
-        .timeout(const Duration(seconds: 10));
-    req.followRedirects = false;
-    final res = await req.close().timeout(const Duration(seconds: 12));
-    if (res.statusCode != 200) {
-      await res.drain<void>();
-      throw HttpException('HTTP ${res.statusCode}');
-    }
-    final bytes = <int>[];
-    await for (final chunk in res.timeout(const Duration(seconds: 12))) {
-      if (bytes.length + chunk.length > maxBytes) {
-        throw const FormatException('Document too large');
-      }
-      bytes.addAll(chunk);
-    }
-    return utf8.decode(bytes);
-  }
-
-  Future<void> cache(String name, String value) async {
-    await directory.create(recursive: true);
-    final tmp = await Directory(directory.path).createTemp('update-');
-    try {
-      final f = File('${tmp.path}/data');
-      await f.writeAsString(value, flush: true);
-      await f.rename('${directory.path}/$name');
-    } finally {
-      await tmp.delete(recursive: true);
-    }
-  }
-
-  @override
-  Future<List<String>> weeks() async {
-    final index = await readUrl('$archiveRoot/AgentHarm-Weekly.md', 2 << 20);
-    final weeks =
-        RegExp(
-              r'\[(\d{4}-W\d\d)\]\(https://github\.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly-\1\)',
-            )
-            .allMatches(index)
-            .map((m) => m[1]!)
-            .where(weekPattern.hasMatch)
-            .toSet()
-            .toList()
-          ..sort((a, b) => b.compareTo(a));
-    if (weeks.isEmpty) throw const FormatException('No weekly archives');
-    await cache('weeks.json', jsonEncode(weeks));
-    return weeks;
-  }
-
-  @override
-  Future<List<String>> cachedWeeks() async {
-    try {
-      return (jsonDecode(
-        await File('${directory.path}/weeks.json').readAsString(),
-      ) as List).cast<String>().where(weekPattern.hasMatch).toList();
-    } catch (_) {
-      return [];
-    }
-  }
-
-  @override
-  Future<WeeklyReport> report(String week, {required bool online}) async {
-    if (!weekPattern.hasMatch(week)) {
-      throw const FormatException('Invalid week');
-    }
-    final file = '$week.json';
-    final contents = online
-        ? await readUrl(
-            '$archiveRoot/weekly-data/AgentHarm-Weekly-$week.json',
-            12 << 20,
-          )
-        : await File('${directory.path}/$file').readAsString();
-    final parsed = WeeklyReport(week, jsonDecode(contents));
-    if (online) await cache(file, contents);
-    return parsed;
-  }
-
-  Future<String?> excerpt(CaseEvidence item) async {
-    final digest = item.record['passage_sha256'];
-    if (digest is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest)) {
-      return null;
-    }
-    final signal = item.record['signal'] as String;
-    final file = quoteCacheName(digest, signal);
-    try {
-      return await File('${directory.path}/$file').readAsString();
-    } on FileSystemException {
-      /* First lookup. */
-    }
-    final uri = Uri.parse(item.url).removeFragment();
-    final quote = verifiedPaperExcerpt(
-      await readUrl(uri.toString(), 12 << 20),
-      item.record['paragraph'],
-      digest,
-      signal,
-    );
-    if (quote == null) return null;
-    await cache(file, quote);
-    return quote;
-  }
 }

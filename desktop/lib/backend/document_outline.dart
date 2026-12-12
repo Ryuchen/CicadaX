@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:markdown/markdown.dart' as md;
 
+import 'obsidian_links.dart';
+
 /// The index and the reader use the same parser, including duplicate headings.
 class DocSection {
   DocSection(this.title, this.key, this.anchor, this.text, this.links);
@@ -22,12 +24,17 @@ class DocSection {
       links = Map<String, String>.from(row['links']);
 }
 
-List<DocSection> documentSections(String path, String text) {
+List<DocSection> documentSections(
+  String path,
+  String text, {
+  bool obsidian = false,
+}) {
   final heading = RegExp(r'^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$');
   final fences = RegExp(r'^ {0,3}(`{3,}|~{3,})');
   final markdown = md.Document(
     extensionSet: md.ExtensionSet.gitHubFlavored,
     encodeHtml: false,
+    inlineSyntaxes: [if (obsidian) ObsidianLinkSyntax()],
   );
   // Definitions can occur in a different section from their reference.
   if (RegExp(r'^ {0,3}\[[^\]]+\]:', multiLine: true).hasMatch(text)) {
@@ -42,7 +49,9 @@ List<DocSection> documentSections(String path, String text) {
       final href = node.attributes['href'] ?? node.attributes['src'];
       if (href != null) {
         final u = Uri.tryParse(href);
-        if (u != null && !u.hasAuthority && !u.hasScheme) {
+        if (u != null &&
+            !u.hasAuthority &&
+            (!u.hasScheme || obsidian && u.scheme == 'cicadax-wikilink')) {
           result[href] = node.attributes['alt'] ?? node.textContent;
         }
       }

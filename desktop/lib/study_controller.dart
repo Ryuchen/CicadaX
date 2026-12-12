@@ -7,7 +7,8 @@ import 'backend/model_api.dart';
 
 /// Coordinates every view with the same graph, including the narrow-window dialog.
 class StudyController extends ChangeNotifier {
-  StudyController(this.store, this.engine);
+  StudyController(this.store, this.engine, {this.describeStorageError});
+  final String Function(Object error)? describeStorageError;
   final StudyStore store;
   final LocalTutor engine;
   String? workingLesson, storageError;
@@ -19,17 +20,27 @@ class StudyController extends ChangeNotifier {
   void refreshViews() => notifyListeners();
 
   Future<void> save() async {
+    await saveChecked();
+  }
+
+  Future<bool> saveChecked() async {
     try {
       await store.save();
-      if (storageError != null && !_closed) {
-        storageError = null;
-        notifyListeners();
-      }
-    } catch (_) {
+      clearStorageError();
+      return true;
+    } catch (error) {
       if (!_closed) {
-        storageError = tr.storageFailed;
+        storageError = describeStorageError?.call(error) ?? tr.storageFailed;
         notifyListeners();
       }
+      return false;
+    }
+  }
+
+  void clearStorageError() {
+    if (storageError != null && !_closed) {
+      storageError = null;
+      notifyListeners();
     }
   }
 
@@ -114,7 +125,7 @@ class StudyController extends ChangeNotifier {
       reply = await engine.ask(
         lesson,
         packet.question,
-        history: [for (final t in packet.history) g.turns[t.id]!],
+        history: [for (final previous in packet.history) ?g.turns[previous.id]],
         sources: packet.sources,
         evidenceAnswer: agentMode,
         request: packet,

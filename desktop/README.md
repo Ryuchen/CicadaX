@@ -27,7 +27,33 @@ bash desktop/tool/run_web.sh
 - **语言与字体**。左上角的语言按钮可切换简体中文与 English。课程、论文标题和引文保留原文。画布、阅读窗与 Mermaid 图表使用小米官方 MiSans，代码使用等宽字体。若已有官方字体，可将 Regular、Medium、Semibold 和 Bold 四个 TTF 放入 `desktop/assets/fonts/`，启动脚本校验通过后会直接复用。[随附字体许可](assets/fonts/MiSans-LICENSE.pdf)
 - **设置**位于左上角。保存服务商和模型后，导师与底部 Agent 会立即使用该配置。浏览器按服务商保存地址和模型，密钥仅保留在当前标签页内存。刷新后，OpenAI 和 DeepSeek 会切回本地证据作答。在设置中重新填写密钥并保存，即可继续使用上次选择的模型。
 - **主题周报**可从主题阅读窗进入。选择周次后，该周论文也会出现在画布上。可在画布搜索框输入周次、分割和题号，例如 `2026-W48 validation 2-3`，查找当周收录的依据。选中结果后，点「打开原文」查看论文对应位置，或点「向 Agent 提问」带入这条证据。旧周报只有匹配词和段落指纹时，工作台会尝试核对版本化论文的段落哈希再摘引。若无法核验，会显示该期归档的定位信息。刷新会恢复阅读的主题与周次，点「检查最新周报」可回到最新一周。如果本周缺少可用的模型总结，仍可查看论文原文、选择摘录并向 Agent 提问。
-- 课程和文档读取当前 Git 工作副本。周报从 GitHub Wiki 更新，离线时可回读此前缓存的周报。学习记录和画布布局位于该浏览器的本地存储，与 macOS 桌面版独立。
+- 「Obsidian 知识库操作」可以打开库首页、重新读取编辑后的资料，或手动同步课程、文档和 Wiki 周报。右侧阅读窗可以打开所选节点对应的 Obsidian 笔记。
+
+## Obsidian 知识库
+
+本地 Web 默认使用 `~/Documents/禅知 CicadaX`。首次启动会在这个独立目录建立库首页、课程和资料目录。新机器上，在 Obsidian 的仓库管理器选择「打开本地仓库」，选中同一目录。原生 macOS 工作台首次连接时也要在系统文件选择器选中该目录，授权后会记住位置。[Obsidian 仓库管理](https://help.obsidian.md/manage-vaults)
+
+| 在 Obsidian 中打开 | 可以做什么 |
+| --- | --- |
+| `CicadaX Home.md`、`Curriculum/` | 从首页进入英文课程，阅读或编辑已有知识段落。禅知按相同课程 ID 恢复阅读位置。 |
+| `Library/` | 阅读工作台导入的项目文档。目录保留原始相对路径，资料卡保留上游出处。 |
+| `Research/Weeks.md`、`Research/<周次>/` | 从周索引进入一个版本的周报。按题号打开方法和证据双链，沿带版本的链接核对论文原文。 |
+| `Learner/` | 查看课程笔记、学习进度、问答分支、收藏、证据摘录、导师练习和待回填的 Agent 请求。对话记录保留父轮和回答时引用的证据。 |
+| 普通笔记目录 | 创建自己的 Markdown 文件，用 `[[另一篇笔记]]`、标题或块引用组织资料。重新读取后可以从禅知的画布切换器进入。也可以用完整路径链接已载入的标准课程或文档，例如 `[[Curriculum/session]]`。 |
+
+**一次往返阅读。** 在画布搜索框输入 `2026-W49 validation 2-3`，选一条论文证据。在右侧阅读窗选择「在 Obsidian 打开这篇笔记」，可以沿双链回到题号、方法或论文。另建一篇普通笔记，写下自己的理解。回到禅知选择「重新读取 Obsidian」，切换到该笔记的画布，选中一段带给底部 Agent。回答和当轮引用随后可在 `Learner/` 查阅。[Obsidian 双链与深层链接](https://help.obsidian.md/uri)
+
+普通笔记的画布节点按文件路径识别。给这类文件改名会生成新的画布节点。对课程、仓库文档和周报，原文入口可以通过受管笔记的稳定 ID 找回移动后的文件。
+
+**编辑、同步与备份。**「同步公开资料」在本地 Web 导入当前 Git 副本中的课程和已跟踪的文档，原生客户端从公开 GitHub 导入。两端都从原生 Wiki 更新研究归档。已有笔记的人工改稿、改名和删除会受到保护。编辑受管笔记时可修改标题和段落，保留 `cicadax_*` 属性及段落两侧的 HTML 注释，工作台靠它们识别内容。同一题号的出版快照按版本保存，改过的证据需重新核对原文。
+
+旧版桌面的学习记录和周报可从现有应用目录导入。浏览器记录在原来使用的浏览器中打开本地 Web 时迁移，成功后清理已迁移的旧值。遇到重叠记录或并发修改时，Web 可以下载恢复副本，再重新读取库。备份时应复制整个知识库，包括隐藏的 `.cicadax/` 索引、迁移副本和 `.obsidian/` 设置。密钥继续使用当前 Web 标签页内存或 macOS 钥匙串。[Obsidian 的文件存储](https://help.obsidian.md/data-storage)
+
+设置 `CICADAX_OBSIDIAN_VAULT` 可以指定另一个独立知识库目录。
+
+```bash
+CICADAX_OBSIDIAN_VAULT="$HOME/Documents/My CicadaX Vault" bash desktop/tool/run_web.sh
+```
 
 ## 从节点开始联网研究
 
@@ -42,13 +68,13 @@ DuckDuckGo 查询使用本机 Dart 服务。只有提交的查询词会发送给
 
 在左上角点「切换画布」。每个 Markdown 文件都有自己的画布，标题成为章节节点，缩进列表按原有层级展开。含三级或更深列表的二级章节也可作为主题画布单独打开。搜索只查当前画布。点节点可读原文，Markdown 中指向同目录其他文档或章节的相对链接可直接切换到目标。切换或刷新后会恢复该画布的展开状态、卡片位置、镜头和上次阅读的节点。
 
-从仓库根目录启动时，可以指定自己的学习目录：
+从旧版迁移时，可以指定原来的学习目录。工作台只导入现有画布规则允许的部分。
 
 ```bash
 CICADAX_STUDY_DIR="/absolute/path/to/study-notes" bash desktop/tool/run_web.sh
 ```
 
-要记住目录，在 `desktop/.cicadax-study-dir` 中写入一行绝对路径。环境变量优先。工作台递归读取目录中的 Markdown，跳过隐藏目录和符号链接。正文按需从本机加载。向外部 Agent 提问时，可在发送前预览本轮所选材料。
+已有的 `desktop/.cicadax-study-dir` 也可用于迁移，环境变量优先。导入按目录执行一次，跳过隐藏项目和符号链接。之后在 Obsidian 知识库里维护笔记。向外部 Agent 提问时，可在发送前预览本轮所选材料。
 
 要过滤画布，在学习资料目录建立 `.cicadax-canvases.json`。以下示例排除整份 `private.md`，只从 `notes.md` 导入名为 `Evaluation` 的主题画布及其下级节点。
 
@@ -59,7 +85,7 @@ CICADAX_STUDY_DIR="/absolute/path/to/study-notes" bash desktop/tool/run_web.sh
 }
 ```
 
-文件名使用相对学习目录的路径，主题名须与「切换画布」中的完整章节标题一致。未列出的文档沿用自动导入。修改文档或过滤规则后，点「切换画布 → 重新读取学习 Markdown」使索引生效。过滤保留原始 Markdown 文件。
+文件名使用相对学习目录的路径，主题名须与「切换画布」中的完整章节标题一致。未列出的文档沿用自动导入。迁移前设置过滤规则；迁移完成后，在 Vault 内增删或编辑笔记，再点「重新读取 Obsidian」。旧 Markdown 文件保留在原目录。
 
 ## 用自己的 Agent 学习
 
@@ -110,7 +136,7 @@ open build/macos/Build/Products/Release/CicadaX.app
 3. **核对周报证据**。主题下显示已载入周次。展开一周可查看论文摘录、模型总结引用的论文和已归档的 X 帖子。**每周研究**节点提供其他周次，首次展开时读取当周快照。X 实时搜索与已归档的单帖各有独立入口。搜索题号（如 `validation 2-4`）可定位题目证据，再沿连线查看方法与论文原文。
 4. **把材料连在一起**。先点选起点，按工具栏的连线按钮，再点另一张卡片或一个搜索结果。个人关联显示为虚线；从同一起点再次连接终点即可移除。实线表示课程、文档或研究快照已有的关系。
 5. **带着证据追问**。点开段落或论文摘录，选择**与导师讨论这一段**。回答中的来源编号可打开该轮证据快照。回到图上的已存回答可继续追问或另开分支。
-6. **阅读知识库**。在**知识文档**节点展开 GitHub `docs/` 中的 Markdown 文档，各节保留原文，也可通过正文中的文档关系找到关联资料。首次同步需要网络，之后仅下载有变化的文档，可离线打开缓存。
+6. **阅读知识库**。在**知识文档**节点展开 GitHub `docs/` 中的 Markdown 文档，各节保留原文，也可通过正文中的文档关系找到关联资料。导入后可在 Obsidian 和画布中离线阅读。
 
 画布搜索覆盖已载入节点的标题、正文和编号，包括自己的笔记和讨论。导师检索另用本地词项索引和中英文概念别名，从课程、当前索引周的研究资料和已保存的证据中取材。[产品与数据流](PRODUCT.md)
 
@@ -132,9 +158,9 @@ open build/macos/Build/Products/Release/CicadaX.app
 
 | 数据 | 来源与更新方式 |
 | --- | --- |
-| 英文课程 | 工作台启动时从 GitHub 读取英文目录，两种界面共用同一份本地缓存。首次读取需要联网。[English curriculum](../docs/learn/en.json) |
-| 论文、方法和题号证据 | 打开研究页或点击刷新时，从原生 Wiki 获取周索引。选中某周后下载对应的 JSON 快照。之后离线可查看已缓存的周。[研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) |
-| 导师、笔记与学习地图 | macOS 26 或更高版本且系统模型与所选语言可用时，调用设备端 Apple Foundation Models。其余情况下返回本地材料供查证。学习记录保存在应用沙箱的 Application Support 目录。[Apple 系统语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) |
+| 英文课程 | 两种界面共用 Vault 中的英文课程。公共资料同步时从 Git 副本或 GitHub 更新。[English curriculum](../docs/learn/en.json) |
+| 论文、方法和题号证据 | 打开研究页或点击刷新时，从原生 Wiki 获取周索引。选中某周后将快照解析为 Obsidian 笔记，已导入的周可离线阅读。[研究归档](https://github.com/Ryuchen/CicadaX/wiki/AgentHarm-Weekly) |
+| 导师、笔记与学习地图 | macOS 26 或更高版本且系统模型与所选语言可用时，调用设备端 Apple Foundation Models。其余情况下返回本地材料供查证。学习记录保存在 Vault 的 Learner 文件夹。[Apple 系统语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) |
 
 桌面包包含 Flutter 界面、Dart 逻辑、本地化资源和 macOS 桥接代码。仓库中的 Python 研究任务在原有环境或 GitHub Actions 上运行。阅读与本机导师无需配置 API 密钥。
 

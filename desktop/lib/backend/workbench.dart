@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import '../language.dart';
 import 'model_api.dart';
 import 'web_clip.dart';
+import 'study_vault.dart';
 
 part 'study_graph.dart';
 part 'agent_request.dart';
@@ -134,8 +135,11 @@ class CanvasView {
 }
 
 class StudyStore {
-  StudyStore(Directory directory) : _directory = directory;
-  StudyStore.memory() : _directory = null;
+  StudyStore(this._directory, this.vault);
+  final StudyVault vault;
+  String? _revision;
+  final coach = <String, Json>{};
+  Passage? deskFocus;
   final Directory? _directory;
   Directory get directory => _directory!;
   final Set<String> completed = {};
@@ -158,16 +162,57 @@ class StudyStore {
   CanvasView viewFor(String board) =>
       views.putIfAbsent(board, () => CanvasView([board]));
   Future<void> _pending = Future.value();
-  File get _file => File('${directory.path}/study.json');
 
-  Future<void> load() async {
-    await directory.create(recursive: true);
-    if (!await _file.exists()) return;
-    final data = jsonDecode(await _file.readAsString()) as Json;
-    restore(data);
+  Future<void> get settled => _pending;
+  Future<void> load() => reloadVault();
+
+  Future<void> loadLegacy(Json legacy, String source) async {
+    _replace(await vault.migrate(legacy, source));
   }
 
-  void restore(Json data) {
+  Future<void> reloadVault() async {
+    await _pending;
+    _replace(await vault.load());
+  }
+
+  void _replace(Json response) {
+    final revision = response['revision'] as String;
+    final next = StudyStore(null, vault).._restore(response['study'] as Json);
+    notes
+      ..clear()
+      ..addAll(next.notes);
+    completed
+      ..clear()
+      ..addAll(next.completed);
+    graphs
+      ..clear()
+      ..addAll(next.graphs);
+    researchStudies
+      ..clear()
+      ..addAll(next.researchStudies);
+    webClips
+      ..clear()
+      ..addAll(next.webClips);
+    handoffs
+      ..clear()
+      ..addAll(next.handoffs);
+    views
+      ..clear()
+      ..addAll(next.views);
+    canvasLinks
+      ..clear()
+      ..addAll(next.canvasLinks);
+    coach
+      ..clear()
+      ..addAll(next.coach);
+    activeBoard = next.activeBoard;
+    lastLesson = next.lastLesson;
+    externalAgentName = next.externalAgentName;
+    deskFocus = next.deskFocus;
+    _revision = revision;
+  }
+
+  void _restore(Json data) {
     if (![1, 2].contains(data['version'] ?? 1)) {
       throw const FormatException('Unsupported study file version');
     }
@@ -207,6 +252,12 @@ class StudyStore {
       final packet = AgentRequest.fromJson(row);
       handoffs[packet.id] = packet;
     }
+    for (final entry in (data['coach'] as Json? ?? {}).entries) {
+      if (entry.value is Json) coach[entry.key] = entry.value;
+    }
+    if (data['deskFocus'] case final Json focus) {
+      deskFocus = Passage.fromJson(focus);
+    }
     externalAgentName = data['externalAgentName'] as String? ?? '';
     lastLesson = data['lastLesson'] as String?;
   }
@@ -231,6 +282,8 @@ class StudyStore {
     if (webClips.isNotEmpty)
       'webClips': {for (final e in webClips.entries) e.key: e.value.toJson()},
     'lastLesson': lastLesson,
+    if (coach.isNotEmpty) 'coach': coach,
+    if (deskFocus != null) 'deskFocus': deskFocus!.toJson(),
     'externalAgentName': externalAgentName,
     'handoffs': [for (final packet in handoffs.values) packet.toJson()],
     'completed': completed.toList(),
@@ -238,11 +291,12 @@ class StudyStore {
   };
 
   Future<void> save() {
-    final contents = jsonEncode(snapshot());
+    final contents = jsonDecode(jsonEncode(snapshot())) as Json;
     final write = _pending.then((_) async {
-      final temp = File('${_file.path}.tmp');
-      await temp.writeAsString(contents, flush: true);
-      await temp.rename(_file.path);
+      final revision = _revision;
+      if (revision == null) throw StateError('Load the vault before writing');
+      final result = await vault.save(contents, revision);
+      _revision = result['revision'] as String;
     });
     _pending = write.catchError((Object _) {});
     return write;

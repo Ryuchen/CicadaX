@@ -5,18 +5,112 @@ import '../backend/document_outline.dart';
 import '../backend/study_outline.dart';
 import '../backend/weekly_research.dart';
 import '../backend/workbench.dart';
+import '../backend/study_vault.dart';
 import 'platform.dart';
 
-class BrowserStudyStore extends StudyStore {
-  BrowserStudyStore() : super.memory();
+class _BrowserVault implements StudyVault {
   @override
-  Future<void> load() async {
-    final raw = readPreference('study');
-    if (raw != null) restore(jsonDecode(raw));
+  Future<Json> load() async => jsonDecode(await data('vault/study')) as Json;
+  @override
+  Future<Json> save(Json study, String revision) =>
+      vaultPost('vault/study', {'study': study, 'revision': revision});
+  @override
+  Future<Json> migrate(Json legacy, String source) =>
+      vaultPost('vault/migrate', {'study': legacy, 'source': source});
+}
+
+class BrowserStudyStore extends StudyStore {
+  BrowserStudyStore() : super(null, _BrowserVault());
+
+  int _savesInFlight = 0;
+  bool unsaved = false, conflict = false;
+  Json? legacyRecovery;
+  bool get writing => _savesInFlight > 0;
+
+  @override
+  Future<void> save() async {
+    _savesInFlight++;
+    try {
+      await super.save();
+      unsaved = false;
+      conflict = false;
+    } catch (error) {
+      unsaved = true;
+      conflict = error is VaultHttpError && error.conflict;
+      rethrow;
+    } finally {
+      _savesInFlight--;
+    }
   }
 
   @override
-  Future<void> save() async => writePreference('study', jsonEncode(snapshot()));
+  Future<void> load() async {
+    final old = readPreference('study'), drafts = legacyCoachPreferences();
+    final contextText = readPreference('deskContext');
+    final context = _legacyContext(contextText);
+    if (old == null && drafts.isEmpty && context['focus'] == null) {
+      return reloadVault();
+    }
+    final legacy = jsonDecode(old ?? '{"version":2}') as Json;
+    if (drafts.isNotEmpty) {
+      legacy['coach'] = {
+        ...?legacy['coach'] as Json?,
+        for (final entry in drafts.entries)
+          entry.key.substring(6): jsonDecode(entry.value),
+      };
+    }
+    if (context['focus'] != null) legacy['deskFocus'] = context['focus'];
+    try {
+      await loadLegacy(legacy, 'browser');
+    } on VaultHttpError catch (error) {
+      if (!error.conflict) rethrow;
+      legacyRecovery = legacy;
+      return reloadVault();
+    }
+    legacyRecovery = null;
+    if (old != null) removePreferenceIfEqual('study', old);
+    for (final entry in drafts.entries) {
+      removePreferenceIfEqual(entry.key, entry.value);
+    }
+    if (contextText != null &&
+        context.containsKey('focus') &&
+        readPreference('deskContext') == contextText) {
+      context.remove('focus');
+      writePreference('deskContext', jsonEncode(context));
+    }
+  }
+
+  static Json _legacyContext(String? text) {
+    try {
+      final value = jsonDecode(text ?? '{}');
+      if (value is Json) return value;
+    } on FormatException {
+      // Navigation preferences can be recreated without touching legacy data.
+    }
+    return {};
+  }
+
+  @override
+  Future<void> reloadVault() async {
+    await super.reloadVault();
+    unsaved = false;
+    conflict = false;
+  }
+}
+
+class BrowserVault {
+  Future<String> name() async =>
+      (jsonDecode(await data('vault/info')) as Json)['name'] as String;
+
+  Future<String?> uri([String? node]) async =>
+      (jsonDecode(
+            await data('vault/note', node == null ? null : {'node': node}),
+          ) as Json)['uri']
+          as String?;
+
+  Future<void> sync() async {
+    await vaultPost('vault/sync', {});
+  }
 }
 
 class BrowserWeeks implements WeeklySource {
@@ -132,7 +226,7 @@ class BrowserDocs implements LazyDocumentSource {
   void close() {}
 }
 
-class BrowserStudyLibrary implements StudyLibrary {
+class BrowserStudyLibrary implements SearchableStudyLibrary {
   @override
   final files = <String, StudyOutline>{};
   final loading = <String, Future<void>>{};
@@ -143,12 +237,26 @@ class BrowserStudyLibrary implements StudyLibrary {
     for (final row in rows) {
       final outline = StudyOutline.fromJson(row);
       final old = files[outline.root];
-      next[outline.root] = old?.revision == outline.revision ? old! : outline;
+      next[outline.root] =
+          old != null &&
+              old.revision == outline.revision &&
+              old.path == outline.path &&
+              old.vaultPath == outline.vaultPath &&
+              jsonEncode(old.rows) == jsonEncode(outline.rows)
+          ? old
+          : outline;
     }
     files
       ..clear()
       ..addAll(next);
   }
+
+  @override
+  Future<Map<String, String>> search(String board, String query) async =>
+      Map<String, String>.from(
+        jsonDecode(await data('study-search', {'board': board, 'q': query}))
+            as Map,
+      );
 
   @override
   Future<void> hydrate(StudyOutline doc) async {
