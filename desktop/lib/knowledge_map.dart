@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/weekly_research.dart';
+import 'design/glass_surface.dart';
 import 'backend/repository_docs.dart';
 import 'backend/search_excerpt.dart';
 import 'backend/workbench.dart';
@@ -1142,12 +1143,12 @@ class KnowledgeMapState extends State<KnowledgeMap> {
         child: SizedBox.fromSize(
           size: cardSize,
           child: Material(
-            elevation: webDesk ? 2 : 0,
+            elevation: selected == n.id ? 4 : 1,
             surfaceTintColor: Colors.transparent,
-            shadowColor: const Color(0x73000000),
+            shadowColor: const Color(0x44000000),
             color: surface,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(webDesk ? 18 : 10),
+              borderRadius: BorderRadius.circular(12),
               side: BorderSide(
                 color: selected == n.id
                     ? (hub
@@ -1161,7 +1162,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
             ),
             child: InkWell(
               onTap: () => selectCard(n),
-              borderRadius: BorderRadius.circular(webDesk ? 18 : 10),
+              borderRadius: BorderRadius.circular(12),
               hoverColor: accent.withValues(alpha: .08),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
@@ -1702,10 +1703,12 @@ class KnowledgeMapState extends State<KnowledgeMap> {
                 alignment: Alignment.topLeft,
                 child: Material(
                   elevation: 3,
-                  color: paper,
+                  color: Colors.transparent,
                   shape: deskFrame,
                   surfaceTintColor: Colors.transparent,
-                  child: Padding(
+                  child: GlassSurface(
+                    base: paper,
+                    accent: readingColor,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
                       vertical: 3,
@@ -1814,7 +1817,19 @@ class _CanvasLines extends CustomPainter {
     canvas.drawColor(canvasSurface, BlendMode.src);
     final origin = size.center(Offset.zero) - center * zoom,
         step = math.max(16.0, 28 * zoom);
-    final dots = Paint()..color = gridDot;
+    final dots = Paint()..color = gridDot.withValues(alpha: .72);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-.7, -.9),
+          radius: 1.45,
+          colors: [
+            readingColor.withValues(alpha: .07),
+            readingColor.withValues(alpha: 0),
+          ],
+        ).createShader(Offset.zero & size),
+    );
     for (double x = origin.dx % step; x < size.width; x += step) {
       for (double y = origin.dy % step; y < size.height; y += step) {
         canvas.drawCircle(Offset(x, y), 1, dots);
@@ -1823,7 +1838,8 @@ class _CanvasLines extends CustomPainter {
     final pen = Paint()
       ..color = graphLine
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.25;
     void edge(Offset from, Offset to, {bool personal = false}) {
       final dir = from.dx <= to.dx ? 1 : -1;
       final a = origin + (from + Offset(dir * cardSize.width / 2, 0)) * zoom;
@@ -1835,6 +1851,9 @@ class _CanvasLines extends CustomPainter {
       final path = Path()
         ..moveTo(a.dx, a.dy)
         ..cubicTo(mid, a.dy, mid, b.dy, b.dx, b.dy);
+      final port = Paint()..color = personal ? readingColor : graphLine;
+      canvas.drawCircle(a, 2.4, port);
+      canvas.drawCircle(b, 2.4, port);
       if (!personal) {
         canvas.drawPath(path, pen);
         return;

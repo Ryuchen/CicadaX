@@ -62,7 +62,7 @@ const workbenchColors = ColorScheme(
   surfaceTint: Colors.transparent,
 );
 const deskFrame = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(20)),
+  borderRadius: BorderRadius.all(Radius.circular(14)),
   side: BorderSide(color: line),
 );
 

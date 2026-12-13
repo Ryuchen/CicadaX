@@ -4,7 +4,7 @@
 
 The composer names the active model and host for direct connections. Its share action lets the learner inspect the request, choose passages and include or omit prior turns. Copying a request creates a pending entry in history. Returning an answer attaches it to the original question and branch, even after the learner has moved to another topic. Imported answers show the Agent name supplied by the learner.
 
-The native macOS app is a reading desk for extended technical study. A pine-ink syllabus rail carries the celadon cicada beside an ivory reader. A narrow, pale blue-green tutor pane remains beside the lesson on wide screens. At smaller sizes the tutor becomes a separate view.
+The native macOS, Windows and Linux app is a reading desk for extended technical study. A pine-ink syllabus rail carries the celadon cicada beside an ivory reader. A narrow, pale blue-green tutor pane remains beside the lesson on wide screens. At smaller sizes the tutor becomes a separate view.
 
 The course sequence, lesson title and first teaching passage lead the page. A three-stage figure makes the current lesson's reasoning visible. The rice reading surface carries pine-ink text. Filled actions use wisteria with pine-ink labels. Small links and citations use a deeper celadon on rice, and keyboard focus uses deep wisteria. The reader uses MiSans for titles, controls and body text.
 
@@ -28,3 +28,9 @@ The desk in the right reader shows the next course, progress, recent sources on 
 Web research occupies the reader so the learner can see the attachment node and the sources together. Each result gives the title, host, excerpt and a link to the original. Ordinary search snippets, Instant Answers and learner-selected passages carry distinct labels into the evidence workflow. The learner explicitly chooses a source before the graph or the Agent receives it.
 
 **Typography:** MiSans is the product font for UI and editable text. Keep existing sizes and weights. Preserve true monospace for code and icon fonts. MiSans © Xiaomi Inc.; see the bundled license.
+
+## Flutter surfaces and graphs
+
+Use MiSans, thin dividers and 8 px controls. The 14 px window frame holds the toolbar and reading surface. [GlassSurface](lib/design/glass_surface.dart) clips backdrop blur to floating controls and toolbars. Keep reading text and graph cards sharp. High contrast switches off the filter and uses a solid fill.
+
+The knowledge canvas uses a quiet dot grid and small endpoints for graph connections. Keep dashed personal links distinct from solid links. Selection adds an outline and elevation. The learning map uses the same endpoint convention to connect questions with replies.

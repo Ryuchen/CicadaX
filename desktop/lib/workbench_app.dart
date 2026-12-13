@@ -34,8 +34,37 @@ class WorkbenchApp extends StatelessWidget {
               colorScheme: workbenchColors,
               scaffoldBackgroundColor: paper,
               dividerColor: line,
+              cardTheme: const CardThemeData(
+                shape: deskFrame,
+                elevation: 0,
+                color: paper,
+              ),
+              dialogTheme: const DialogThemeData(
+                shape: deskFrame,
+                backgroundColor: paper,
+                surfaceTintColor: Colors.transparent,
+              ),
+              popupMenuTheme: const PopupMenuThemeData(
+                shape: deskFrame,
+                color: paper,
+                elevation: 4,
+              ),
+              tooltipTheme: TooltipThemeData(
+                decoration: BoxDecoration(
+                  color: ink,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                textStyle: const TextStyle(
+                  color: paper,
+                  fontSize: 12,
+                  fontFamily: 'MiSans',
+                ),
+              ),
               filledButtonTheme: FilledButtonThemeData(
                 style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   backgroundColor: brandWisteria,
                   foregroundColor: brandInk,
                 ),

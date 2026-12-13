@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'desk_layout.dart';
 import '../language.dart';
+import '../design/glass_surface.dart';
 import '../visuals.dart';
 
 enum WindowSide { left, center, right }
@@ -182,10 +183,10 @@ class _FloatingWindowState extends State<FloatingWindow> {
         onPointerDown: (_) => widget.raise(),
         child: Material(
           shape: deskFrame,
-          color: paper,
+          color: paper.withValues(alpha: .93),
           clipBehavior: Clip.antiAlias,
-          elevation: 9,
-          shadowColor: const Color(0xb8000000),
+          elevation: 5,
+          shadowColor: const Color(0x73000000),
           surfaceTintColor: Colors.transparent,
           child: Stack(
             children: [
@@ -201,11 +202,10 @@ class _FloatingWindowState extends State<FloatingWindow> {
                 left: 2,
                 right: 2,
                 height: header - 2,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: paper,
-                    border: Border(bottom: BorderSide(color: line)),
-                  ),
+                child: GlassSurface(
+                  base: paper,
+                  accent: tint,
+                  radius: 0,
                   child: Row(
                     children: [
                       CallbackShortcuts(

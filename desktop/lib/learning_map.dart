@@ -279,7 +279,8 @@ class _Connections extends CustomPainter {
     final p = Paint()
       ..color = graphLine
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.25;
     for (final node in nodes) {
       final a = positions[node.parent], b = positions[node.id]!;
       if (a == null) continue;
@@ -287,6 +288,9 @@ class _Connections extends CustomPainter {
           y = a.dy + 41,
           end = b.dy + 41,
           mid = (x + b.dx) / 2;
+      final port = Paint()..color = readingColor;
+      canvas.drawCircle(Offset(x, y), 2.6, port);
+      canvas.drawCircle(Offset(b.dx, end), 2.6, port);
       canvas.drawPath(
         Path()
           ..moveTo(x, y)

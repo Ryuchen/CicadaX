@@ -5,7 +5,7 @@ import '../visuals.dart';
 ThemeData webDeskTheme() {
   OutlineInputBorder fieldBorder(Color color, [double width = 1]) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         borderSide: BorderSide(color: color, width: width),
       );
   return ThemeData(
@@ -56,6 +56,9 @@ ThemeData webDeskTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
         minimumSize: const WidgetStatePropertyAll(Size(40, 37)),
         textStyle: const WidgetStatePropertyAll(
           TextStyle(

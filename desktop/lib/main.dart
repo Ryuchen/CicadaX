@@ -11,6 +11,7 @@ import 'browser/document_navigation.dart';
 import 'settings_page.dart';
 import 'language.dart';
 import 'note_editor.dart';
+import 'design/glass_surface.dart';
 
 import 'dart:io';
 
@@ -502,9 +503,12 @@ class _WorkspaceState extends State<Workspace> {
         .where((l) => store.completed.contains(l.id))
         .length;
     final tracks = lessons.map((l) => l.track).toSet();
-    return Container(
+    return GlassSurface(
       width: width,
-      color: brandInk,
+      base: brandInk,
+      accent: brandCeladon,
+      radius: 0,
+      blur: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -611,7 +615,8 @@ class _WorkspaceState extends State<Workspace> {
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
                   value: lessons.isEmpty ? 0 : completed / lessons.length,
-                  minHeight: 3,
+                  minHeight: 5,
+                  borderRadius: BorderRadius.circular(4),
                   color: brandCeladon,
                   backgroundColor: mutedOnRice,
                 ),
@@ -793,12 +798,12 @@ class _WorkspaceState extends State<Workspace> {
                   Expanded(
                     child: Column(
                       children: [
-                        Container(
+                        GlassSurface(
+                          base: paper,
+                          accent: actionColor,
+                          radius: 0,
                           height: 53,
                           padding: const EdgeInsets.symmetric(horizontal: 19),
-                          decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: line)),
-                          ),
                           child: Row(
                             children: [
                               const Icon(
@@ -998,7 +1003,14 @@ class _RailAction extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 2),
     child: Material(
       color: active ? selectedOnPine : Colors.transparent,
-      borderRadius: BorderRadius.circular(7),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(9),
+        side: BorderSide(
+          color: active
+              ? brandWisteria.withValues(alpha: .38)
+              : Colors.transparent,
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(7),
