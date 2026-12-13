@@ -3,9 +3,11 @@ import 'language.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 
 import 'backend/workbench.dart';
 import 'visuals.dart';
+import 'design/glass_surface.dart';
 
 class LearningMap extends StatefulWidget {
   const LearningMap({
@@ -59,7 +61,10 @@ class _LearningMapState extends State<LearningMap> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
+        GlassSurface(
+          base: paper,
+          accent: actionColor,
+          radius: 0,
           padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,7 +148,11 @@ class _LearningMapState extends State<LearningMap> {
                             children: [
                               Positioned.fill(
                                 child: CustomPaint(
-                                  painter: _Connections(locations, nodes),
+                                  painter: _Connections(
+                                    locations,
+                                    nodes,
+                                    lineage,
+                                  ),
                                 ),
                               ),
                               for (final t in nodes)
@@ -153,6 +162,11 @@ class _LearningMapState extends State<LearningMap> {
                                   width: 192,
                                   height: 82,
                                   child: Material(
+                                    elevation: t.id == graph.cursor ? 3 : 0,
+                                    shadowColor: actionColor.withValues(
+                                      alpha: .22,
+                                    ),
+                                    surfaceTintColor: Colors.transparent,
                                     color: t.id == graph.cursor
                                         ? selectedSurface
                                         : frost,
@@ -271,11 +285,27 @@ class _LearningMapState extends State<LearningMap> {
 }
 
 class _Connections extends CustomPainter {
-  _Connections(this.positions, this.nodes);
+  _Connections(this.positions, this.nodes, this.lineage);
+  final Set<int> lineage;
   final Map<int, Offset> positions;
   final List<StudyTurn> nodes;
   @override
   void paint(Canvas canvas, Size size) {
+    final dot = Paint()..color = gridDot.withValues(alpha: .62);
+    final visible = canvas.getLocalClipBounds().intersect(Offset.zero & size);
+    for (
+      double x = (visible.left / 22).floor() * 22.0;
+      x < visible.right;
+      x += 22
+    ) {
+      for (
+        double y = (visible.top / 22).floor() * 22.0;
+        y < visible.bottom;
+        y += 22
+      ) {
+        canvas.drawCircle(Offset(x, y), .8, dot);
+      }
+    }
     final p = Paint()
       ..color = graphLine
       ..style = PaintingStyle.stroke
@@ -288,7 +318,11 @@ class _Connections extends CustomPainter {
           y = a.dy + 41,
           end = b.dy + 41,
           mid = (x + b.dx) / 2;
-      final port = Paint()..color = readingColor;
+      final active = lineage.contains(node.id);
+      p
+        ..color = active ? actionColor : graphLine
+        ..strokeWidth = active ? 2 : 1.25;
+      final port = Paint()..color = p.color;
       canvas.drawCircle(Offset(x, y), 2.6, port);
       canvas.drawCircle(Offset(b.dx, end), 2.6, port);
       canvas.drawPath(
@@ -301,5 +335,13 @@ class _Connections extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Connections old) => true;
+  bool shouldRepaint(_Connections old) =>
+      !mapEquals(positions, old.positions) ||
+      !setEquals(lineage, old.lineage) ||
+      nodes.length != old.nodes.length ||
+      nodes.indexed.any(
+        (pair) =>
+            pair.$2.parent != old.nodes[pair.$1].parent ||
+            pair.$2.id != old.nodes[pair.$1].id,
+      );
 }

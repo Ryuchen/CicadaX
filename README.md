@@ -69,6 +69,11 @@ bash desktop/tool/run_web.sh
 | 读自己的笔记 | 在知识库中添加 Markdown 文件，回到禅知点「重新读取 Obsidian」→「切换画布」。标题和列表会展开成[个人画布](desktop/README.md#个人-markdown-画布)。 |
 | 给节点补充来源 | 在 Web 版选中节点，打开[联网研究](desktop/README.md#从节点开始联网研究)，核对原文后把摘录收录到该节点。 |
 
+<p align="center">
+  <img src="desktop/docs/images/learning-map.png" width="680" alt="学习地图 · 紫色连线标记当前提问路径，其他分支仍可继续追问。示例数据。">
+  <br><sub>学习地图 · 紫色连线标记当前提问路径，其他分支仍可继续追问。示例数据。</sub>
+</p>
+
 ## 知识库与备份
 
 本地 Web 默认在 `~/Documents/禅知 CicadaX` 建立独立知识库。要换目录，在启动前设置 `CICADAX_OBSIDIAN_VAULT`。在 Obsidian 和 macOS 客户端中选中同一目录，就能继续阅读和追问。

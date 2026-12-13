@@ -22,7 +22,7 @@
 
 <strong><a href="README.md">简体中文</a> · <a href="#quick-start">Quick start</a> · <a href="#platforms">Platforms</a> · <a href="#architecture">Architecture</a> · <a href="#verification">Verification</a></strong>
 
-<img src="docs/images/reading-with-citations.png" width="920" alt="CicadaX knowledge canvas, reader and question with citations">
+<img src="desktop/docs/images/reading-with-citations.png" width="920" alt="CicadaX knowledge canvas, reader and question with citations">
 
 </div>
 
@@ -41,6 +41,11 @@ Open [the local workspace](http://127.0.0.1:8417/). Keep the terminal open for t
 Search the knowledge canvas for **Check the effect** in *The agent trust boundary*. Select the passage, choose local retrieval and ask “What does a useful receipt identify for a document-reading task?” Follow **[S1]** to the saved passage and compare the document version and read event with the answer.
 
 Follow up from an earlier turn to explore a second explanation without losing the first branch. The interface supports English and Simplified Chinese. Sources and quotations retain their original language.
+
+<p align="center">
+  <img src="desktop/docs/images/learning-map.png" width="680" alt="Learning map with example questions. The violet path marks the active branch. Other branches remain available.">
+  <br><sub>Learning map with example questions. The violet path marks the active branch. Other branches remain available.</sub>
+</p>
 
 ## Platforms
 
