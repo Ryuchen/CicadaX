@@ -90,6 +90,20 @@ class VaultFiles {
 
   List<String> _parts(String relative) {
     final parts = relative.split('/');
+    if (Platform.isWindows &&
+        parts.any(
+          (part) =>
+              part.contains(':') ||
+              part.endsWith('.') ||
+              part.endsWith(' ') ||
+              {'.obsidian', '.git'}.contains(part.toLowerCase()) ||
+              RegExp(
+                r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)',
+                caseSensitive: false,
+              ).hasMatch(part),
+        )) {
+      throw const FormatException('Invalid Windows vault path');
+    }
     if (relative.contains(RegExp(r'[\\\x00-\x1f]')) ||
         parts.any((p) => p.isEmpty || p == '.' || p == '..') ||
         parts.any((p) => p == '.obsidian' || p == '.git') ||
@@ -107,7 +121,7 @@ class VaultFiles {
       throw const FileSystemException('The vault folder is unavailable');
     }
     for (var i = 0; i < parts.length; i++) {
-      current = '$current/${parts[i]}';
+      current = '$current${Platform.pathSeparator}${parts[i]}';
       final type = await FileSystemEntity.type(current, followLinks: false);
       if (type == FileSystemEntityType.link) {
         throw const FileSystemException(

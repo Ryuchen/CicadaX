@@ -473,6 +473,7 @@
   "contentWindow": "Knowledge content",
   "noTopics": "Your first question will appear here.",
   "webLoadFailed": "Local data service unavailable. Retry",
+  "desktopKey": "Model settings and keys last until you quit. Leave the key blank to reuse it for the same provider and URL.",
   "webKey": "The key is held in memory for this tab only.",
   "webApiScope": "The selected service receives the question, up to two prior turns and two evidence passages. Credentials last for this tab.",
   "foldWindow": "Collapse window",

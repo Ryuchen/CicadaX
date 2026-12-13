@@ -417,7 +417,9 @@ class _SettingsPageState extends State<SettingsPage> {
         enableSuggestions: false,
         decoration: InputDecoration(
           labelText: tr.apiKey,
-          helperText: saved.hasKey && sameBase
+          helperText: widget.directory != null && !Platform.isMacOS
+              ? tr.desktopKey
+              : saved.hasKey && sameBase
               ? tr.savedKey
               : widget.directory == null
               ? tr.webKey

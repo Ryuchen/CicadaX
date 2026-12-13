@@ -11,6 +11,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../language.dart';
+import 'session_profiles.dart';
+
+final _session = SessionProfiles();
+String? _desktopProfiles;
 
 const _channel = MethodChannel('cicadax/workspace');
 
@@ -77,7 +81,7 @@ class ModelSettings {
   ModelProfile get active {
     final profile = forProvider(selected);
     // A page reload clears the tab's credentials but preserves its settings.
-    if (kIsWeb && selected.needsKey && !profile.hasKey) {
+    if ((kIsWeb || !Platform.isMacOS) && selected.needsKey && !profile.hasKey) {
       return ModelProfile(
         provider: selected,
         base: profile.base,
@@ -116,6 +120,16 @@ class ModelSettings {
       } catch (_) {
         throw PlatformException(code: 'storage');
       }
+    }
+    if (!Platform.isMacOS) {
+      return ModelSettings._fromMap(
+        _session.settings(
+          method,
+          args ?? {},
+          _desktopProfiles,
+          (value) => _desktopProfiles = value,
+        ),
+      );
     }
     final data = await _channel.invokeMapMethod<String, dynamic>(method, args);
     if (data == null) throw PlatformException(code: 'keychain');
@@ -240,6 +254,8 @@ class ModelApi {
       // The saved credential belongs to one exact API base, including its path.
       final key = newKey.isNotEmpty
           ? newKey
+          : !Platform.isMacOS
+          ? _session.key(provider.name, endpoint) ?? ''
           : await _channel.invokeMethod<String>('keyForModelBase', {
                   'provider': provider.name,
                   'base': endpoint,

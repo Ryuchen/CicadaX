@@ -3,8 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 font_dir="$PWD/assets/fonts"
 checksums="$font_dir/MiSans.sha256"
+check_hash() {
+  if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
 
-if (cd "$font_dir" && shasum -a 256 -c --status "$checksums" 2>/dev/null); then
+if (cd "$font_dir" && check_hash -c --status "$checksums" 2>/dev/null); then
   exit 0
 fi
 
@@ -16,7 +19,7 @@ curl -fsSL --retry 2 https://hyperos.mi.com/font-download/MiSans.zip -o "$font_t
 while read -r checksum name; do
   unzip -p "$font_tmp/MiSans.zip" "MiSans/ttf/$name" > "$font_tmp/$name"
 done < "$checksums"
-(cd "$font_tmp" && shasum -a 256 -c "$checksums")
+(cd "$font_tmp" && check_hash -c "$checksums")
 for font in "$font_tmp"/*.ttf; do
   mv -f "$font" "$font_dir/"
 done

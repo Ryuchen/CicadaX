@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'backend/curriculum.dart';
+import 'backend/desktop_workspace.dart';
 import 'backend/model_api.dart';
 import 'backend/obsidian_vault.dart';
 import 'backend/vault_native.dart';
@@ -9,6 +10,7 @@ import 'backend/vault_workspace.dart';
 import 'browser/document_navigation.dart';
 import 'settings_page.dart';
 import 'language.dart';
+import 'note_editor.dart';
 
 import 'dart:io';
 
@@ -29,12 +31,12 @@ import 'workbench_app.dart';
 
 export 'workbench_app.dart';
 
-const platform = MethodChannel('cicadax/workspace');
+const platform = DesktopWorkspace.channel;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    final path = await platform.invokeMethod<String>('storage');
+    final path = await DesktopWorkspace.storage();
     if (await File('$path/language').readAsString() == 'en') {
       language.value = const Locale('en');
     }
@@ -95,16 +97,12 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> load({bool choose = false, bool sync = false}) async {
-    final path = await platform.invokeMethod<String>('storage');
-    if (path == null) throw StateError('Application storage is unavailable');
-    final root = await platform.invokeMethod<String>(
-      choose ? 'chooseVault' : 'vaultPath',
-      choose
-          ? <String, String>{
-              'message': tr.vaultChooseFolderHint,
-              'prompt': tr.vaultChooseFolder,
-            }
-          : null,
+    final path = await DesktopWorkspace.storage();
+    final root = await DesktopWorkspace.vault(
+      path,
+      choose: choose,
+      message: tr.vaultChooseFolderHint,
+      prompt: tr.vaultChooseFolder,
     );
     needsVault = root == null;
     if (root == null) {
@@ -207,9 +205,7 @@ class _WorkspaceState extends State<Workspace> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr.vaultDraftTitle),
-        content: Text(
-          tr.vaultNativeRecoveryHint,
-        ),
+        content: Text(tr.vaultNativeRecoveryHint),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -247,10 +243,7 @@ class _WorkspaceState extends State<Workspace> {
         if (mounted) showVaultNotice(tr.vaultMissingNote);
         return;
       }
-      final opened = await platform.invokeMethod<bool>(
-        'openObsidian',
-        uri?.toString(),
-      );
+      final opened = await DesktopWorkspace.openNote(uri);
       if (opened == true) return;
     } on Exception {
       // A revoked bookmark can make the vault unavailable.
@@ -449,7 +442,7 @@ class _WorkspaceState extends State<Workspace> {
     final id = lesson.id;
     final value = await showDialog<String>(
       context: context,
-      builder: (ctx) => _NoteEditor(initial: store.notes[id] ?? ''),
+      builder: (ctx) => NoteEditor(initial: store.notes[id] ?? ''),
     );
     if (value == null || !mounted) return;
     setState(() {
@@ -767,11 +760,7 @@ class _WorkspaceState extends State<Workspace> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  needsVault
-                      ? tr.vaultChooseTitle
-                      : tr.courseUnavailable,
-                ),
+                Text(needsVault ? tr.vaultChooseTitle : tr.courseUnavailable),
                 if (snap.error case final VaultConflict conflict)
                   Padding(
                     padding: const EdgeInsets.all(16),
@@ -1041,46 +1030,5 @@ class _RailAction extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-class _NoteEditor extends StatefulWidget {
-  const _NoteEditor({required this.initial});
-  final String initial;
-  @override
-  State<_NoteEditor> createState() => _NoteEditorState();
-}
-
-class _NoteEditorState extends State<_NoteEditor> {
-  late final input = TextEditingController(text: widget.initial);
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr.lessonNote),
-    content: SizedBox(
-      width: 440,
-      child: TextField(
-        controller: input,
-        autofocus: true,
-        maxLines: 6,
-        maxLength: 4000,
-        decoration: InputDecoration(hintText: tr.noteHint),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr.cancel),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, input.text),
-        child: Text(tr.saveNote),
-      ),
-    ],
   );
 }

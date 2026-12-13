@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'browser/platform_stub.dart'
@@ -24,6 +27,13 @@ Future<void> openStudySource(BuildContext context, String url) async {
   try {
     opened = kIsWeb
         ? browser.openSource(url)
+        : !Platform.isMacOS
+        ? uri != null &&
+              uri.scheme == 'https' &&
+              uri.host.isNotEmpty &&
+              uri.userInfo.isEmpty &&
+              !uri.hasPort &&
+              await launchUrl(uri, mode: LaunchMode.externalApplication)
         : await const MethodChannel('cicadax/workspace')
                   .invokeMethod<bool>('openSource', url) ??
               false;

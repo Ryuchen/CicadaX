@@ -3,34 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'desk_layout.dart';
 import '../language.dart';
 import '../visuals.dart';
 
 enum WindowSide { left, center, right }
-
-class WindowLayout {
-  Offset? position;
-  Size? size;
-  bool folded = false;
-  void restore(Object? json) {
-    if (json is! Map) return;
-    if (json['position'] case [final num x, final num y]
-        when x.isFinite && y.isFinite) {
-      position = Offset(x.toDouble(), y.toDouble());
-    }
-    if (json['size'] case [final num w, final num h]
-        when w.isFinite && h.isFinite && w > 0 && h > 0) {
-      size = Size(w.toDouble(), h.toDouble());
-    }
-    folded = json['folded'] == true;
-  }
-
-  Map<String, Object> toJson() => {
-    'folded': folded,
-    if (position case final p?) 'position': [p.dx, p.dy],
-    if (size case final s?) 'size': [s.width, s.height],
-  };
-}
 
 class FloatingWindow extends StatefulWidget {
   const FloatingWindow({
