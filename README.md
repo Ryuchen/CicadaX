@@ -16,6 +16,7 @@
   <a href="#全部运行入口"><img src="https://img.shields.io/badge/Web-macOS-275a49?style=for-the-badge" alt="Web 和 macOS"></a>
   <a href="#快速开始"><img src="https://img.shields.io/badge/Flutter-3.50.1-275a49?style=for-the-badge" alt="Flutter 3.50.1"></a>
   <a href="#知识库与备份"><img src="https://img.shields.io/badge/Obsidian-Markdown-67549e?style=for-the-badge" alt="Obsidian Markdown 知识库"></a>
+  <a href="https://github.com/Ryuchen/ImageBed/blob/sponsor/SPONSOR.md"><img src="https://img.shields.io/badge/Sponsor-♥-d45c80?style=for-the-badge" alt="赞助 Ryuchen"></a>
 </p>
 
 <p><strong>
@@ -93,6 +94,12 @@ bash desktop/tool/run_web.sh
 [产品说明](desktop/PRODUCT.md) · [会话与证据存储](desktop/docs/session-architecture.md) · [开发指南](docs/Development.md) · [视觉规范](desktop/brand/README.md)
 
 [图标](docs/brand/cicadax-mark.svg) · [浅色背景字标](docs/brand/cicadax-light.svg) · [深色背景字标](docs/brand/cicadax-dark.svg) · [MiSans 字体许可](desktop/assets/fonts/MiSans-LICENSE.pdf)
+
+## 开发与支持
+
+我在 **Nexus-OPC** 工作流中以 **Orca** 为基础，借助 **Codex、Antigravity 和 DeepSeek** 开发和维护 CicadaX。
+
+如果禅知帮你读懂一篇论文或找回一条引文，欢迎[通过微信或支付宝赞助](https://github.com/Ryuchen/ImageBed/blob/sponsor/SPONSOR.md)，也欢迎在 [Issues](https://github.com/Ryuchen/CicadaX/issues) 分享使用反馈。
 
 ## 许可
 
