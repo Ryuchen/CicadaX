@@ -1439,13 +1439,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset(
-                  'assets/brand/cicada-badge.png',
-                  width: 28,
-                  height: 28,
-                  filterQuality: FilterQuality.medium,
-                  excludeFromSemantics: true,
-                ),
+                const WingMark(size: 28),
                 const SizedBox(width: 8),
                 Text(
                   tr.appName,
