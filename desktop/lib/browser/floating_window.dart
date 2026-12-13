@@ -183,10 +183,12 @@ class _FloatingWindowState extends State<FloatingWindow> {
         onPointerDown: (_) => widget.raise(),
         child: Material(
           shape: deskFrame,
-          color: paper.withValues(alpha: .93),
+          color: paper.withValues(
+            alpha: MediaQuery.highContrastOf(context) ? 1 : .88,
+          ),
           clipBehavior: Clip.antiAlias,
-          elevation: 5,
-          shadowColor: const Color(0x73000000),
+          elevation: 9,
+          shadowColor: const Color(0x58000b19),
           surfaceTintColor: Colors.transparent,
           child: Stack(
             children: [

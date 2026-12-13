@@ -43,8 +43,8 @@ Search the knowledge canvas for **Check the effect** in *The agent trust boundar
 Follow up from an earlier turn to explore a second explanation without losing the first branch. The interface supports English and Simplified Chinese. Sources and quotations retain their original language.
 
 <p align="center">
-  <img src="desktop/docs/images/learning-map.png" width="680" alt="Learning map with example questions. The violet path marks the active branch. Other branches remain available.">
-  <br><sub>Learning map with example questions. The violet path marks the active branch. Other branches remain available.</sub>
+  <img src="desktop/docs/images/learning-map.png" width="680" alt="Example learning map. The violet card marks the current question. Drag the handle in its upper right corner to rearrange the branch.">
+  <br><sub>Example learning map. The violet card marks the current question. Drag the handle in its upper right corner to rearrange the branch.</sub>
 </p>
 
 ## Platforms

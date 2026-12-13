@@ -1309,6 +1309,16 @@ class KnowledgeMapState extends State<KnowledgeMap> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  RepaintBoundary(
+                    child: GlassBackdrop(
+                      dark: workbenchColors.brightness == Brightness.dark,
+                      child: ColoredBox(
+                        color: canvasSurface.withValues(
+                          alpha: MediaQuery.highContrastOf(context) ? 1 : .72,
+                        ),
+                      ),
+                    ),
+                  ),
                   CustomPaint(
                     painter: _CanvasLines(
                       visibleEdges(visible),
@@ -1702,7 +1712,7 @@ class KnowledgeMapState extends State<KnowledgeMap> {
               child: Align(
                 alignment: Alignment.topLeft,
                 child: Material(
-                  elevation: 3,
+                  elevation: 0,
                   color: Colors.transparent,
                   shape: deskFrame,
                   surfaceTintColor: Colors.transparent,
@@ -1814,7 +1824,6 @@ class _CanvasLines extends CustomPainter {
   final double zoom;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawColor(canvasSurface, BlendMode.src);
     final origin = size.center(Offset.zero) - center * zoom,
         step = math.max(16.0, 28 * zoom);
     final dots = Paint()..color = gridDot.withValues(alpha: .72);

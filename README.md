@@ -70,8 +70,8 @@ bash desktop/tool/run_web.sh
 | 给节点补充来源 | 在 Web 版选中节点，打开[联网研究](desktop/README.md#从节点开始联网研究)，核对原文后把摘录收录到该节点。 |
 
 <p align="center">
-  <img src="desktop/docs/images/learning-map.png" width="680" alt="学习地图 · 紫色连线标记当前提问路径，其他分支仍可继续追问。示例数据。">
-  <br><sub>学习地图 · 紫色连线标记当前提问路径，其他分支仍可继续追问。示例数据。</sub>
+  <img src="desktop/docs/images/learning-map.png" width="680" alt="学习地图示例 · 紫色卡片标记当前问题。拖动卡片右上角的手柄可整理分支。">
+  <br><sub>学习地图示例 · 紫色卡片标记当前问题。拖动卡片右上角的手柄可整理分支。</sub>
 </p>
 
 ## 知识库与备份
