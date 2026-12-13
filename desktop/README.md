@@ -12,7 +12,7 @@
 bash desktop/tool/run_web.sh
 ```
 
-终端中按 `r` 热重载，按 `q` 停止服务。若直接通过 Flutter 或 IDE 启动，先在仓库根目录运行 `bash desktop/tool/prepare_misans.sh` 准备字体。[打开本地 CicadaX 画布](http://127.0.0.1:8417)
+终端中按 `r` 热重载，按 `q` 停止服务。若直接通过 Flutter 或 IDE 启动 Web，先在仓库根目录运行 `bash desktop/tool/prepare_web.sh` 准备字体与 Mermaid。[打开本地 CicadaX 画布](http://127.0.0.1:8417)
 
 - **画布检索**。输入概念、题号或一段原文，可在结果中看到节点类型、来源和摘录，高亮文字标出实际出现的查询词。周报结果带周次、题号和段落位置。搜索尚未打开的仓库文档也会预览命中段落，点选后再载入完整正文。拖动画布空白处可平移，滚轮可缩放。
 - **左侧学习导师**。导读先给出当前材料的阅读目标，再展示可翻页的原文。点「开始练习」后，课程提供情景和选项，答对后可对照解析并标记完成。研究材料练习可随时展开「对照原文」，填写自己的判断和支持它的引文，核对后继续检查判断的适用范围。已配置模型时可请求导师点评。刷新可恢复本节点的练习。
@@ -167,3 +167,9 @@ open build/macos/Build/Products/Release/CicadaX.app
 ## 维护课程与译文
 
 在 `docs/learn/en.json` 维护英文课程，保留已有课程 ID；各专题与原知识脑图的对应关系见[课程索引](../docs/learn/README.md)。界面文案维护在 `lib/l10n/app_zh.arb` 和 `app_en.arb`，保留成对的消息键及插值参数。Flutter 在构建时生成本地化类。macOS 菜单使用 Xcode 的本地化资源，跟随系统为应用指定的语言。已有讨论保留记录当时的文字与证据。[会话与学习地图架构](docs/session-architecture.md)
+
+## Windows 和 Linux 桌面端
+
+使用 Flutter 3.50.1 和目标系统的桌面构建工具。在 `desktop` 目录运行 `bash tool/prepare_misans.sh`，然后执行 `flutter run -d windows` 或 `flutter run -d linux`。Windows 使用 Git Bash 准备字体。首次打开请选择知识库目录，本地应用支持目录会保存该路径。退出后重新输入模型设置和密钥。系统模型仅在支持的 Mac 上启用。
+
+[桌面适配层](lib/backend/desktop_workspace.dart)使用系统文件选择器，笔记 URI 交给 Obsidian 打开。[窗口布局](lib/browser/desk_layout.dart)保留 Web 端原有的窗口顺序和位置字段。可在 `desktop` 目录运行 `flutter test`，文件写入测试仅使用临时目录。

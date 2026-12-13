@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'backend/curriculum.dart';
+import 'backend/desktop_workspace.dart';
 import 'backend/model_api.dart';
 import 'backend/obsidian_vault.dart';
 import 'backend/vault_native.dart';
@@ -9,6 +10,8 @@ import 'backend/vault_workspace.dart';
 import 'browser/document_navigation.dart';
 import 'settings_page.dart';
 import 'language.dart';
+import 'note_editor.dart';
+import 'design/glass_surface.dart';
 
 import 'dart:io';
 
@@ -29,12 +32,12 @@ import 'workbench_app.dart';
 
 export 'workbench_app.dart';
 
-const platform = MethodChannel('cicadax/workspace');
+const platform = DesktopWorkspace.channel;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    final path = await platform.invokeMethod<String>('storage');
+    final path = await DesktopWorkspace.storage();
     if (await File('$path/language').readAsString() == 'en') {
       language.value = const Locale('en');
     }
@@ -95,16 +98,12 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> load({bool choose = false, bool sync = false}) async {
-    final path = await platform.invokeMethod<String>('storage');
-    if (path == null) throw StateError('Application storage is unavailable');
-    final root = await platform.invokeMethod<String>(
-      choose ? 'chooseVault' : 'vaultPath',
-      choose
-          ? <String, String>{
-              'message': tr.vaultChooseFolderHint,
-              'prompt': tr.vaultChooseFolder,
-            }
-          : null,
+    final path = await DesktopWorkspace.storage();
+    final root = await DesktopWorkspace.vault(
+      path,
+      choose: choose,
+      message: tr.vaultChooseFolderHint,
+      prompt: tr.vaultChooseFolder,
     );
     needsVault = root == null;
     if (root == null) {
@@ -207,9 +206,7 @@ class _WorkspaceState extends State<Workspace> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr.vaultDraftTitle),
-        content: Text(
-          tr.vaultNativeRecoveryHint,
-        ),
+        content: Text(tr.vaultNativeRecoveryHint),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -247,10 +244,7 @@ class _WorkspaceState extends State<Workspace> {
         if (mounted) showVaultNotice(tr.vaultMissingNote);
         return;
       }
-      final opened = await platform.invokeMethod<bool>(
-        'openObsidian',
-        uri?.toString(),
-      );
+      final opened = await DesktopWorkspace.openNote(uri);
       if (opened == true) return;
     } on Exception {
       // A revoked bookmark can make the vault unavailable.
@@ -449,7 +443,7 @@ class _WorkspaceState extends State<Workspace> {
     final id = lesson.id;
     final value = await showDialog<String>(
       context: context,
-      builder: (ctx) => _NoteEditor(initial: store.notes[id] ?? ''),
+      builder: (ctx) => NoteEditor(initial: store.notes[id] ?? ''),
     );
     if (value == null || !mounted) return;
     setState(() {
@@ -509,9 +503,11 @@ class _WorkspaceState extends State<Workspace> {
         .where((l) => store.completed.contains(l.id))
         .length;
     final tracks = lessons.map((l) => l.track).toSet();
-    return Container(
+    return GlassSurface(
       width: width,
-      color: brandInk,
+      base: brandInk,
+      accent: brandCeladon,
+      radius: 21,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -521,13 +517,19 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 const WingMark(),
                 const SizedBox(width: 9),
-                Text(
-                  tr.appName,
-                  style: const TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w600,
-                    color: brandRice,
-                    letterSpacing: -0.8,
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      tr.appName,
+                      style: const TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w600,
+                        color: brandRice,
+                        letterSpacing: -0.8,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -618,7 +620,8 @@ class _WorkspaceState extends State<Workspace> {
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
                   value: lessons.isEmpty ? 0 : completed / lessons.length,
-                  minHeight: 3,
+                  minHeight: 5,
+                  borderRadius: BorderRadius.circular(4),
                   color: brandCeladon,
                   backgroundColor: mutedOnRice,
                 ),
@@ -767,11 +770,7 @@ class _WorkspaceState extends State<Workspace> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  needsVault
-                      ? tr.vaultChooseTitle
-                      : tr.courseUnavailable,
-                ),
+                Text(needsVault ? tr.vaultChooseTitle : tr.courseUnavailable),
                 if (snap.error case final VaultConflict conflict)
                   Padding(
                     padding: const EdgeInsets.all(16),
@@ -798,191 +797,201 @@ class _WorkspaceState extends State<Workspace> {
               final lessonView =
                   view == DeskView.reader || view == DeskView.map;
               final showTutor = wide && tutorVisible && lessonView;
-              return Row(
-                children: [
-                  rail(box.maxWidth >= 1200 ? 219 : 184),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Container(
-                          height: 53,
-                          padding: const EdgeInsets.symmetric(horizontal: 19),
-                          decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: line)),
+              return GlassBackdrop(
+                dark: false,
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: rail(box.maxWidth >= 1200 ? 209 : 174),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          GlassSurface(
+                            base: paper,
+                            accent: actionColor,
+                            radius: 0,
+                            height: 53,
+                            padding: const EdgeInsets.symmetric(horizontal: 19),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.dashboard_outlined,
+                                  size: 16,
+                                  color: muted,
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    notebook
+                                        ? tr.notebookPath
+                                        : view == DeskView.knowledge
+                                        ? tr.knowledgeMap
+                                        : view == DeskView.map
+                                        ? tr.mapPath
+                                        : tr.readerPath,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: muted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip:
+                                      view == DeskView.knowledge ||
+                                          view == DeskView.reader
+                                      ? tr.vaultOpenNote
+                                      : tr.vaultOpen,
+                                  icon: const Icon(Icons.open_in_new_outlined),
+                                  onPressed: () => openObsidian(
+                                    view == DeskView.knowledge
+                                        ? canvas.currentState?.selected
+                                        : view == DeskView.reader
+                                        ? 'lesson/${lesson.id}'
+                                        : null,
+                                  ),
+                                ),
+                                PopupMenuButton<_VaultAction>(
+                                  tooltip: tr.vaultMenu,
+                                  icon: const Icon(Icons.refresh),
+                                  onSelected: (action) => switch (action) {
+                                    _VaultAction.open => openObsidian(),
+                                    _VaultAction.reload => reloadVault(),
+                                    _VaultAction.sync => reloadVault(
+                                      sync: true,
+                                    ),
+                                  },
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: _VaultAction.open,
+                                      child: Text(tr.vaultOpen),
+                                    ),
+                                    PopupMenuItem(
+                                      value: _VaultAction.reload,
+                                      child: Text(tr.vaultReload),
+                                    ),
+                                    PopupMenuItem(
+                                      value: _VaultAction.sync,
+                                      child: Text(tr.vaultSync),
+                                    ),
+                                  ],
+                                ),
+                                if (lessonView)
+                                  TextButton.icon(
+                                    icon: const Icon(
+                                      Icons.view_sidebar_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      showTutor ? tr.hideTutor : tr.lessonTutor,
+                                    ),
+                                    onPressed: () {
+                                      if (wide && showTutor) {
+                                        setState(() => tutorVisible = false);
+                                      } else {
+                                        displayTutor();
+                                      }
+                                    },
+                                  ),
+                              ],
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.dashboard_outlined,
-                                size: 16,
-                                color: muted,
-                              ),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: Text(
-                                  notebook
-                                      ? tr.notebookPath
+                          if (session.storageError != null)
+                            TextButton(
+                              onPressed: reloadVault,
+                              child: Text(session.storageError!),
+                            ),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: notebook
+                                      ? notebookView()
                                       : view == DeskView.knowledge
-                                      ? tr.knowledgeMap
+                                      ? KnowledgeMap(
+                                          key: canvas,
+                                          initialNode: mapNode,
+                                          store: store,
+                                          save: persist,
+                                          openTurn: openCanvasTurn,
+                                          initialQuery: mapQuery,
+                                          index: session.engine.knowledge,
+                                          open: openKnowledge,
+                                          busy: session.workingLesson != null,
+                                          openTopic: openTopic,
+                                          weeklySource: NativeVaultWeeks(vault),
+                                          documentSource: NativeVaultDocs(
+                                            vault,
+                                          ),
+                                          studyLibrary: vault.notes,
+                                          openInObsidian: openObsidian,
+                                        )
                                       : view == DeskView.map
-                                      ? tr.mapPath
-                                      : tr.readerPath,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 13,
-                                  ),
+                                      ? LearningMap(
+                                          key: ValueKey(lesson.id),
+                                          lesson: lesson,
+                                          graph: session.graph(lesson.id),
+                                          open: inspectTurn,
+                                          save: persist,
+                                          clear:
+                                              session.workingLesson == lesson.id
+                                              ? null
+                                              : clearThreads,
+                                        )
+                                      : Reader(
+                                          key: ValueKey(lesson.id),
+                                          lesson: lesson,
+                                          index: index,
+                                          done: store.completed.contains(
+                                            lesson.id,
+                                          ),
+                                          onNote: note,
+                                          openConcept: (concept) =>
+                                              showCanvasTopic(
+                                                lesson.track,
+                                                concept,
+                                              ),
+                                          discuss: discuss,
+                                          onComplete: () {
+                                            setState(() {
+                                              if (!store.completed.remove(
+                                                lesson.id,
+                                              )) {
+                                                store.completed.add(lesson.id);
+                                              }
+                                            });
+                                            unawaited(persist());
+                                          },
+                                          onNext: index + 1 < lessons.length
+                                              ? () => select(index + 1)
+                                              : null,
+                                        ),
                                 ),
-                              ),
-                              IconButton(
-                                tooltip:
-                                    view == DeskView.knowledge ||
-                                        view == DeskView.reader
-                                    ? tr.vaultOpenNote
-                                    : tr.vaultOpen,
-                                icon: const Icon(Icons.open_in_new_outlined),
-                                onPressed: () => openObsidian(
-                                  view == DeskView.knowledge
-                                      ? canvas.currentState?.selected
-                                      : view == DeskView.reader
-                                      ? 'lesson/${lesson.id}'
-                                      : null,
-                                ),
-                              ),
-                              PopupMenuButton<_VaultAction>(
-                                tooltip: tr.vaultMenu,
-                                icon: const Icon(Icons.refresh),
-                                onSelected: (action) => switch (action) {
-                                  _VaultAction.open => openObsidian(),
-                                  _VaultAction.reload => reloadVault(),
-                                  _VaultAction.sync => reloadVault(sync: true),
-                                },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: _VaultAction.open,
-                                    child: Text(tr.vaultOpen),
-                                  ),
-                                  PopupMenuItem(
-                                    value: _VaultAction.reload,
-                                    child: Text(tr.vaultReload),
-                                  ),
-                                  PopupMenuItem(
-                                    value: _VaultAction.sync,
-                                    child: Text(tr.vaultSync),
+                                if (showTutor) ...[
+                                  const VerticalDivider(width: 1, color: line),
+                                  SizedBox(
+                                    width: box.maxWidth >= 1200 ? 316 : 275,
+                                    child: TutorPane(
+                                      key: ValueKey((lesson.id, composer)),
+                                      evidence: tutorFocus,
+                                      onSettings: openSettings,
+                                      lesson: lesson,
+                                      controller: session,
+                                      openMap: () =>
+                                          setState(() => view = DeskView.map),
+                                    ),
                                   ),
                                 ],
-                              ),
-                              if (lessonView)
-                                TextButton.icon(
-                                  icon: const Icon(
-                                    Icons.view_sidebar_outlined,
-                                    size: 16,
-                                  ),
-                                  label: Text(
-                                    showTutor ? tr.hideTutor : tr.lessonTutor,
-                                  ),
-                                  onPressed: () {
-                                    if (wide && showTutor) {
-                                      setState(() => tutorVisible = false);
-                                    } else {
-                                      displayTutor();
-                                    }
-                                  },
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (session.storageError != null)
-                          TextButton(
-                            onPressed: reloadVault,
-                            child: Text(session.storageError!),
-                          ),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: notebook
-                                    ? notebookView()
-                                    : view == DeskView.knowledge
-                                    ? KnowledgeMap(
-                                        key: canvas,
-                                        initialNode: mapNode,
-                                        store: store,
-                                        save: persist,
-                                        openTurn: openCanvasTurn,
-                                        initialQuery: mapQuery,
-                                        index: session.engine.knowledge,
-                                        open: openKnowledge,
-                                        busy: session.workingLesson != null,
-                                        openTopic: openTopic,
-                                        weeklySource: NativeVaultWeeks(vault),
-                                        documentSource: NativeVaultDocs(vault),
-                                        studyLibrary: vault.notes,
-                                        openInObsidian: openObsidian,
-                                      )
-                                    : view == DeskView.map
-                                    ? LearningMap(
-                                        key: ValueKey(lesson.id),
-                                        lesson: lesson,
-                                        graph: session.graph(lesson.id),
-                                        open: inspectTurn,
-                                        save: persist,
-                                        clear:
-                                            session.workingLesson == lesson.id
-                                            ? null
-                                            : clearThreads,
-                                      )
-                                    : Reader(
-                                        key: ValueKey(lesson.id),
-                                        lesson: lesson,
-                                        index: index,
-                                        done: store.completed.contains(
-                                          lesson.id,
-                                        ),
-                                        onNote: note,
-                                        openConcept: (concept) =>
-                                            showCanvasTopic(
-                                              lesson.track,
-                                              concept,
-                                            ),
-                                        discuss: discuss,
-                                        onComplete: () {
-                                          setState(() {
-                                            if (!store.completed.remove(
-                                              lesson.id,
-                                            )) {
-                                              store.completed.add(lesson.id);
-                                            }
-                                          });
-                                          unawaited(persist());
-                                        },
-                                        onNext: index + 1 < lessons.length
-                                            ? () => select(index + 1)
-                                            : null,
-                                      ),
-                              ),
-                              if (showTutor) ...[
-                                const VerticalDivider(width: 1, color: line),
-                                SizedBox(
-                                  width: box.maxWidth >= 1200 ? 316 : 275,
-                                  child: TutorPane(
-                                    key: ValueKey((lesson.id, composer)),
-                                    evidence: tutorFocus,
-                                    onSettings: openSettings,
-                                    lesson: lesson,
-                                    controller: session,
-                                    openMap: () =>
-                                        setState(() => view = DeskView.map),
-                                  ),
-                                ),
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               );
             },
           ),
@@ -1008,11 +1017,18 @@ class _RailAction extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 2),
     child: Material(
-      color: active ? selectedOnPine : Colors.transparent,
-      borderRadius: BorderRadius.circular(7),
+      color: active ? brandWisteria.withValues(alpha: .17) : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13),
+        side: BorderSide(
+          color: active
+              ? brandWisteria.withValues(alpha: .38)
+              : Colors.transparent,
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(13),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: 9,
@@ -1041,46 +1057,5 @@ class _RailAction extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-class _NoteEditor extends StatefulWidget {
-  const _NoteEditor({required this.initial});
-  final String initial;
-  @override
-  State<_NoteEditor> createState() => _NoteEditorState();
-}
-
-class _NoteEditorState extends State<_NoteEditor> {
-  late final input = TextEditingController(text: widget.initial);
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr.lessonNote),
-    content: SizedBox(
-      width: 440,
-      child: TextField(
-        controller: input,
-        autofocus: true,
-        maxLines: 6,
-        maxLength: 4000,
-        decoration: InputDecoration(hintText: tr.noteHint),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr.cancel),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, input.text),
-        child: Text(tr.saveNote),
-      ),
-    ],
   );
 }

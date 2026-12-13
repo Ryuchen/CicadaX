@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
 import '../backend/web_clip.dart';
+import '../backend/session_profiles.dart';
 
 const _origin = 'http://127.0.0.1:8418';
 const _headers = {'X-CicadaX': 'workspace'};
@@ -133,39 +134,14 @@ bool openResearchUrl(String value) {
   return true;
 }
 
-// Store keys only in this tab's memory, scoped to the provider AND exact base.
-final _keys = <(String, String), String>{};
-Map<String, dynamic> settings(String method, Map<String, Object> args) {
-  final data = jsonDecode(
-    readPreference('models') ??
-        '{"provider":"openAI","enabled":false,"profiles":{}}',
-  ) as Map<String, dynamic>;
-  final profiles = data['profiles'] as Map, provider = args['provider'];
-  if (method == 'saveModelProfile') {
-    data['provider'] = provider;
-    data['enabled'] = args['enabled'];
-    if (args['enabled'] == true) {
-      final base = args['base'] as String;
-      _keys.removeWhere((k, _) => k.$1 == provider && k.$2 != base);
-      if (args['key'] case final String key when key.isNotEmpty) {
-        _keys[(provider as String, base)] = key;
-      }
-      profiles[provider] = {'base': base, 'model': args['model']};
-    }
-  } else if (method == 'forgetModelProfile') {
-    profiles.remove(provider);
-    _keys.removeWhere((k, _) => k.$1 == provider);
-    if (provider == data['provider']) data['enabled'] = false;
-  }
-  if (method != 'modelProfile') writePreference('models', jsonEncode(data));
-  for (final entry in profiles.entries) {
-    entry.value['hasKey'] = _keys.containsKey((
-      entry.key as String,
-      entry.value['base'] as String,
-    ));
-  }
-  return data;
-}
+final _session = SessionProfiles();
+Map<String, dynamic> settings(String method, Map<String, Object> args) =>
+    _session.settings(
+      method,
+      args,
+      readPreference('models'),
+      (value) => writePreference('models', value),
+    );
 
 Future<(int, String)> modelRequest(
   String provider,
@@ -181,7 +157,9 @@ Future<(int, String)> modelRequest(
         body: jsonEncode({
           'base': base,
           'operation': operation,
-          'key': newKey.isNotEmpty ? newKey : _keys[(provider, base)] ?? '',
+          'key': newKey.isNotEmpty
+              ? newKey
+              : _session.key(provider, base) ?? '',
           'body': body,
         }),
       )

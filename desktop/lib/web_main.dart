@@ -9,6 +9,7 @@ import 'backend/model_api.dart';
 import 'backend/web_clip.dart';
 import 'backend/workbench.dart';
 import 'browser/data.dart';
+import 'browser/desk_layout.dart';
 import 'browser/document_navigation.dart';
 import 'browser/floating_window.dart';
 import 'browser/knowledge_card.dart';
@@ -36,8 +37,6 @@ Future<void> main() async {
   setDocumentLanguage(language.value.languageCode, tr.appName);
   runApp(const WorkbenchApp(home: WebWorkspace()));
 }
-
-enum _Panel { history, agent, content, settings }
 
 enum _VaultAction { open, reload, sync, recovery }
 
@@ -71,8 +70,8 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   final weekly = BrowserWeeks(),
       documents = BrowserDocs(),
       studyLibrary = BrowserStudyLibrary();
-  final stack = <_Panel>[];
-  final layouts = {for (final p in _Panel.values) p: WindowLayout()};
+  final deskLayout = DeskLayout();
+
   String? agentNode, restoreNode, savedNodeWeek;
   int jumpSerial = 0, composerSession = 0;
   String? agentDraft;
@@ -85,15 +84,8 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     }
   }
 
-  void saveLayout() => writePreference(
-    'windows',
-    jsonEncode({
-      'order': [for (final p in stack) p.name],
-      'historyTab': showHistory,
-      'historyNotebook': pinsOnly,
-      'frames': {for (final e in layouts.entries) e.key.name: e.value.toJson()},
-    }),
-  );
+  void saveLayout() =>
+      writePreference('windows', jsonEncode(deskLayout.toJson()));
   void saveContext() => writePreference(
     store.legacyRecovery != null ? 'vaultDeskNavigation' : 'deskContext',
     jsonEncode({
@@ -186,22 +178,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     final ctx = latestNavigation.isEmpty
         ? readMap('deskContext')
         : latestNavigation;
-    showHistory = state['historyTab'] == true;
-    pinsOnly = state['historyNotebook'] == true;
-    if (state['frames'] case final Map frames) {
-      for (final p in _Panel.values) {
-        layouts[p]!.restore(frames[p.name]);
-      }
-    }
-    if (state['order'] case final List order) {
-      stack.clear();
-      for (final name in order) {
-        final p = _Panel.values.where((p) => p.name == name).firstOrNull;
-        if (p != null && !stack.contains(p)) stack.add(p);
-      }
-    } else {
-      stack.addAll([_Panel.history, _Panel.content]);
-    }
+    deskLayout.restore(state);
     conversation =
         lookup(ctx['lesson'] as String? ?? general.id) ??
         Lesson.evidence(general);
@@ -473,33 +450,24 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     }
   }
 
-  void raise(_Panel panel, {bool expand = false}) {
-    final frame = layouts[panel]!;
-    if (stack.lastOrNull == panel && (!expand || !frame.folded)) return;
-    setState(() {
-      stack.remove(panel);
-      stack.add(panel);
-      if (expand) frame.folded = false;
-    });
+  void updateLayout(bool changed) {
+    if (!changed) return;
+    setState(() {});
     saveLayout();
   }
 
-  void close(_Panel panel) {
-    setState(() => stack.remove(panel));
-    saveLayout();
-  }
-
-  void toggle(_Panel p) => stack.lastOrNull == p && !layouts[p]!.folded
-      ? close(p)
-      : raise(p, expand: true);
-  String title(_Panel p) => switch (p) {
-    _Panel.history => tr.studyCoach,
-    _Panel.agent => tr.agentChat,
-    _Panel.content =>
+  void raise(DeskPanel panel, {bool expand = false}) =>
+      updateLayout(deskLayout.raise(panel, expand: expand));
+  void close(DeskPanel panel) => updateLayout(deskLayout.close(panel));
+  void toggle(DeskPanel panel) => updateLayout(deskLayout.toggle(panel));
+  String title(DeskPanel p) => switch (p) {
+    DeskPanel.history => tr.studyCoach,
+    DeskPanel.agent => tr.agentChat,
+    DeskPanel.content =>
       researchAnchor != null
           ? tr.deskWebResearch
           : selected?.label ?? tr.personalDesk,
-    _Panel.settings => tr.settings,
+    DeskPanel.settings => tr.settings,
   };
   void inspect(KnowledgeNode n, List<KnowledgeNode> related) {
     final lesson = n.lesson;
@@ -517,7 +485,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       readerWeek = null;
       neighbors = related;
     });
-    raise(_Panel.content, expand: true);
+    raise(DeskPanel.content, expand: true);
     saveContext();
   }
 
@@ -538,7 +506,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       neighbors = [];
       jumpSerial++;
     });
-    raise(_Panel.content, expand: true);
+    raise(DeskPanel.content, expand: true);
     saveContext();
   }
 
@@ -552,7 +520,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
         ? id
         : map.boardId;
     setState(() => researchAnchor = anchor);
-    raise(_Panel.content, expand: true);
+    raise(DeskPanel.content, expand: true);
   }
 
   Future<void> captureSource(
@@ -655,7 +623,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           selected?.id;
       revision++;
     });
-    raise(_Panel.agent, expand: true);
+    raise(DeskPanel.agent, expand: true);
     saveContext();
     await session.save();
   }
@@ -747,7 +715,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
   void openHistoryAgent(Lesson lesson, StudyTurn? turn) {
     jumpSerial++;
     setState(() {
-      if (turn == null) pinsOnly = false;
+      if (turn == null) deskLayout.pinsOnly = false;
       conversation = lesson;
       agentDraft = null;
       focus = store.deskFocus =
@@ -759,7 +727,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       }
       composerSession++;
     });
-    raise(_Panel.agent, expand: true);
+    raise(DeskPanel.agent, expand: true);
     if (turn == null) saveLayout();
     saveContext();
     unawaited(session.select(lesson.id, turn?.id));
@@ -1105,17 +1073,17 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     );
   }
 
-  bool pinsOnly = false, showHistory = false;
-
   void leftTab(bool history) {
-    setState(() => showHistory = history);
-    raise(_Panel.history, expand: true);
+    setState(() => deskLayout.showHistory = history);
+    raise(DeskPanel.history, expand: true);
     saveLayout();
   }
 
   Widget guidedStudy(BuildContext context) {
     final map = canvas.currentState, n = selected;
-    if (n == null && courses.isEmpty) return Center(child: Text(tr.coachNoText));
+    if (n == null && courses.isEmpty) {
+      return Center(child: Text(tr.coachNoText));
+    }
     final remaining = courses.where((l) => !store.completed.contains(l.id));
     final course = n == null
         ? remaining.firstOrNull ?? courses.first
@@ -1288,7 +1256,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
               fit: StackFit.expand,
               children: [
                 AnimatedAlign(
-                  alignment: showHistory
+                  alignment: deskLayout.showHistory
                       ? Alignment.centerRight
                       : Alignment.centerLeft,
                   duration: MediaQuery.disableAnimationsOf(context)
@@ -1315,11 +1283,11 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                     ])
                       Expanded(
                         child: Semantics(
-                          selected: showHistory == history,
+                          selected: deskLayout.showHistory == history,
                           child: TextButton(
                             onPressed: () => leftTab(history),
                             style: TextButton.styleFrom(
-                              foregroundColor: showHistory == history
+                              foregroundColor: deskLayout.showHistory == history
                                   ? actionColor
                                   : muted,
                               padding: EdgeInsets.zero,
@@ -1345,7 +1313,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           ),
         ),
         const Divider(height: 1, color: line),
-        Expanded(child: showHistory ? history() : guidedStudy(context)),
+        Expanded(
+          child: deskLayout.showHistory ? history() : guidedStudy(context),
+        ),
       ],
     );
   }
@@ -1354,9 +1324,9 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     controller: session,
     lookup: lookup,
     activeLesson: conversation.id,
-    notebook: pinsOnly,
+    notebook: deskLayout.pinsOnly,
     onNotebook: (v) {
-      setState(() => pinsOnly = v);
+      setState(() => deskLayout.pinsOnly = v);
       saveLayout();
     },
     onNew: () => openHistoryAgent(Lesson.evidence(general), null),
@@ -1381,19 +1351,19 @@ class _WebWorkspaceState extends State<WebWorkspace> {
     },
   );
 
-  Widget panel(_Panel p, BuildContext context) => switch (p) {
-    _Panel.content => content(context),
-    _Panel.history => coachDesk(context),
-    _Panel.settings => SettingsPage(
+  Widget panel(DeskPanel p, BuildContext context) => switch (p) {
+    DeskPanel.content => content(context),
+    DeskPanel.history => coachDesk(context),
+    DeskPanel.settings => SettingsPage(
       engine: tutor,
       onProfileChanged: () => setState(() {}),
     ),
-    _Panel.agent => TutorPane(
+    DeskPanel.agent => TutorPane(
       key: ValueKey((conversation.id, composerSession)),
       draft: agentDraft,
       onDraftConsumed: () => agentDraft = null,
       onDraftChanged: (value) => agentDraft = value,
-      onSettings: () => raise(_Panel.settings, expand: true),
+      onSettings: () => raise(DeskPanel.settings, expand: true),
       onResumeTurn: (turn) => resumeTurn(conversation, turn),
       lesson: conversation,
       controller: session,
@@ -1404,15 +1374,15 @@ class _WebWorkspaceState extends State<WebWorkspace> {
       showPassage: source,
     ),
   };
-  Widget? windowAction(_Panel panel) {
-    if (panel == _Panel.agent) {
+  Widget? windowAction(DeskPanel panel) {
+    if (panel == DeskPanel.agent) {
       return IconButton(
         tooltip: tr.coachHistory,
         icon: const Icon(Icons.history, size: 18),
         onPressed: () => leftTab(true),
       );
     }
-    if (panel != _Panel.content || researchAnchor != null) return null;
+    if (panel != DeskPanel.content || researchAnchor != null) return null;
     final node = selected, graph = canvas.currentState?.graph;
     if (node == null || graph == null || !graph.nodes.containsKey(node.id)) {
       return null;
@@ -1445,7 +1415,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           onPressed: () {
             setState(() => cardOpen = !cardOpen);
             saveContext();
-            raise(_Panel.content, expand: true);
+            raise(DeskPanel.content, expand: true);
           },
         ),
       ],
@@ -1506,12 +1476,12 @@ class _WebWorkspaceState extends State<WebWorkspace> {
           ),
         const SizedBox(width: 5),
         for (final item in [
-          (_Panel.history, Icons.school_outlined),
-          (_Panel.settings, Icons.tune),
+          (DeskPanel.history, Icons.school_outlined),
+          (DeskPanel.settings, Icons.tune),
         ])
           IconButton(
             tooltip: title(item.$1),
-            isSelected: stack.contains(item.$1),
+            isSelected: deskLayout.stack.contains(item.$1),
             selectedIcon: Icon(item.$2, size: 19, color: actionColor),
             onPressed: () => toggle(item.$1),
             icon: Icon(item.$2, size: 19),
@@ -1590,7 +1560,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () {
                 if (canvas.currentState?.dismissSearch() == true) return;
-                if (stack.isNotEmpty) close(stack.last);
+                if (deskLayout.stack.isNotEmpty) close(deskLayout.stack.last);
               },
             },
             child: Focus(
@@ -1624,7 +1594,7 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                         },
                       ),
                     ),
-                    if (!stack.contains(_Panel.content))
+                    if (!deskLayout.stack.contains(DeskPanel.content))
                       Positioned(
                         top: 12,
                         right: 12,
@@ -1634,54 +1604,55 @@ class _WebWorkspaceState extends State<WebWorkspace> {
                           ),
                           child: FilledButton.tonalIcon(
                             onPressed: () =>
-                                raise(_Panel.content, expand: true),
+                                raise(DeskPanel.content, expand: true),
                             icon: const Icon(
                               Icons.menu_book_outlined,
                               size: 16,
                             ),
                             label: Text(
-                              title(_Panel.content),
+                              title(DeskPanel.content),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
                       ),
-                    if (!stack.contains(_Panel.agent))
+                    if (!deskLayout.stack.contains(DeskPanel.agent))
                       Positioned(
                         bottom: 12,
                         left: 0,
                         right: 0,
                         child: Center(
                           child: FilledButton.icon(
-                            onPressed: () => raise(_Panel.agent, expand: true),
+                            onPressed: () =>
+                                raise(DeskPanel.agent, expand: true),
                             icon: const Icon(Icons.forum_outlined, size: 18),
                             label: Text(tr.agentChat),
                           ),
                         ),
                       ),
-                    for (final p in stack)
+                    for (final p in deskLayout.stack)
                       FloatingWindow(
                         key: ValueKey(p),
                         title: title(p),
                         headerAction: windowAction(p),
                         viewport: box.biggest,
-                        layout: layouts[p]!,
+                        layout: deskLayout.layouts[p]!,
                         persist: saveLayout,
                         size: switch (p) {
-                          _Panel.history => const Size(300, 425),
-                          _Panel.agent => const Size(560, 300),
-                          _Panel.content => Size(
+                          DeskPanel.history => const Size(300, 425),
+                          DeskPanel.agent => const Size(560, 300),
+                          DeskPanel.content => Size(
                             (box.maxWidth * .34).clamp(374, 520),
                             box.maxWidth < 860
                                 ? (box.maxHeight - 162).clamp(285, 605)
                                 : 605,
                           ),
-                          _Panel.settings => const Size(580, 604),
+                          DeskPanel.settings => const Size(580, 604),
                         },
                         side: switch (p) {
-                          _Panel.history => WindowSide.left,
-                          _Panel.content => WindowSide.right,
+                          DeskPanel.history => WindowSide.left,
+                          DeskPanel.content => WindowSide.right,
                           _ => WindowSide.center,
                         },
                         close: () => close(p),

@@ -2,29 +2,29 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 const brandInk = Color(0xff13251f), brandCeladon = Color(0xffa8dfc3);
-const brandRice = Color(0xfff4f0e8), brandWisteria = Color(0xffb7a4ff);
+const brandRice = Color(0xfff8f9fc), brandWisteria = Color(0xffb7a4ff);
 
-// The Web canvas is pine ink. The native reader uses the rice-paper face.
+// The Web canvas is pine ink. The native reader uses a cool, near-white page.
 const canvasSurface = kIsWeb ? brandInk : brandRice;
 const paper = kIsWeb ? Color(0xff1c3028) : brandRice;
-const frost = kIsWeb ? Color(0xff263c32) : Color(0xffe6ece2);
-const raisedSurface = kIsWeb ? Color(0xff31483d) : Color(0xffdce5d8);
+const frost = kIsWeb ? Color(0xff263c32) : Color(0xffe9eef6);
+const raisedSurface = kIsWeb ? Color(0xff31483d) : Color(0xffdce5f1);
 const diagramSurface = Color(0xff0f2019);
 const ink = kIsWeb ? brandRice : brandInk;
-const mutedOnPine = Color(0xffbacabd), mutedOnRice = Color(0xff4b6052);
+const mutedOnPine = Color(0xffbacabd), mutedOnRice = Color(0xff4d5a70);
 const muted = kIsWeb ? mutedOnPine : mutedOnRice;
-const line = kIsWeb ? Color(0xff394f43) : Color(0xffc7d2c4);
-const gridDot = kIsWeb ? Color(0xff304639) : Color(0xffced7cb);
-const graphLine = kIsWeb ? Color(0xff597364) : Color(0xff728273);
-const controlOutline = kIsWeb ? Color(0xff7e9989) : Color(0xff728273);
+const line = kIsWeb ? Color(0xff394f43) : Color(0xffd3dce8);
+const gridDot = kIsWeb ? Color(0xff304639) : Color(0xff97a8c0);
+const graphLine = kIsWeb ? Color(0xff597364) : Color(0xff73829b);
+const controlOutline = kIsWeb ? Color(0xff7e9989) : Color(0xff73829b);
 
 // Pastel accents take a deeper tone when used as text on a light surface.
-const wisteriaOnRice = Color(0xff5d4986);
+const wisteriaOnRice = Color(0xff5743c5);
 const actionColor = kIsWeb ? brandWisteria : wisteriaOnRice;
-const readingColor = kIsWeb ? brandCeladon : Color(0xff3d654d);
+const readingColor = kIsWeb ? brandCeladon : Color(0xff176957);
 const selectedOnPine = Color(0xff383743);
-const selectedSurface = kIsWeb ? selectedOnPine : Color(0xffe8e1f1);
-const evidenceSurface = kIsWeb ? Color(0xff284535) : Color(0xffdaebdd);
+const selectedSurface = kIsWeb ? selectedOnPine : Color(0xffe8e5ff);
+const evidenceSurface = kIsWeb ? Color(0xff284535) : Color(0xffdcf6ef);
 const errorInk = kIsWeb ? Color(0xfff1ab9f) : Color(0xff893e34);
 const errorSurface = kIsWeb ? Color(0xff442c29) : Color(0xfffae4dc);
 
@@ -62,7 +62,7 @@ const workbenchColors = ColorScheme(
   surfaceTint: Colors.transparent,
 );
 const deskFrame = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(20)),
+  borderRadius: BorderRadius.all(Radius.circular(18)),
   side: BorderSide(color: line),
 );
 

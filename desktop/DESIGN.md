@@ -4,15 +4,15 @@
 
 The composer names the active model and host for direct connections. Its share action lets the learner inspect the request, choose passages and include or omit prior turns. Copying a request creates a pending entry in history. Returning an answer attaches it to the original question and branch, even after the learner has moved to another topic. Imported answers show the Agent name supplied by the learner.
 
-The native macOS app is a reading desk for extended technical study. A pine-ink syllabus rail carries the celadon cicada beside an ivory reader. A narrow, pale blue-green tutor pane remains beside the lesson on wide screens. At smaller sizes the tutor becomes a separate view.
+The native macOS, Windows and Linux app is a reading desk for extended technical study. A pine-ink syllabus rail carries the celadon cicada beside a cool white reader. A narrow, pale blue tutor pane remains beside the lesson on wide screens. At smaller sizes the tutor becomes a separate view.
 
-The course sequence, lesson title and first teaching passage lead the page. A three-stage figure makes the current lesson's reasoning visible. The rice reading surface carries pine-ink text. Filled actions use wisteria with pine-ink labels. Small links and citations use a deeper celadon on rice, and keyboard focus uses deep wisteria. The reader uses MiSans for titles, controls and body text.
+The course sequence, lesson title and first teaching passage lead the page. A three-stage figure makes the current lesson's reasoning visible. The reading surface carries pine-ink text. Filled actions use deep violet with white labels. Small links and citations use a deeper celadon on white, and keyboard focus uses deep wisteria. The reader uses MiSans for titles, controls and body text.
 
-The learning map places related questions on connected lanes. A wisteria outline identifies the active answer. Selecting a card opens that turn in the lesson tutor. Pins in the notebook open the same turn and its saved sources.
+The learning map places related questions on connected lanes. A violet fill identifies the active answer. The matching line traces its parents. Selecting a card opens that turn in the lesson tutor. Pins in the notebook open the same turn and its saved sources.
 
 ## Personal study desk on the Web
 
-The Web desk uses the brand's pine ink `#13251F` for the canvas and first paint. Panels use `#1C3028`, inset cards use `#263C32`, and rice `#F4F0E8` carries body text. Celadon `#A8DFC3` anchors each canvas at its center and identifies reading paths, Markdown links and cited evidence. Wisteria `#B7A4FF` identifies actions, keyboard focus and the selected node. Warm red accompanies errors. Controls and cards retain the Lucian Labs component geometry. The brand button opens the study desk under the localized MiSans name. [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) · [Brand artwork and usage](brand/README.md)
+The Web desk uses the brand's pine ink `#13251F` for the canvas and first paint. Panels use `#1C3028`, inset cards use `#263C32`, and white `#F8F9FC` carries body text. Celadon `#A8DFC3` anchors each canvas at its center and identifies reading paths, Markdown links and cited evidence. Wisteria `#B7A4FF` identifies actions, keyboard focus and the selected node. Warm red accompanies errors. The toolbar groups actions in a glass capsule above the map. The brand button opens the study desk under the localized MiSans name. [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) · [Brand artwork and usage](brand/README.md)
 
 | Reference component | Application in the Web desk |
 | --- | --- |
@@ -28,3 +28,11 @@ The desk in the right reader shows the next course, progress, recent sources on 
 Web research occupies the reader so the learner can see the attachment node and the sources together. Each result gives the title, host, excerpt and a link to the original. Ordinary search snippets, Instant Answers and learner-selected passages carry distinct labels into the evidence workflow. The learner explicitly chooses a source before the graph or the Agent receives it.
 
 **Typography:** MiSans is the product font for UI and editable text. Keep existing sizes and weights. Preserve true monospace for code and icon fonts. MiSans © Xiaomi Inc.; see the bundled license.
+
+## Flutter surfaces and graphs
+
+The [shared theme](lib/design/desk_theme.dart) uses MiSans, thin dividers, 12 px input corners and 18 px window corners. [GlassSurface](lib/design/glass_surface.dart) clips backdrop blur to floating controls and toolbars. Keep reading text and graph cards sharp. High contrast switches off the filter and uses a solid fill. The highlight responds to cursor movement on a separate layer. Reduced motion keeps the edge still.
+
+The knowledge canvas uses a quiet dot grid and small endpoints for graph connections. Keep dashed personal links distinct from solid links. Selection adds an outline and elevation. The learning map uses the same endpoint convention to connect questions with replies.
+
+Use the grip to drag a question. The gesture already reports the change in canvas units, including at non-default zoom levels. Restore clears saved positions and resets the camera. Filtering the path preserves other threads.

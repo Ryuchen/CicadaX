@@ -129,7 +129,6 @@
   "lookupFallback": "Review the matching passages below.",
   "courseUnavailable": "Cannot load the curriculum or local study record. Check your connection and storage, then retry.",
   "retry": "Retry",
-  "cachedCourse": "Cached curriculum",
   "questions": "Questions",
   "methods": "Methods",
   "papers": "Papers",
@@ -149,14 +148,6 @@
         "type": "Object"
       },
       "total": {
-        "type": "Object"
-      }
-    }
-  },
-  "explainExample": "Explain “{title}” using the field example.",
-  "@explainExample": {
-    "placeholders": {
-      "title": {
         "type": "Object"
       }
     }
@@ -374,7 +365,6 @@
   "apiScope": "When you ask the tutor, the selected service receives your question, up to two earlier turns in this branch and up to two source passages. Quotes keep their original language.",
   "apiBase": "API base URL (Chat Completions compatible)",
   "modelId": "Model ID",
-  "modelHint": "Enter the model ID supplied by your service",
   "apiKey": "API key",
   "savedKey": "A key is saved for this provider and address. Leave blank to use it.",
   "optionalKey": "Stored in macOS Keychain. Leave blank for a service without authentication.",
@@ -405,10 +395,8 @@
   "xNotArchived": "No X collection record for this week.",
   "xUnavailable": "The weekly search could not retrieve posts from the X API.",
   "knowledgeMap": "Knowledge map",
-  "knowledgeIntro": "Choose a topic within a track for weekly research and X updates. Search passages from the curriculum, papers and case IDs in the indexed week, and saved evidence.",
   "searchKnowledge": "Search concepts, passages, papers or case IDs",
   "clearSearch": "Clear search",
-  "browseWeeks": "Browse weeks and case IDs",
   "noKnowledgeEvidence": "No matching evidence. Try a course concept, a paper ID, or select a passage to discuss.",
   "forgetProfile": "Remove provider settings",
   "forgetDetail": "Delete the selected provider’s address, model and key? If the tutor is using this provider, it will switch to on-device mode.",
@@ -423,14 +411,6 @@
   "apiNetwork": "Could not reach the model API. Check the address, connection and TLS certificate.",
   "apiTimeout": "The model request timed out.",
   "keychainFailed": "Could not access macOS Keychain. Unlock or allow access, then retry.",
-  "apiActive": "API model · {model}",
-  "@apiActive": {
-    "placeholders": {
-      "model": {
-        "type": "Object"
-      }
-    }
-  },
   "@apiStatus": {
     "placeholders": {
       "code": {
@@ -468,18 +448,16 @@
   "dockLeft": "Dock left",
   "dockCenter": "Center",
   "dockRight": "Dock right",
-  "copilotHistory": "Copilot history",
   "agentChat": "Agent chat",
   "contentWindow": "Knowledge content",
-  "noTopics": "Your first question will appear here.",
   "webLoadFailed": "Local data service unavailable. Retry",
+  "desktopKey": "Model settings and keys last until you quit. Leave the key blank to reuse it for the same provider and URL.",
   "webKey": "The key is held in memory for this tab only.",
   "webApiScope": "The selected service receives the question, up to two prior turns and two evidence passages. Credentials last for this tab.",
   "foldWindow": "Collapse window",
   "unfoldWindow": "Expand window",
   "resizeWindow": "Drag to resize",
   "askAgent": "Ask Agent",
-  "locateNode": "Locate on canvas",
   "originalExcerpt": "Source excerpt",
   "archivedNode": "Source node unavailable. Showing saved evidence.",
   "fontCredit": "This app uses MiSans. © Xiaomi Inc.",

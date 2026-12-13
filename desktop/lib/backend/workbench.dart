@@ -337,7 +337,7 @@ class LocalTutor {
   }
 
   Future<void> initialize() async {
-    if (kIsWeb) return;
+    if (kIsWeb || !Platform.isMacOS) return;
     installed =
         await channel.invokeMethod<bool>(
           'tutorAvailable',
