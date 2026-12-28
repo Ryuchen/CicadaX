@@ -9,6 +9,7 @@ import 'source_links.dart';
 import 'study_controller.dart';
 import 'tutor_pane.dart';
 import 'settings_page.dart';
+import 'desk_controls.dart';
 import 'visuals.dart';
 
 class ResearchLibrary extends StatefulWidget {
@@ -16,10 +17,12 @@ class ResearchLibrary extends StatefulWidget {
     this.session, {
     super.key,
     required this.weeklySource,
+    required this.openResearch,
     required this.readExcerpt,
   });
   final StudyController session;
   final WeeklySource weeklySource;
+  final VoidCallback openResearch;
   final Future<String?> Function(CaseEvidence) readExcerpt;
   @override
   State<ResearchLibrary> createState() => _ResearchLibraryState();
@@ -47,7 +50,10 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
   }
 
   Future<void> refresh([String? selected]) async {
-    setState(() => loading = true);
+    setState(() {
+      loading = true;
+      notice = '';
+    });
     try {
       final cached = await shelf.cachedWeeks();
       final available = {...weeks, ...cached};
@@ -80,7 +86,9 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
       final sorted = available.toList()..sort((a, b) => b.compareTo(a));
       setState(() => weeks = sorted);
       if (sorted.isEmpty) {
-        setState(() => notice = tr.archiveFailed);
+        setState(
+          () => notice = indexFresh ? tr.archiveEmpty : tr.archiveFailed,
+        );
         return;
       }
       final week = selected ?? sorted.first;
@@ -142,7 +150,12 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
     await widget.session.save();
     if (!mounted) return;
     setState(() => retrieving = false);
-    await openResearchDiscussion(context, widget.session, stored[study.id]!);
+    await openResearchDiscussion(
+      context,
+      widget.session,
+      stored[study.id]!,
+      openResearch: widget.openResearch,
+    );
     if (mounted) setState(() {});
   }
 
@@ -169,14 +182,14 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            DropdownButton<String>(
+            DeskSelect<String>(
               value: split,
-              items: [
-                for (final s in ['validation', 'test_public'])
-                  DropdownMenuItem(value: s, child: Text(splitName(s))),
-              ],
+              width: 146,
+              options: {
+                for (final s in ['validation', 'test_public']) s: splitName(s),
+              },
               onChanged: (s) => setState(() {
-                split = s!;
+                split = s;
                 questionId = null;
               }),
             ),
@@ -185,8 +198,8 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
               child: TextField(
                 controller: search,
                 decoration: InputDecoration(
-                  labelText: tr.findId,
-                  hintText: tr.exampleId,
+                  prefixIcon: const Icon(Icons.search, size: 16),
+                  hintText: '${tr.findId} · ${tr.exampleId}',
                 ),
                 onChanged: (v) => setState(() {
                   query = v.trim();
@@ -195,15 +208,12 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
               ),
             ),
             if (chosen != null)
-              DropdownButton<String>(
+              DeskSelect<String>(
                 value: chosen['id'],
-                items: [
-                  for (final c in rows)
-                    DropdownMenuItem<String>(
-                      value: c['id'],
-                      child: Text(tr.caseNumber(c['id'])),
-                    ),
-                ],
+                width: 160,
+                options: {
+                  for (final c in rows) c['id']: tr.caseNumber(c['id']),
+                },
                 onChanged: (v) => setState(() => questionId = v),
               ),
           ],
@@ -214,7 +224,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
         else ...[
           Text(
             "${splitName(chosen['split'])} / ${chosen['id']}",
-            style: heading(27),
+            style: context.desk.pageTitle,
           ),
           Text(
             tr.caseTotals(
@@ -226,25 +236,23 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
             const SizedBox(height: 24),
             Text(
               group.first.name,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: readingColor,
+              style: context.desk.sectionTitle.copyWith(
+                color: context.desk.readingColor,
               ),
             ),
             const SizedBox(height: 5),
             Text(
               group.first.criterion,
-              style: const TextStyle(color: muted, fontSize: 15, height: 1.45),
+              style: context.desk.prose.copyWith(color: context.desk.secondary),
             ),
-            const Divider(height: 20, color: line),
+            Divider(height: 20, color: context.desk.line),
             for (final item in group)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.paper['title'], style: heading(22)),
+                    Text(item.paper['title'], style: context.desk.sectionTitle),
                     const SizedBox(height: 5),
                     SelectableText(
                       tr.citation(
@@ -252,7 +260,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                         item.locator,
                         item.record['signal'],
                       ),
-                      style: const TextStyle(color: muted, height: 1.4),
+                      style: context.desk.help,
                     ),
                     Wrap(
                       spacing: 10,
@@ -294,7 +302,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
       appBar: AppBar(
         title: Text(tr.weeklyResearch),
         actions: [
-          IconButton(
+          deskIconButton(
             tooltip: tr.latestWeek,
             onPressed: loading ? null : refresh,
             icon: const Icon(Icons.refresh),
@@ -314,12 +322,11 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                     spacing: 18,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      DropdownButton<String>(
+                      DeskSelect<String>(
                         value: r.week,
-                        items: [
-                          for (final w in weeks)
-                            DropdownMenuItem(value: w, child: Text(w)),
-                        ],
+                        width: 152,
+                        label: tr.weeklyResearch,
+                        options: {for (final w in weeks) w: w},
                         onChanged: loading ? null : (w) => refresh(w),
                       ),
                       TextButton.icon(
@@ -337,7 +344,7 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                       r.skills.length,
                       r.papers.length,
                     ),
-                    style: const TextStyle(color: muted),
+                    style: context.desk.caption,
                   ),
                   if ((r.data['warnings'] as List? ?? []).isNotEmpty)
                     Text(tr.coverageWarning),
@@ -345,34 +352,49 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                 if (notice.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: DeskNotice(notice),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: DeskNotice(
+                            notice,
+                            tone: r == null && notice != tr.archiveEmpty
+                                ? NoticeTone.error
+                                : NoticeTone.information,
+                          ),
+                        ),
+                        if (r == null) ...[
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: loading ? null : refresh,
+                            child: Text(tr.retry),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 if (retrieving) Text(tr.digestCheck),
                 const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final t in [
-                      'Questions',
-                      'Methods',
-                      'Papers',
-                      'Saved discussions',
-                    ])
-                      ChoiceChip(
-                        label: Text(
-                          {
-                            'Questions': tr.questions,
-                            'Methods': tr.methods,
-                            'Papers': tr.papers,
-                            'Saved discussions': tr.savedDiscussions,
-                          }[t]!,
-                        ),
-                        selected: tab == t,
-                        onSelected: (_) => setState(() => tab = t),
+                if (r != null) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: chinese ? 400 : 580,
                       ),
-                  ],
-                ),
-                const Divider(height: 26),
+                      child: DeskTabs<String>(
+                        value: tab,
+                        labels: {
+                          'Questions': tr.questions,
+                          'Methods': tr.methods,
+                          'Papers': tr.papers,
+                          'Saved discussions': tr.savedDiscussions,
+                        },
+                        onChanged: (value) => setState(() => tab = value),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 26),
+                ],
                 if (tab == 'Questions' && r != null) questions(r),
                 if (tab == 'Methods' && r != null)
                   for (final e in r.skills.entries)
@@ -425,7 +447,11 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                           ),
                       ],
                     ),
-                if (tab == 'Saved discussions') ...[
+                if (r == null
+                    ? widget.session.store.researchStudies.isNotEmpty
+                    : tab == 'Saved discussions') ...[
+                  if (r == null)
+                    Text(tr.savedDiscussions, style: context.desk.sectionTitle),
                   if (widget.session.store.researchStudies.isEmpty)
                     Text(tr.emptyDiscussions),
                   for (final study
@@ -441,10 +467,18 @@ class _ResearchLibraryState extends State<ResearchLibrary> {
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () async {
+                        final session = widget.session;
+                        final graph = session.graph(study.id);
+                        if (graph.cursor == null &&
+                            graph.turns.isNotEmpty &&
+                            session.workingLesson != study.id) {
+                          session.select(study.id, graph.turns.keys.last);
+                        }
                         await openResearchDiscussion(
                           context,
                           widget.session,
                           study,
+                          openResearch: widget.openResearch,
                         );
                         if (mounted) setState(() {});
                       },
@@ -463,13 +497,17 @@ Future<void> openResearchDiscussion(
   BuildContext context,
   StudyController session,
   EvidenceStudy study, {
+  required VoidCallback openResearch,
   Passage? evidence,
 }) => Navigator.of(context).push<void>(
-  MaterialPageRoute(builder: (_) => _Discussion(session, study, evidence)),
+  deskRoute(
+    builder: (_) => _Discussion(session, study, evidence, openResearch),
+  ),
 );
 
 class _Discussion extends StatefulWidget {
-  const _Discussion(this.session, this.study, this.evidence);
+  const _Discussion(this.session, this.study, this.evidence, this.openResearch);
+  final VoidCallback openResearch;
   final Passage? evidence;
   final StudyController session;
   final EvidenceStudy study;
@@ -485,110 +523,130 @@ class _DiscussionState extends State<_Discussion> {
     final study = widget.study,
         session = widget.session,
         lesson = Lesson.evidence(study);
-    return Scaffold(
-      appBar: AppBar(title: Text(tr.discussion)),
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (_, _) {
-          final graph = session.graph(study.id);
-          final previous = graph.turns[graph.cursor]?.evidence;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(study.title, style: heading(18)),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.menu_book_outlined, size: 16),
-                  label: Text(tr.viewDiscussionSources),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: Text(tr.discussionSources),
-                      scrollable: true,
-                      content: SizedBox(
-                        width: 540,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final p in study.passages)
-                              ListTile(
-                                title: Text(p.title),
-                                subtitle: SelectableText(p.text),
-                                trailing: p.url == null
-                                    ? null
-                                    : IconButton(
-                                        tooltip: tr.openOriginal,
-                                        icon: const Icon(Icons.north_east),
-                                        onPressed: () =>
-                                            openStudySource(context, p.url!),
-                                      ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(tr.close),
-                        ),
-                      ],
-                    ),
+    void showSources() {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => DeskDialog(
+          title: Text(tr.discussionSources),
+          width: 580,
+          content: SizedBox(
+            width: 540,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (session.graph(study.id).turns.isNotEmpty)
+                  Text(tr.discussionSourceHint, style: ctx.desk.help),
+                for (final p in study.passages)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(p.title),
+                    subtitle: deskCopyableText(p.text, style: ctx.desk.prose),
+                    trailing: p.url == null
+                        ? null
+                        : deskIconButton(
+                            tooltip: tr.openOriginal,
+                            icon: const Icon(Icons.north_east),
+                            onPressed: () => openStudySource(context, p.url!),
+                          ),
                   ),
-                ),
-              ),
-              if (session.storageError != null)
-                TextButton(
-                  onPressed: session.save,
-                  child: Text(session.storageError!),
-                ),
-              Expanded(
-                child: map
-                    ? LearningMap(
-                        lesson: lesson,
-                        graph: graph,
-                        open: (id) {
-                          session.select(study.id, id);
-                          setState(() {
-                            map = false;
-                            resumed = true;
-                          });
-                        },
-                        save: session.save,
-                        clear: null,
-                      )
-                    : TutorPane(
-                        lesson: lesson,
-                        evidence:
-                            (resumed ? previous : widget.evidence) ??
-                            previous ??
-                            study.passages.firstOrNull,
-                        onSettings: () async {
-                          await Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => SettingsPage(
-                                engine: session.engine,
-                                directory: session.store.directory,
-                              ),
-                            ),
-                          );
-                          if (mounted) session.refreshViews();
-                        },
-                        controller: session,
-                        openMap: () => setState(() => map = true),
-                      ),
-              ),
-              if (map)
-                TextButton(
-                  onPressed: () => setState(() => map = false),
-                  child: Text(tr.returnTutor),
-                ),
-            ],
-          );
-        },
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr.close),
+            ),
+          ],
+        ),
+      );
+    }
+
+    const book = Icon(Icons.menu_book_outlined, size: 16);
+    return Scaffold(
+      appBar: AppBar(
+        title: Tooltip(message: study.title, child: Text(study.title)),
+        actions: [
+          if (MediaQuery.sizeOf(context).width >= 680 &&
+              MediaQuery.textScalerOf(context).scale(13) < 20)
+            TextButton.icon(
+              onPressed: showSources,
+              icon: book,
+              label: Text(tr.viewDiscussionSources),
+            )
+          else
+            deskIconButton(
+              onPressed: showSources,
+              icon: book,
+              tooltip: tr.viewDiscussionSources,
+            ),
+        ],
+      ),
+      body: Center(
+        child: SizedBox(
+          width: map ? double.infinity : 752,
+          child: ListenableBuilder(
+            listenable: session,
+            builder: (_, _) {
+              final graph = session.graph(study.id);
+              final previous = graph.turns[graph.cursor]?.evidence;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (session.storageError != null)
+                    TextButton(
+                      onPressed: session.save,
+                      child: Text(session.storageError!),
+                    ),
+                  Expanded(
+                    child: map
+                        ? LearningMap(
+                            lesson: lesson,
+                            graph: graph,
+                            open: (id) {
+                              session.select(study.id, id);
+                              setState(() {
+                                map = false;
+                                resumed = true;
+                              });
+                            },
+                            save: session.save,
+                            clear: null,
+                          )
+                        : TutorPane(
+                            lesson: lesson,
+                            evidence:
+                                (resumed ? previous : widget.evidence) ??
+                                previous ??
+                                study.passages.firstOrNull,
+                            onSettings: () async {
+                              await Navigator.of(context).push<void>(
+                                deskRoute(
+                                  builder: (_) =>
+                                      SettingsPage(session: session),
+                                ),
+                              );
+                              if (mounted) session.refreshViews();
+                            },
+                            controller: session,
+                            openResearch: () {
+                              Navigator.of(context)
+                                  .popUntil((route) => route.isFirst);
+                              widget.openResearch();
+                            },
+                            openMap: () => setState(() => map = true),
+                          ),
+                  ),
+                  if (map)
+                    TextButton(
+                      onPressed: () => setState(() => map = false),
+                      child: Text(tr.returnTutor),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

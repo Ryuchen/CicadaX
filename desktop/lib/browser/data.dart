@@ -10,13 +10,18 @@ import 'platform.dart';
 
 class _BrowserVault implements StudyVault {
   @override
-  Future<Json> load() async => jsonDecode(await data('vault/study')) as Json;
+  Future<Json> load() async =>
+      bindStudyVault(jsonDecode(await data('vault/study')) as Json);
   @override
-  Future<Json> save(Json study, String revision) =>
-      vaultPost('vault/study', {'study': study, 'revision': revision});
+  Future<Json> save(Json study, String revision) => vaultPost(
+    study.containsKey('journal') ? 'vault/study/journal' : 'vault/study',
+    {'study': study, 'revision': revision},
+  );
   @override
-  Future<Json> migrate(Json legacy, String source) =>
-      vaultPost('vault/migrate', {'study': legacy, 'source': source});
+  Future<Json> migrate(Json legacy, String source) => vaultPost(
+    'vault/migrate',
+    {'study': legacy, 'source': source},
+  ).then(bindStudyVault);
 }
 
 class BrowserStudyStore extends StudyStore {
@@ -28,13 +33,29 @@ class BrowserStudyStore extends StudyStore {
   bool get writing => _savesInFlight > 0;
 
   @override
-  Future<void> save() async {
+  Future<void> save({
+    ResearchJournal? changes,
+    CourseNoteEdit? note,
+    String? removeHandoff,
+    Set<String> pickedExcerpts = const {},
+    bool confirmOnError = false,
+    StudyPosition? onSuccess,
+  }) async {
     _savesInFlight++;
     try {
-      await super.save();
+      await super.save(
+        changes: changes,
+        note: note,
+        removeHandoff: removeHandoff,
+        pickedExcerpts: pickedExcerpts,
+        confirmOnError: confirmOnError,
+        onSuccess: onSuccess,
+      );
       unsaved = false;
       conflict = false;
     } catch (error) {
+      // Form edits stay in the editor until committed.
+      if (changes != null || note != null || removeHandoff != null) rethrow;
       unsaved = true;
       conflict = error is VaultHttpError && error.conflict;
       rethrow;
@@ -115,13 +136,8 @@ class BrowserVault {
 
 class BrowserWeeks implements WeeklySource {
   @override
-  Future<List<String>> cachedWeeks() async {
-    try {
-      return List<String>.from(jsonDecode(await data('weeks')));
-    } catch (_) {
-      return [];
-    }
-  }
+  Future<List<String>> cachedWeeks() async =>
+      List<String>.from(jsonDecode(await data('weeks')));
 
   @override
   Future<List<String>> weeks() async =>

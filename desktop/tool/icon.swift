@@ -20,7 +20,7 @@ func svg(_ path: String) -> NSImage {
 let mark = svg("brand/mark.svg")
 let badge = svg("web/favicon.svg")
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
-let celadon = CGColor(srgbRed: 168 / 255, green: 223 / 255, blue: 195 / 255, alpha: 1)
+let app = svg("../docs/brand/cicadax-mark.svg")
 
 func render(_ size: Int, draw: (CGContext, CGRect) -> Void) -> CGImage {
     let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
@@ -47,33 +47,11 @@ func save(_ images: [CGImage], as format: UTType, to file: URL) throws {
 }
 
 for size in [16, 32, 64, 128, 256, 512, 1024] {
-    let icon = render(size) { context, bounds in
-        let inset = (bounds.width * 0.075).rounded()
-        let tile = bounds.insetBy(dx: inset, dy: inset)
-        if size <= 32 {
-            badge.draw(in: tile)
-        } else {
-            let radius = tile.width * 7 / 32
-            context.setFillColor(celadon)
-            context.addPath(CGPath(roundedRect: tile, cornerWidth: radius, cornerHeight: radius,
-                                   transform: nil))
-            context.fillPath()
-            mark.draw(in: tile)
-        }
-    }
+    let icon = render(size) { _, bounds in (size < 32 ? badge : app).draw(in: bounds) }
     try save([icon], as: .png, to: catalog.appendingPathComponent("app_icon_\(size).png"))
 }
 
 if args.isEmpty {
-    let brand = desktop.appendingPathComponent("brand", isDirectory: true)
-    for name in ["mark", "lockup-zh", "lockup-en"] {
-        let source = try String(contentsOf: brand.appendingPathComponent("\(name).svg"), encoding: .utf8)
-        let ink = "fill=\"#13251F\""
-        guard source.contains(ink) else { fatalError("Missing ink fill in \(name).svg") }
-        let reversed = source.replacingOccurrences(of: ink, with: "fill=\"#A8DFC3\"")
-        try reversed.write(to: brand.appendingPathComponent("\(name)-on-dark.svg"),
-                           atomically: true, encoding: .utf8)
-    }
     for (name, image, size) in [("cicada-mark", mark, 256), ("cicada-badge", badge, 112)] {
         let bitmap = render(size) { _, bounds in image.draw(in: bounds) }
         try save([bitmap], as: .png, to: desktop.appendingPathComponent("assets/brand/\(name).png"))

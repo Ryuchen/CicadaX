@@ -4,11 +4,16 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
-class VaultConflict implements Exception {
+import 'study_vault.dart';
+
+class VaultConflict implements Exception, StudyFileIssue {
   const VaultConflict([
     this.message = 'The vault changed. Reload before saving.',
+    this.file,
   ]);
   final String message;
+  @override
+  final String? file;
   @override
   String toString() => message;
 }
@@ -132,12 +137,20 @@ class VaultFiles {
     return file.readAsString();
   }
 
-  Future<void> writeText(String relative, String text) async {
+  Future<void> writeText(
+    String relative,
+    String text, {
+    ({String? text})? expected,
+  }) async {
     final file = File(await _target(relative, parents: true));
     final tmp = await file.parent.createTemp('.cicadax-write-');
     try {
       final staged = File('${tmp.path}/note');
       await staged.writeAsString(text, flush: true);
+      // External editors do not hold our lock. Recheck after flushing the staging file.
+      if (expected != null && await readText(relative) != expected.text) {
+        throw VaultConflict('Learner note changed: $relative', relative);
+      }
       await staged.rename(file.path);
     } finally {
       if (await tmp.exists()) await tmp.delete(recursive: true);
@@ -168,13 +181,16 @@ class VaultFiles {
     return found..sort();
   }
 
-  Future<void> trash(String relative) async {
+  Future<void> trash(String relative, {String? expected}) async {
     final file = File(await _target(relative));
     if (!await file.exists()) return;
     final dest = await _target(
       '.trash/CicadaX-${DateTime.now().microsecondsSinceEpoch}/$relative',
       parents: true,
     );
+    if (expected != null && await readText(relative) != expected) {
+      throw VaultConflict('Learner note changed: $relative', relative);
+    }
     await file.rename(dest);
   }
 

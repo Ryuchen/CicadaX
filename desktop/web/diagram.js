@@ -4,6 +4,8 @@
   const sendRatio = value => parent.postMessage(value, appOrigin);
   try {
     const source = decodeURIComponent(location.hash.slice(1));
+    const darkMode = new URLSearchParams(location.search).get('theme') === 'dark';
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
     const tokens = getComputedStyle(document.documentElement);
     const color = name => tokens.getPropertyValue(name).trim();
     const background = color('--diagram-bg');
@@ -34,7 +36,7 @@
       maxTextSize: 50000, theme: 'base', look: 'classic', htmlLabels: false,
       fontFamily,
       themeVariables: {
-        darkMode: true, background, fontFamily,
+        darkMode, background, fontFamily, fontSize: '14px',
         primaryColor: raised, primaryTextColor: ink, primaryBorderColor: accent,
         secondaryColor: surface, secondaryTextColor: ink, secondaryBorderColor: muted,
         tertiaryColor: surface, tertiaryTextColor: ink, tertiaryBorderColor: muted,

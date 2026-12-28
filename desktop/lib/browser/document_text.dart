@@ -81,18 +81,31 @@ class _CitationSyntax extends md.InlineSyntax {
   }
 }
 
+class _CodeBlock implements SyntaxHighlighter {
+  const _CodeBlock(this.style);
+  final TextStyle style;
+
+  @override
+  TextSpan format(String source) => TextSpan(text: source, style: style);
+}
+
 class DocumentText extends StatelessWidget {
+  static const _headingGap = EdgeInsets.only(top: 8);
   const DocumentText(
     this.data, {
     super.key,
     this.baseUrl,
     this.citationCount = 0,
     this.onCitation,
+    this.onSelection,
+    this.selectionFocus,
   });
   final String data;
   final String? baseUrl;
   final int citationCount;
   final ValueChanged<int>? onCitation;
+  final ValueChanged<String>? onSelection;
+  final FocusNode? selectionFocus;
 
   Uri? resolve(String? href) {
     if (href == null || href.trim().isEmpty) return null;
@@ -141,6 +154,10 @@ class DocumentText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SelectionArea(
+    focusNode: selectionFocus,
+    onSelectionChanged: onSelection == null
+        ? null
+        : (value) => onSelection!(value?.plainText ?? ''),
     child: MarkdownBody(
       data: data,
       extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -192,57 +209,67 @@ class DocumentText extends StatelessWidget {
         }
       },
       imageBuilder: image,
+      syntaxHighlighter: _CodeBlock(context.desk.code),
       styleSheet: MarkdownStyleSheet(
-        p: prose.copyWith(fontFamily: 'MiSans'),
-        a: const TextStyle(
-          color: readingColor,
+        p: context.desk.prose,
+        strong: const TextStyle(
+          fontFamily: 'MiSans-Bold',
+          fontWeight: FontWeight.w700,
+        ),
+        a: TextStyle(
+          color: context.desk.readingColor,
           decoration: TextDecoration.underline,
-          decorationColor: readingColor,
+          decorationColor: context.desk.readingColor,
         ),
-        h1: readingHeading(25),
-        h2: readingHeading(22),
-        h3: readingHeading(18),
-        h4: readingHeading(16),
-        h5: readingHeading(15),
-        h6: readingHeading(14),
-        blockSpacing: 14,
-        listIndent: 18,
-        listBullet: const TextStyle(color: muted, fontSize: 14),
-        code: const TextStyle(
-          color: ink,
-          backgroundColor: frost,
+        h1: context.desk.pageTitle,
+        h2: context.desk.sectionTitle,
+        h3: context.desk.sectionTitle,
+        h4: context.desk.sectionTitle,
+        h5: context.desk.itemTitle,
+        h6: context.desk.itemTitle,
+        blockSpacing: 8,
+        pPadding: data.contains('\n\n')
+            ? const EdgeInsets.only(bottom: 8)
+            : EdgeInsets.zero,
+        h2Padding: _headingGap,
+        h3Padding: _headingGap,
+        h4Padding: _headingGap,
+        h5Padding: _headingGap,
+        h6Padding: _headingGap,
+        listIndent: 20,
+        listBullet: context.desk.prose.copyWith(color: context.desk.secondary),
+        code: context.desk.prose.copyWith(
           fontFamily: 'monospace',
-          fontSize: 13,
-          height: 1.55,
+          fontFamilyFallback: const ['MiSans'],
+          backgroundColor: context.desk.frost,
         ),
-        codeblockPadding: const EdgeInsets.all(14),
+        codeblockPadding: const EdgeInsets.all(12),
         codeblockDecoration: BoxDecoration(
-          color: frost,
-          border: Border.all(color: line),
-          borderRadius: BorderRadius.circular(10),
+          color: context.desk.frost,
+          border: Border.all(color: context.desk.line),
+          borderRadius: BorderRadius.circular(8),
         ),
         tableColumnWidth: const IntrinsicColumnWidth(),
-        tableBorder: TableBorder.all(color: line),
-        tableHead: const TextStyle(
-          color: ink,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
+        tableBorder: TableBorder.all(color: context.desk.line),
+        tableHead: context.desk.label,
         tableHeadAlign: TextAlign.left,
-        tableBody: prose.copyWith(fontSize: 14),
-        tableHeadCellsDecoration: const BoxDecoration(color: frost),
+        tableBody: context.desk.prose,
+        tableHeadCellsDecoration: BoxDecoration(color: context.desk.frost),
         tableCellsPadding: const EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 8,
         ),
-        blockquote: prose.copyWith(color: muted),
-        blockquotePadding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
-        blockquoteDecoration: const BoxDecoration(
-          color: frost,
-          border: Border(left: BorderSide(color: readingColor)),
+        blockquote: context.desk.prose.copyWith(color: context.desk.secondary),
+        blockquotePadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 8,
         ),
-        horizontalRuleDecoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: line)),
+        blockquoteDecoration: BoxDecoration(
+          color: context.desk.frost,
+          border: Border(left: BorderSide(color: context.desk.readingColor)),
+        ),
+        horizontalRuleDecoration: BoxDecoration(
+          border: Border(top: BorderSide(color: context.desk.line)),
         ),
       ),
     ),

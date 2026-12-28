@@ -3,7 +3,7 @@
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/cicadax-dark.svg">
-    <img src="docs/brand/cicadax-light.svg" alt="CicadaX · 禅知" width="302">
+    <img src="docs/brand/cicadax-light.svg" alt="CicadaX · 禅知" width="207">
   </picture>
 </p>
 
@@ -27,11 +27,20 @@
   <a href="desktop/README.md">使用手册</a>
 </strong></p>
 
-<img src="desktop/docs/images/reading-with-citations.png" alt="禅知的知识画布，左侧是学习导师，右侧是课程原文，底部对话附有当轮引文" width="920">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="desktop/docs/images/reading-with-citations-dark.png">
+  <img src="desktop/docs/images/reading-with-citations.png" alt="禅知的课程阅读界面，左侧导航，中间显示原文，右侧显示随课导师和引文" width="920">
+</picture>
 
-<sub>Security for AI · 原文、提问与引文</sub>
+<sub>v0.5.0(a) · 从原文提问，核对引文，写下判断并复查</sub>
 
 </div>
+
+## 界面与外观
+
+青瓷蝉翼标识禅知。原文选段、证据节点与引文提示沿用青瓷色。点回答下的引用编号，可回到当时的原文。macOS 和 Web 端均支持浅色、深色及跟随系统。
+
+[图标与配色](DESIGN.md) · [知识画布](desktop/docs/images/knowledge-canvas.png) · [Web 学习台](desktop/docs/images/web-study-desk.png)
 
 ## 快速开始
 
@@ -42,6 +51,12 @@ bash desktop/tool/run_web.sh
 ```
 
 打开 [127.0.0.1:8417](http://127.0.0.1:8417/)，保持终端运行。本地数据服务使用 `8418` 端口。按 `q` 可停止服务。**第一次练习无需模型密钥，也无需安装 Obsidian。**
+
+### 从原文到自己的判断
+
+新库先打开「今日」。选 *The agent trust boundary*，读到 *Check the effect* 后选中一句原文，点「记下判断」。写下问题和自己的判断，保存后从「研究」打开，点「证据」查看当时原句。点「独立练习」，先答再核对，七天后用不同情境复查。只想阅读时可以直接跳过。
+
+已有学习记录的用户可从侧栏进入「今日」，随时切换启动偏好。**试用前请备份整个知识库，关闭旧标签页并一起升级本地服务和 macOS 客户端。** [操作与冲突恢复](desktop/docs/research-workflow.md) · [双端验证与试点条件](desktop/docs/research-acceptance.md)
 
 ### 核对第一条引文
 
@@ -75,6 +90,7 @@ bash desktop/tool/run_web.sh
 | `CicadaX Home.md`、`Curriculum/` | 知识库首页与课程原文 |
 | `Library/`、`Research/Weeks.md` | 项目文档与按周归档的论文证据 |
 | `Learner/` | 学习进度、笔记、问答分支和当轮引文 |
+| `Learner/Questions/`、`Learner/Claims/`、`Learner/Attempts/` | 研究问题、带依据的判断修订、首答与自评 |
 
 本地 Web 从当前 Git 副本导入课程和文档，从 GitHub Wiki 更新周报。编辑导入的笔记时请保留 `cicadax_*` 属性及段落两侧的注释。备份时复制整个目录，包括隐藏的 `.cicadax/` 和已有的 `.obsidian/`。[迁移与冲突处理](desktop/README.md#obsidian-知识库)
 
@@ -92,7 +108,7 @@ bash desktop/tool/run_web.sh
 | [macOS 客户端](desktop/README.md#从源码构建) | 安装 Xcode 后运行 `bash desktop/tool/build_macos.sh`，打开 `desktop/build/macos/Build/Products/Release/CicadaX.app`。 |
 | [研究与维护文档](docs/README.md) | [论文归档](docs/Paper-Archive.md)与良性样本评估属于独立研究流程，日常学习只需工作台。 |
 
-[产品说明](desktop/PRODUCT.md) · [会话与证据存储](desktop/docs/session-architecture.md) · [开发指南](docs/Development.md) · [视觉规范](desktop/brand/README.md)
+[产品说明](desktop/PRODUCT.md) · [会话与证据存储](desktop/docs/session-architecture.md) · [开发指南](docs/Development.md) · [品牌资源](desktop/brand/README.md)
 
 [图标](docs/brand/cicadax-mark.svg) · [浅色背景字标](docs/brand/cicadax-light.svg) · [深色背景字标](docs/brand/cicadax-dark.svg) · [MiSans 字体许可](desktop/assets/fonts/MiSans-LICENSE.pdf)
 

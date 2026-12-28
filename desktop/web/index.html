@@ -4,11 +4,22 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#13251F">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48">
   <link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
   <title>禅知</title>
-  <style>html, body { margin: 0; background: #13251F; color-scheme: dark; }</style>
+  <style>
+    html { color-scheme: light dark; }
+    html[data-theme="light"] { color-scheme: light; }
+    html[data-theme="dark"] { color-scheme: dark; }
+    html, body { margin: 0; background: light-dark(#FFFFFF, #18191C); }
+  </style>
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem('cicadax.appearance') || 'system';
+  </script>
 </head>
-<body><script src="flutter_bootstrap.js" async></script></body>
+<body>
+  <script src="ime.js"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
 </html>

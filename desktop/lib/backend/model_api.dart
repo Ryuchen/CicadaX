@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../language.dart';
+import 'model_endpoint.dart';
 
 const _channel = MethodChannel('cicadax/workspace');
 
@@ -33,15 +34,7 @@ class ModelProfile {
 
   static String normalizeBase(String input) {
     final uri = Uri.tryParse(input.trim());
-    if (uri == null ||
-        !uri.hasAuthority ||
-        uri.host.isEmpty ||
-        uri.authority.contains('@') ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        (uri.scheme != 'https' &&
-            !(uri.scheme == 'http' &&
-                {'localhost', '127.0.0.1', '::1'}.contains(uri.host)))) {
+    if (uri == null || !validModelEndpoint(uri)) {
       throw ApiFailure(tr.invalidBase);
     }
     var path = uri.path.replaceFirst(RegExp(r'/+$'), '');
@@ -170,6 +163,7 @@ class ModelApi {
     required String base,
     required String model,
     required List<Map<String, String>> messages,
+    Future<void>? stop,
     String newKey = '',
   }) async {
     if (model.trim().isEmpty) throw ApiFailure(tr.modelRequired);
@@ -177,6 +171,7 @@ class ModelApi {
       provider: provider,
       base: base,
       path: 'chat/completions',
+      stop: stop,
       newKey: newKey,
       body: {'model': model, 'messages': messages, 'stream': false},
     );
@@ -196,6 +191,7 @@ class ModelApi {
     required String path,
     required String newKey,
     Map<String, Object>? body,
+    Future<void>? stop,
   }) async {
     final endpoint = ModelProfile.normalizeBase(base);
     void checkStatus(int status) {
@@ -209,6 +205,8 @@ class ModelApi {
           throw ApiFailure(tr.apiNotFound);
         case 429:
           throw ApiFailure(tr.apiRateLimited);
+        case HttpStatus.gatewayTimeout:
+          throw ApiFailure(tr.apiTimeout);
         default:
           throw ApiFailure(tr.apiStatus(status));
       }
@@ -222,6 +220,7 @@ class ModelApi {
           path,
           newKey,
           body,
+          stop,
         );
         checkStatus(status);
         return jsonDecode(text);
@@ -236,6 +235,7 @@ class ModelApi {
     final uri = Uri.parse('$endpoint/$path');
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
+    stop?.then((_) => client.close(force: true));
     try {
       // The saved credential belongs to one exact API base, including its path.
       final key = newKey.isNotEmpty
@@ -273,7 +273,7 @@ class ModelApi {
         return jsonDecode(utf8.decode(bytes));
       }
 
-      return await request().timeout(Duration(seconds: body == null ? 15 : 75));
+      return await request().timeout(modelTimeout(uri, listing: body == null));
     } on TimeoutException {
       throw ApiFailure(tr.apiTimeout);
     } on FormatException {

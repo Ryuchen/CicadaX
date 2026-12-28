@@ -59,3 +59,6 @@ app.*.map.json
 
 # Machine-local path to personal study Markdown
 .cicadax-study-dir
+
+# Local study vault used for workbench previews.
+/mock/vault/

@@ -4,10 +4,22 @@ import 'dart:js_interop';
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
+import '../backend/model_endpoint.dart';
 import '../backend/web_clip.dart';
+import '../backend/study_vault.dart';
 
 const _origin = 'http://127.0.0.1:8418';
-const _headers = {'X-CicadaX': 'workspace'};
+final _headers = {'X-CicadaX': 'workspace'};
+
+Map<String, dynamic> bindStudyVault(Map<String, dynamic> snapshot) {
+  final key = revisionVault(snapshot['revision']);
+  if (_headers.containsKey(vaultHeader) && _headers[vaultHeader] != key) {
+    throw const StudyVaultChanged();
+  }
+  if (key != null) _headers[vaultHeader] = key;
+  return snapshot;
+}
+
 String? readPreference(String key) =>
     web.window.localStorage.getItem('cicadax.$key');
 void writePreference(String key, String value) =>
@@ -32,8 +44,23 @@ void removePreferenceIfEqual(String key, String value) {
   }
 }
 
-class VaultHttpError implements Exception {
-  const VaultHttpError(this.status);
+class VaultHttpError implements Exception, StudyFileIssue {
+  const VaultHttpError(this.status, [this.file]);
+  factory VaultHttpError.fromResponse(http.Response response) {
+    if (response.statusCode == 412) throw const StudyVaultChanged();
+    try {
+      if (jsonDecode(utf8.decode(response.bodyBytes)) case {
+        'file': final String path,
+      }) {
+        return VaultHttpError(response.statusCode, path);
+      }
+    } on FormatException {
+      // Older bridges may return plain text.
+    }
+    return VaultHttpError(response.statusCode);
+  }
+  @override
+  final String? file;
   final int status;
   bool get conflict => status == 409;
 }
@@ -77,8 +104,9 @@ Future<Map<String, dynamic>> vaultPost(
         body: jsonEncode(body),
       )
       .timeout(const Duration(minutes: 2));
+  if (response.statusCode == 413) throw const StudySizeLimit();
   if (response.statusCode != 200) {
-    throw VaultHttpError(response.statusCode);
+    throw VaultHttpError.fromResponse(response);
   }
   return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
 }
@@ -92,6 +120,9 @@ void openVaultUri(String value) {
   }
   web.window.location.assign(value);
 }
+
+void setDocumentAppearance(String mode) =>
+    web.document.documentElement?.setAttribute('data-theme', mode);
 
 void setDocumentLanguage(String code, String name) {
   web.document.title = name;
@@ -109,7 +140,7 @@ Future<String> data(String path, [Map<String, String>? query]) async {
       )
       .timeout(const Duration(seconds: 35));
   if (response.statusCode != 200) {
-    throw VaultHttpError(response.statusCode);
+    throw VaultHttpError.fromResponse(response);
   }
   return utf8.decode(response.bodyBytes);
 }
@@ -173,18 +204,26 @@ Future<(int, String)> modelRequest(
   String operation,
   String newKey,
   Map<String, Object>? body,
+  Future<void>? stop,
 ) async {
-  final reply = await http
-      .post(
-        Uri.parse('$_origin/model'),
-        headers: {..._headers, 'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'base': base,
-          'operation': operation,
-          'key': newKey.isNotEmpty ? newKey : _keys[(provider, base)] ?? '',
-          'body': body,
-        }),
-      )
-      .timeout(const Duration(seconds: 85));
-  return (reply.statusCode, utf8.decode(reply.bodyBytes));
+  final timeout = modelTimeout(Uri.parse(base), listing: body == null);
+  final client = http.Client();
+  stop?.then((_) => client.close());
+  try {
+    final reply = await client
+        .post(
+          Uri.parse('$_origin/model'),
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'base': base,
+            'operation': operation,
+            'key': newKey.isNotEmpty ? newKey : _keys[(provider, base)] ?? '',
+            'body': body,
+          }),
+        )
+        .timeout(timeout + const Duration(seconds: 10));
+    return (reply.statusCode, utf8.decode(reply.bodyBytes));
+  } finally {
+    client.close();
+  }
 }
