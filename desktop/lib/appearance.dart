@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -6,18 +8,29 @@ import 'browser/platform_stub.dart'
     if (dart.library.js_interop) 'browser/platform.dart'
     as browser;
 import 'language.dart';
+import 'backend/desktop_workspace.dart';
 import 'visuals.dart';
 
 final appearance = ValueNotifier(ThemeMode.system);
 const _channel = MethodChannel('cicadax/workspace');
 
+Future<File> _desktopPreference() async =>
+    File('${await DesktopWorkspace.storage()}/appearance');
+
 Future<void> restoreAppearance() async {
   final name = kIsWeb
       ? browser.readPreference('appearance')
-      : await _channel.invokeMethod<String>('appearance');
+      : Platform.isMacOS
+      ? await _channel.invokeMethod<String>('appearance')
+      : await _readDesktopPreference();
   appearance.value =
       ThemeMode.values.where((mode) => mode.name == name).firstOrNull ??
       ThemeMode.system;
+}
+
+Future<String?> _readDesktopPreference() async {
+  final file = await _desktopPreference();
+  return await file.exists() ? file.readAsString() : null;
 }
 
 Future<void> _change(BuildContext context, ThemeMode value) async {
@@ -26,6 +39,8 @@ Future<void> _change(BuildContext context, ThemeMode value) async {
     if (kIsWeb) {
       browser.setDocumentAppearance(value.name);
       browser.writePreference('appearance', value.name);
+    } else if (!Platform.isMacOS) {
+      await (await _desktopPreference()).writeAsString(value.name, flush: true);
     } else {
       await _channel.invokeMethod<String>('appearance', value.name);
     }

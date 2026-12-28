@@ -13,6 +13,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+class _TestPaths extends PathProviderPlatform {
+  _TestPaths(this.path);
+  final String path;
+  @override
+  Future<String> getApplicationSupportPath() async => path;
+}
+
 void main() {
   testWidgets(
     'native workspace reopens a judgment, revises it, restores history and archives the question',
@@ -56,6 +65,14 @@ void main() {
           ),
         );
       });
+      if (!Platform.isMacOS) {
+        final original = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _TestPaths(dir.path);
+        addTearDown(() => PathProviderPlatform.instance = original);
+        await t.runAsync(
+          () => File('${dir.path}/vault-path').writeAsString(files.root.path),
+        );
+      }
       final calls = <String>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

@@ -3,34 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'desk_layout.dart';
+import '../design/glass_surface.dart';
 import '../language.dart';
 import '../visuals.dart';
 
+export 'desk_layout.dart' show WindowLayout;
+
 enum WindowSide { left, center, right }
-
-class WindowLayout {
-  Offset? position;
-  Size? size;
-  bool folded = false;
-  void restore(Object? json) {
-    if (json is! Map) return;
-    if (json['position'] case [final num x, final num y]
-        when x.isFinite && y.isFinite) {
-      position = Offset(x.toDouble(), y.toDouble());
-    }
-    if (json['size'] case [final num w, final num h]
-        when w.isFinite && h.isFinite && w > 0 && h > 0) {
-      size = Size(w.toDouble(), h.toDouble());
-    }
-    folded = json['folded'] == true;
-  }
-
-  Map<String, Object> toJson() => {
-    'folded': folded,
-    if (position case final p?) 'position': [p.dx, p.dy],
-    if (size case final s?) 'size': [s.width, s.height],
-  };
-}
 
 class FloatingWindow extends StatefulWidget {
   const FloatingWindow({
@@ -234,87 +214,91 @@ class _FloatingWindowState extends State<FloatingWindow> {
                 left: 2,
                 right: 2,
                 height: header - 2,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.desk.panel,
-                    border: Border(
-                      bottom: BorderSide(color: context.desk.line),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      CallbackShortcuts(
-                        bindings: shortcuts,
-                        child: GestureDetector(
-                          onPanStart: begin,
-                          onPanUpdate: drag,
-                          child: PopupMenuButton<WindowSide>(
-                            tooltip: tr.windowGrip,
-                            icon: Icon(
-                              Icons.drag_indicator,
-                              size: 18,
-                              color: tint,
-                            ),
-                            onSelected: (s) =>
-                                change(() => layout.position = dock(s)),
-                            itemBuilder: (_) => [
-                              for (final s in WindowSide.values)
-                                PopupMenuItem(
-                                  height: 32,
-                                  value: s,
-                                  child: Text(switch (s) {
-                                    WindowSide.left => tr.dockLeft,
-                                    WindowSide.right => tr.dockRight,
-                                    WindowSide.center => tr.dockCenter,
-                                  }),
-                                ),
-                            ],
-                          ),
-                        ),
+                child: GlassSurface(
+                  base: context.desk.panel,
+                  accent: context.desk.actionColor,
+                  radius: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: context.desk.line),
                       ),
-                      Expanded(
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.grab,
+                    ),
+                    child: Row(
+                      children: [
+                        CallbackShortcuts(
+                          bindings: shortcuts,
                           child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
                             onPanStart: begin,
                             onPanUpdate: drag,
-                            onDoubleTap: fold,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Tooltip(
-                                message: widget.title,
-                                excludeFromSemantics: true,
-                                child: Text(
-                                  widget.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.desk.sectionTitle,
+                            child: PopupMenuButton<WindowSide>(
+                              tooltip: tr.windowGrip,
+                              icon: Icon(
+                                Icons.drag_indicator,
+                                size: 18,
+                                color: tint,
+                              ),
+                              onSelected: (s) =>
+                                  change(() => layout.position = dock(s)),
+                              itemBuilder: (_) => [
+                                for (final s in WindowSide.values)
+                                  PopupMenuItem(
+                                    height: 32,
+                                    value: s,
+                                    child: Text(switch (s) {
+                                      WindowSide.left => tr.dockLeft,
+                                      WindowSide.right => tr.dockRight,
+                                      WindowSide.center => tr.dockCenter,
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.grab,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onPanStart: begin,
+                              onPanUpdate: drag,
+                              onDoubleTap: fold,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Tooltip(
+                                  message: widget.title,
+                                  excludeFromSemantics: true,
+                                  child: Text(
+                                    widget.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.desk.sectionTitle,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      ?widget.headerAction,
-                      Tooltip(
-                        message: foldLabel,
-                        excludeFromSemantics: true,
-                        child: IconButton(
-                          onPressed: fold,
-                          icon: Icon(
-                            layout.folded ? Icons.expand_more : Icons.remove,
-                            semanticLabel: foldLabel,
-                            size: 18,
+                        ?widget.headerAction,
+                        Tooltip(
+                          message: foldLabel,
+                          excludeFromSemantics: true,
+                          child: IconButton(
+                            onPressed: fold,
+                            icon: Icon(
+                              layout.folded ? Icons.expand_more : Icons.remove,
+                              semanticLabel: foldLabel,
+                              size: 18,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: tr.close,
-                        onPressed: widget.close,
-                        icon: const Icon(Icons.close, size: 17),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: tr.close,
+                          onPressed: widget.close,
+                          icon: const Icon(Icons.close, size: 17),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

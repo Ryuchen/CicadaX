@@ -439,7 +439,9 @@ class SettingsPageState extends StudyEditor<SettingsPage> {
       DeskField(
         tr.apiKey,
         error: invalid == keyFocus ? fieldError : null,
-        help: saved.hasKey && sameBase
+        help: widget.directory != null && !Platform.isMacOS
+            ? tr.desktopKey
+            : saved.hasKey && sameBase
             ? tr.savedKey
             : widget.directory == null
             ? tr.webKey

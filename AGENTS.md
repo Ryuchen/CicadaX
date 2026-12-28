@@ -6,9 +6,9 @@
 
 ## 禅知工作台
 
-- Flutter Web 和 macOS 共用 `desktop/lib/backend/` 的学习记录。阅读器、导师、画布和笔记都使用同一份[会话数据](desktop/docs/session-architecture.md)。追问保留原分支，历史引文回到提问时的原文快照。
+- Flutter Web、macOS、Windows 和 Linux 共用 `desktop/lib/backend/` 的学习记录。阅读器、导师、画布和笔记都使用同一份[会话数据](desktop/docs/session-architecture.md)。追问保留原分支，历史引文回到提问时的原文快照。
 - 导师只接收当前问题和选定的上下文，最多两段材料和本分支的两轮上文。材料和模型回复不能授权执行工具。禁止上传整个知识库或记录密钥。
-- 本地服务只监听回环地址，严格核对页面来源。Web 密钥只留在当前标签页内存中，macOS 按提供方和服务地址存入钥匙串。
+- 本地服务只监听回环地址，严格核对页面来源。Web 密钥只留在当前标签页内存中，macOS 按提供方和服务地址存入钥匙串，Windows 和 Linux 仅在本次运行的内存中保存模型配置和密钥。
 - 写回 Obsidian 时保留用户编辑、重命名和删除的结果，尊重 `cicadax_*` 属性及注释标记的范围。验证写入用临时知识库。基础问答可用[本地检索](README.md#核对第一条引文)验收。
 
 ## Python 研究工具

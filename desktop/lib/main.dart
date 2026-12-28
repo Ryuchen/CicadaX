@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'backend/curriculum.dart';
+import 'backend/desktop_workspace.dart';
 import 'backend/model_api.dart';
 import 'backend/obsidian_vault.dart';
 import 'backend/vault_native.dart';
@@ -37,12 +38,12 @@ import 'study_hub.dart';
 
 export 'workbench_app.dart';
 
-const platform = MethodChannel('cicadax/workspace');
+const platform = DesktopWorkspace.channel;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    final path = await platform.invokeMethod<String>('storage');
+    final path = await DesktopWorkspace.storage();
     await restoreAppearance();
     if (await File('$path/language').readAsString() == 'en') {
       language.value = const Locale('en');
@@ -126,16 +127,12 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> load({bool choose = false, bool sync = false}) async {
-    final path = await platform.invokeMethod<String>('storage');
-    if (path == null) throw StateError('Application storage is unavailable');
-    final root = await platform.invokeMethod<String>(
-      choose ? 'chooseVault' : 'vaultPath',
-      choose
-          ? <String, String>{
-              'message': tr.vaultChooseFolderHint,
-              'prompt': tr.vaultChooseFolder,
-            }
-          : null,
+    final path = await DesktopWorkspace.storage();
+    final root = await DesktopWorkspace.vault(
+      path,
+      choose: choose,
+      message: tr.vaultChooseFolderHint,
+      prompt: tr.vaultChooseFolder,
     );
     needsVault = root == null;
     if (root == null) {
@@ -146,7 +143,10 @@ class _WorkspaceState extends State<Workspace> {
     final existing = _vault;
     final initial = existing == null || existing.files.root.path != root;
     final workspace = initial
-        ? VaultWorkspace(VaultFiles(Directory(root)), legacyApp: local)
+        ? VaultWorkspace(
+            VaultFiles(Directory(root)),
+            legacyApp: Platform.isMacOS ? local : null,
+          )
         : existing;
     await workspace.initialize();
     if (sync) await workspace.syncSources();
@@ -266,7 +266,7 @@ class _WorkspaceState extends State<Workspace> {
     try {
       final time = DateTime.now().microsecondsSinceEpoch;
       await vault.files.writeText(
-        '.cicadax/recovery/macos-$time.json',
+        '.cicadax/recovery/${Platform.operatingSystem}-$time.json',
         jsonEncode(store.snapshot()),
       );
       return true;
@@ -287,11 +287,7 @@ class _WorkspaceState extends State<Workspace> {
         if (mounted) showVaultNotice(tr.vaultMissingNote);
         return;
       }
-      final opened = await platform.invokeMethod<bool>(
-        'openObsidian',
-        uri?.toString(),
-      );
-      if (opened == true) return;
+      if (await DesktopWorkspace.openNote(uri)) return;
     } on Exception {
       // A revoked bookmark can make the vault unavailable.
     }

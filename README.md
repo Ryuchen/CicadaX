@@ -13,7 +13,8 @@
 禅知把课程、论文和个人笔记连成知识画布，问答和引文保存在你的 Obsidian 知识库里。</p>
 
 <p>
-  <a href="#全部运行入口"><img src="https://img.shields.io/badge/Web-macOS-275a49?style=for-the-badge" alt="Web 和 macOS"></a>
+  <a href="https://github.com/Ryuchen/CicadaX/actions/workflows/workbench.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ryuchen/CicadaX/workbench.yml?branch=develop&amp;style=for-the-badge&amp;label=CI" alt="工作台 CI"></a>
+  <a href="#全部运行入口"><img src="https://img.shields.io/badge/Flutter-Web%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-275a49?style=for-the-badge" alt="Web、macOS、Windows 和 Linux"></a>
   <a href="#快速开始"><img src="https://img.shields.io/badge/Flutter-3.50.1-275a49?style=for-the-badge" alt="Flutter 3.50.1"></a>
   <a href="#知识库与备份"><img src="https://img.shields.io/badge/Obsidian-Markdown-67549e?style=for-the-badge" alt="Obsidian Markdown 知识库"></a>
   <a href="https://github.com/Ryuchen/CicadaX/stargazers"><img src="https://img.shields.io/github/stars/Ryuchen/CicadaX?label=Stars&amp;color=e3b341&amp;style=for-the-badge" alt="GitHub Stars"></a>
@@ -21,6 +22,8 @@
 </p>
 
 <p><strong>
+  <a href="README.en.md">English</a> ·
+  <a href="#跨平台客户端">跨平台客户端</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/learn/README.md">课程</a> ·
   <a href="#知识库与备份">知识库</a> ·
@@ -38,7 +41,7 @@
 
 ## 界面与外观
 
-青瓷蝉翼标识禅知。原文选段、证据节点与引文提示沿用青瓷色。点回答下的引用编号，可回到当时的原文。macOS 和 Web 端均支持浅色、深色及跟随系统。
+青瓷蝉翼标识禅知。原文选段、证据节点与引文提示沿用青瓷色。点回答下的引用编号，可回到当时的原文。Web、macOS、Windows 和 Linux 均支持浅色、深色及跟随系统。
 
 [图标与配色](DESIGN.md) · [知识画布](desktop/docs/images/knowledge-canvas.png) · [Web 学习台](desktop/docs/images/web-study-desk.png)
 
@@ -56,7 +59,7 @@ bash desktop/tool/run_web.sh
 
 新库先打开「今日」。选 *The agent trust boundary*，读到 *Check the effect* 后选中一句原文，点「记下判断」。写下问题和自己的判断，保存后从「研究」打开，点「证据」查看当时原句。点「独立练习」，先答再核对，七天后用不同情境复查。只想阅读时可以直接跳过。
 
-已有学习记录的用户可从侧栏进入「今日」，随时切换启动偏好。**试用前请备份整个知识库，关闭旧标签页并一起升级本地服务和 macOS 客户端。** [操作与冲突恢复](desktop/docs/research-workflow.md) · [双端验证与试点条件](desktop/docs/research-acceptance.md)
+已有学习记录的用户可从侧栏进入「今日」，随时切换启动偏好。**试用前请备份整个知识库，关闭旧标签页并一起升级本地服务和桌面客户端。** [操作与冲突恢复](desktop/docs/research-workflow.md) · [双端验证与试点条件](desktop/docs/research-acceptance.md)
 
 ### 核对第一条引文
 
@@ -81,9 +84,14 @@ bash desktop/tool/run_web.sh
 | 读自己的笔记 | 在知识库中添加 Markdown 文件，回到禅知点「重新读取 Obsidian」→「切换画布」。标题和列表会展开成[个人画布](desktop/README.md#个人-markdown-画布)。 |
 | 给节点补充来源 | 在 Web 版选中节点，打开[联网研究](desktop/README.md#从节点开始联网研究)，核对原文后把摘录收录到该节点。 |
 
+<p align="center">
+  <img src="desktop/docs/images/learning-map.png" width="680" alt="学习地图示例 · 紫色卡片标记当前问题。拖动卡片右上角的手柄可整理分支。">
+  <br><sub>学习地图示例 · 紫色卡片标记当前问题。拖动卡片右上角的手柄可整理分支。</sub>
+</p>
+
 ## 知识库与备份
 
-本地 Web 默认在 `~/Documents/禅知 CicadaX` 建立独立知识库。要换目录，在启动前设置 `CICADAX_OBSIDIAN_VAULT`。在 Obsidian 和 macOS 客户端中选中同一目录，就能继续阅读和追问。
+本地 Web 默认在 `~/Documents/禅知 CicadaX` 建立独立知识库。要换目录，在启动前设置 `CICADAX_OBSIDIAN_VAULT`。在 Obsidian 和桌面客户端中选中同一目录，就能继续阅读和追问。
 
 | 文件或目录 | 内容 |
 | --- | --- |
@@ -99,6 +107,25 @@ bash desktop/tool/run_web.sh
 - **使用自己的模型**。在[设置](desktop/README.md#配置语言和导师)填写服务地址、模型和密钥。Web 密钥只保留在当前标签页内存中，刷新后需重新填写。macOS 使用系统钥匙串。
 - **在其他工具里讨论**。点「预览或交给其他 Agent」，选择引文和最多两轮历史对话，复制给自己的 Agent。在「历史话题」中找到待回填的问题，点「带回答案」。[查看完整流程](desktop/README.md#用自己的-agent-学习)
 - **发送前检查材料**。联网搜索会提交查询词，远程模型会收到问题和选中的上下文。请先移除密钥、个人信息和内部文档中的敏感内容。
+
+## 跨平台客户端
+
+[Flutter 工作台](desktop/)在桌面端使用本地文件选择器，在 Web 端通过回环服务访问知识库。首次尝试请新建空目录，使用已有知识库前先完整备份。首次同步课程需要联网。
+
+| 平台 | 在仓库根目录执行 | 运行条件 |
+| --- | --- | --- |
+| Web | `bash desktop/tool/run_web.sh` | 浏览器与本机 8418 数据服务 |
+| macOS | `bash desktop/tool/build_macos.sh` | Xcode |
+| Windows x64 | `cd desktop` 后运行 `flutter run -d windows` | Visual Studio 的 C++ 桌面开发工具，先在 Git Bash 执行 `bash tool/prepare_misans.sh` |
+| Linux x64 | `cd desktop` 后运行 `flutter run -d linux` | Clang、CMake、Ninja、pkg-config、GTK 3 开发包，先执行 `bash tool/prepare_misans.sh` |
+
+### 窗口、笔记与密钥
+
+[窗口布局](desktop/lib/browser/desk_layout.dart)记录窗口位置、折叠状态和前后顺序。[桌面适配层](desktop/lib/backend/desktop_workspace.dart)负责选择目录和打开笔记。Web 密钥仅在当前标签页有效，macOS 使用钥匙串。Windows 和 Linux 只在本次运行中保存模型设置与密钥，重启后需要重新填写。Apple 系统模型只在支持的 Mac 上可用。
+
+### 验证构建
+
+[GitHub Actions](https://github.com/Ryuchen/CicadaX/actions/workflows/workbench.yml) 为每个 PR 测试并打包四个平台。验证包保留 7 天。下载并解开 Actions 外层压缩包，在包含 `SHA256SUMS` 的目录执行 `shasum -a 256 -c SHA256SUMS` 或 `sha256sum -c SHA256SUMS`。Windows 可在 Git Bash 执行后一条命令。桌面包请完整解压。macOS 使用临时签名，未经 Apple 公证。
 
 ## 全部运行入口
 

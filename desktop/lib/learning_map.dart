@@ -3,6 +3,7 @@ import 'language.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 
 import 'backend/workbench.dart';
 import 'visuals.dart';
@@ -144,7 +145,8 @@ class _LearningMapState extends State<LearningMap> {
                                   painter: _Connections(
                                     locations,
                                     nodes,
-                                    context.desk.graphLine,
+                                    lineage,
+                                    context.desk,
                                   ),
                                 ),
                               ),
@@ -161,7 +163,7 @@ class _LearningMapState extends State<LearningMap> {
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       side: BorderSide(
-                                        color: t.id == graph.cursor
+                                        color: lineage.contains(t.id)
                                             ? context.desk.actionColor
                                             : context.desk.line,
                                       ),
@@ -196,11 +198,16 @@ class _LearningMapState extends State<LearningMap> {
                                                   behavior:
                                                       HitTestBehavior.opaque,
                                                   onPanUpdate: (d) {
+                                                    final saved =
+                                                        graph.positions[t.id];
+                                                    final last = saved == null
+                                                        ? locations[t.id]!
+                                                        : Offset(
+                                                            saved.$1,
+                                                            saved.$2,
+                                                          );
                                                     final local =
-                                                        locations[t.id]! +
-                                                        d.delta /
-                                                            camera.value
-                                                                .getMaxScaleOnAxis();
+                                                        last + d.delta;
                                                     setState(
                                                       () =>
                                                           graph.positions[t
@@ -277,16 +284,33 @@ class _LearningMapState extends State<LearningMap> {
 }
 
 class _Connections extends CustomPainter {
-  _Connections(this.positions, this.nodes, this.stroke);
-  final Color stroke;
+  _Connections(this.positions, this.nodes, this.lineage, this.colors);
+  final DeskColors colors;
+  final Set<int> lineage;
   final Map<int, Offset> positions;
   final List<StudyTurn> nodes;
   @override
   void paint(Canvas canvas, Size size) {
+    final dot = Paint()..color = colors.gridDot.withValues(alpha: .62);
+    final visible = canvas.getLocalClipBounds().intersect(Offset.zero & size);
+    for (
+      double x = (visible.left / 22).floor() * 22.0;
+      x < visible.right;
+      x += 22
+    ) {
+      for (
+        double y = (visible.top / 22).floor() * 22.0;
+        y < visible.bottom;
+        y += 22
+      ) {
+        canvas.drawCircle(Offset(x, y), .8, dot);
+      }
+    }
     final p = Paint()
-      ..color = stroke
+      ..color = colors.graphLine
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.25;
     for (final node in nodes) {
       final a = positions[node.parent], b = positions[node.id]!;
       if (a == null) continue;
@@ -294,15 +318,41 @@ class _Connections extends CustomPainter {
           y = a.dy + 41,
           end = b.dy + 41,
           mid = (x + b.dx) / 2;
-      canvas.drawPath(
-        Path()
-          ..moveTo(x, y)
-          ..cubicTo(mid, y, mid, end, b.dx, end),
-        p,
-      );
+      final active = lineage.contains(node.id);
+      p
+        ..color = active ? colors.actionColor : colors.graphLine
+        ..strokeWidth = active ? 2 : 1.25;
+      final curve = Path()
+        ..moveTo(x, y)
+        ..cubicTo(mid, y, mid, end, b.dx, end);
+      if (active) {
+        canvas.drawPath(
+          curve,
+          Paint()
+            ..color = colors.actionColor.withValues(alpha: .13)
+            ..strokeWidth = 8
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      canvas.drawPath(curve, p);
+      final port = Paint()..color = p.color;
+      for (final point in [Offset(x, y), Offset(b.dx, end)]) {
+        canvas.drawCircle(point, 4, port);
+        canvas.drawCircle(point, 2, Paint()..color = colors.paper);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_Connections old) => true;
+  bool shouldRepaint(_Connections old) =>
+      colors != old.colors ||
+      !mapEquals(positions, old.positions) ||
+      !setEquals(lineage, old.lineage) ||
+      nodes.length != old.nodes.length ||
+      nodes.indexed.any(
+        (pair) =>
+            pair.$2.parent != old.nodes[pair.$1].parent ||
+            pair.$2.id != old.nodes[pair.$1].id,
+      );
 }
