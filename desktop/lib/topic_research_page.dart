@@ -9,6 +9,7 @@ import 'backend/weekly_research.dart';
 import 'backend/workbench.dart';
 import 'language.dart';
 import 'source_links.dart';
+import 'desk_controls.dart';
 import 'visuals.dart';
 
 class TopicResearchPage extends StatefulWidget {
@@ -152,7 +153,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 32),
-        Text(tr.xSignals, style: heading(22)),
+        Text(tr.xSignals, style: context.desk.sectionTitle),
         TextButton.icon(
           onPressed: () => openStudySource(context, url),
           icon: const Icon(Icons.north_east),
@@ -165,7 +166,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
             'rate_limited' => tr.xRateLimited,
             null => tr.xNotArchived,
             _ => tr.xUnavailable,
-          }, style: const TextStyle(color: muted)),
+          }, style: context.desk.help),
         if (status == 'ok')
           for (final id in data!.postIds)
             TextButton(
@@ -180,13 +181,12 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
   Widget report(TopicWeek data) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(data.question, style: heading(23)),
+      Text(data.question, style: context.desk.sectionTitle),
       const SizedBox(height: 14),
-      Text(tr.topicSummary, style: heading(20)),
+      Text(tr.topicSummary, style: context.desk.sectionTitle),
       const SizedBox(height: 6),
       DocumentText(data.summary ?? tr.noTopicSummary),
-      if (data.model != null)
-        Text(data.model!, style: const TextStyle(color: muted)),
+      if (data.model != null) Text(data.model!, style: context.desk.help),
       if (data.citedIds.isNotEmpty)
         Wrap(
           children: [
@@ -200,9 +200,9 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
           ],
         ),
       const Divider(height: 28),
-      Text(tr.topicEvidence, style: heading(22)),
+      Text(tr.topicEvidence, style: context.desk.sectionTitle),
       if (!loading && !hasBaseline)
-        Text(tr.noTopicBaseline, style: const TextStyle(color: muted)),
+        Text(tr.noTopicBaseline, style: context.desk.help),
       if (hasBaseline)
         FilterChip(
           label: Text(tr.onlyNewPapers),
@@ -216,16 +216,18 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
         if (isNew(p))
           Text(
             tr.newToTopic,
-            style: const TextStyle(
-              color: readingColor,
-              fontWeight: FontWeight.bold,
+            style: context.desk.itemTitle.copyWith(
+              color: context.desk.readingColor,
             ),
           ),
         if (hasBaseline &&
             !isNew(p) &&
             !previous!.papers.any((old) => old.id == p.id))
-          Text(tr.paperRevision, style: const TextStyle(color: readingColor)),
-        Text(p.title, style: heading(20)),
+          Text(
+            tr.paperRevision,
+            style: context.desk.help.copyWith(color: context.desk.readingColor),
+          ),
+        Text(p.title, style: context.desk.sectionTitle),
         Text(
           '${switch (p.role) {
             'method' => tr.methodLabel,
@@ -233,7 +235,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
             'limitation' => tr.limitation,
             _ => tr.sourceObservation,
           }} · ${p.id} · ${p.paragraph == 0 ? tr.abstractLabel : "${p.section} · ${tr.paragraph(p.paragraph)}"}',
-          style: const TextStyle(color: muted),
+          style: context.desk.help,
         ),
         const SizedBox(height: 6),
         DocumentText(p.excerpt, baseUrl: p.url),
@@ -260,7 +262,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
     appBar: AppBar(
       title: Text(widget.topic),
       actions: [
-        IconButton(
+        deskIconButton(
           onPressed: loading ? null : () => load(),
           tooltip: tr.latestWeek,
           icon: const Icon(Icons.refresh),
@@ -276,28 +278,22 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
           children: [
             Text(
               widget.track,
-              style: const TextStyle(
-                color: readingColor,
-                fontWeight: FontWeight.bold,
+              style: context.desk.itemTitle.copyWith(
+                color: context.desk.readingColor,
               ),
             ),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(tr.weeklyResearch, style: heading(24)),
+                Text(tr.weeklyResearch, style: context.desk.pageTitle),
                 const SizedBox(width: 16),
                 if (selected != null && weeks.contains(selected))
-                  DropdownButton<String>(
+                  DeskSelect<String>(
                     value: selected,
-                    items: [
-                      for (final w in weeks)
-                        DropdownMenuItem(value: w, child: Text(w)),
-                    ],
-                    onChanged: loading
-                        ? null
-                        : (w) {
-                            if (w != null) load(w);
-                          },
+                    width: 152,
+                    label: tr.weeklyResearch,
+                    options: {for (final w in weeks) w: w},
+                    onChanged: loading ? null : load,
                   ),
               ],
             ),
@@ -312,7 +308,7 @@ class _TopicResearchPageState extends State<TopicResearchPage> {
               DeskNotice(tr.noTopicWeek),
             social(current),
             const Divider(height: 32),
-            Text(tr.courseReader, style: heading(22)),
+            Text(tr.courseReader, style: context.desk.sectionTitle),
             for (final l in widget.lessons)
               ListTile(
                 title: Text(l.title),

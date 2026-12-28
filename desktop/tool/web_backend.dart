@@ -6,9 +6,11 @@ import 'dart:typed_data';
 
 import 'package:cicadax/backend/document_outline.dart';
 import 'package:cicadax/backend/duckduckgo_search.dart';
+import 'package:cicadax/backend/model_endpoint.dart';
 import 'package:cicadax/backend/obsidian_vault.dart';
 import 'package:cicadax/backend/search_excerpt.dart';
 import 'package:cicadax/backend/study_outline.dart';
+import 'package:cicadax/backend/study_vault.dart';
 import 'package:cicadax/backend/vault_workspace.dart';
 import 'package:crypto/crypto.dart';
 
@@ -21,10 +23,10 @@ Future<String> readBody(
   Stream<List<int>> stream,
   int limit, {
   bool finishRequest = false,
+  Duration timeout = const Duration(seconds: 30),
 }) async {
   final bytes = BytesBuilder();
   final elapsed = Stopwatch()..start();
-  const timeout = Duration(seconds: 30);
   var exceeded = false;
   await for (final chunk in stream.timeout(timeout)) {
     if (elapsed.elapsed > timeout) {
@@ -39,7 +41,7 @@ Future<String> readBody(
       bytes.add(chunk);
     }
   }
-  if (exceeded) throw const FormatException('Payload too large');
+  if (exceeded) throw const StudySizeLimit();
   return utf8.decode(bytes.takeBytes());
 }
 
@@ -49,7 +51,7 @@ Future<Map<String, dynamic>> _requestObject(
   bool emptyAllowed = false,
 }) async {
   if (req.contentLength > limit) {
-    throw const FormatException('Payload too large');
+    throw const StudySizeLimit();
   }
   final text = await readBody(req, limit, finishRequest: true);
   if (emptyAllowed && text.isEmpty) return {};
@@ -195,7 +197,7 @@ class Bridge {
         res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
         res.headers.set(
           'Access-Control-Allow-Headers',
-          'Content-Type, X-CicadaX',
+          'Content-Type, X-CicadaX, $vaultHeader',
         );
         res.statusCode = HttpStatus.noContent;
         return;
@@ -205,6 +207,12 @@ class Bridge {
         return;
       }
       res.headers.contentType = ContentType.json;
+      final bound = req.headers.value(vaultHeader);
+      if (bound != null && bound != workspace.learning.vaultId) {
+        res.statusCode = HttpStatus.preconditionFailed;
+        res.write(jsonEncode({'error': 'vault_changed'}));
+        return;
+      }
       if (req.method == 'POST' && req.uri.path == '/model') {
         await model(req);
         return;
@@ -265,7 +273,7 @@ class Bridge {
           res.write(await workspace.report(week, online: online));
         case ('GET', '/vault/study'):
           res.write(jsonEncode(await workspace.learning.load()));
-        case ('POST', '/vault/study'):
+        case ('POST', '/vault/study' || '/vault/study/journal'):
           final body = await _requestObject(req, studyPayloadLimit);
           final revision = body['revision'], study = body['study'];
           if (revision is! String ||
@@ -273,6 +281,10 @@ class Bridge {
               revision.length > 128 ||
               study is! Map<String, dynamic>) {
             throw const FormatException('Invalid study snapshot');
+          }
+          if (req.uri.path.endsWith('/journal') !=
+              study.containsKey('journal')) {
+            throw const FormatException('Incompatible study client');
           }
           res.write(jsonEncode(await workspace.learning.save(study, revision)));
         case ('POST', '/vault/migrate'):
@@ -302,9 +314,17 @@ class Bridge {
         default:
           res.statusCode = HttpStatus.notFound;
       }
-    } on VaultConflict {
+    } on VaultConflict catch (error) {
       res.statusCode = HttpStatus.conflict;
-      res.write(jsonEncode({'error': 'vault_conflict'}));
+      res.write(jsonEncode({'error': 'vault_conflict', 'file': ?error.file}));
+    } on StudySizeLimit {
+      res.statusCode = HttpStatus.requestEntityTooLarge;
+      res.write(jsonEncode({'error': 'size_limit'}));
+    } on InvalidStudyFile catch (error) {
+      res.statusCode = HttpStatus.badRequest;
+      res.write(
+        jsonEncode({'error': 'invalid_study_file', 'file': error.file}),
+      );
     } on FormatException {
       res.statusCode = HttpStatus.badRequest;
       res.write(jsonEncode({'error': 'invalid_request'}));
@@ -369,14 +389,8 @@ Future<void> main() async {
 Future<void> model(HttpRequest req) async {
   final data = jsonDecode(await readBody(req, 64 << 10)) as Map;
   final uri = Uri.parse(data['base'] as String), op = data['operation'];
-  if (!uri.hasAuthority ||
-      uri.userInfo.isNotEmpty ||
-      uri.hasQuery ||
-      uri.hasFragment ||
-      !['models', 'chat/completions'].contains(op) ||
-      !(uri.scheme == 'https' ||
-          (uri.scheme == 'http' &&
-              ['localhost', '127.0.0.1', '::1'].contains(uri.host)))) {
+  if (!validModelEndpoint(uri) ||
+      !['models', 'chat/completions'].contains(op)) {
     throw const FormatException('Invalid endpoint');
   }
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
@@ -396,11 +410,23 @@ Future<void> model(HttpRequest req) async {
       upstream.headers.contentType = ContentType.json;
       upstream.add(utf8.encode(jsonEncode(data['body'])));
     }
-    final answer = await upstream.close().timeout(const Duration(seconds: 75));
+    // Some providers flush headers before inference. Share one deadline across both phases.
+    final timeout = modelTimeout(uri, listing: op == 'models');
+    final elapsed = Stopwatch()..start();
+    final answer = await upstream.close().timeout(timeout);
     req.response.statusCode = answer.statusCode;
     if (answer.statusCode == 200) {
-      req.response.write(await readBody(answer, 2 << 20));
+      final remaining = timeout - elapsed.elapsed;
+      final body = await readBody(
+        answer,
+        2 << 20,
+        timeout: remaining,
+      ).timeout(remaining);
+      req.response.write(body);
     }
+  } on TimeoutException {
+    req.response.statusCode = HttpStatus.gatewayTimeout;
+    req.response.write(jsonEncode({'error': 'model_timeout'}));
   } finally {
     client.close(force: true);
   }

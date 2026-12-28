@@ -287,6 +287,9 @@
                                 </menu>
                             </menuItem>
                         </items>
+                        <connections>
+                            <outlet property="delegate" destination="QvC-M9-y7g" id="cic-ed-dlg"/>
+                        </connections>
                     </menu>
                 </menuItem>
                 <menuItem title="View" id="H8h-7b-M4v">
@@ -306,6 +309,11 @@
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="Window" systemMenu="window" id="Td7-aD-5lo">
                         <items>
+                            <menuItem title="Close Window" keyEquivalent="w" id="cic-ax-clw">
+                                <connections>
+                                    <action selector="performClose:" target="-1" id="cic-ax-wcl"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Minimize" keyEquivalent="m" id="OY7-WF-poV">
                                 <connections>
                                     <action selector="performMiniaturize:" target="-1" id="VwT-WD-YPe"/>

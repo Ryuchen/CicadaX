@@ -12,11 +12,15 @@ class DocumentText extends StatelessWidget {
     this.baseUrl,
     this.citationCount = 0,
     this.onCitation,
+    this.onSelection,
+    this.selectionFocus,
   });
   final String data;
   final String? baseUrl;
   final int citationCount;
   final ValueChanged<int>? onCitation;
+  final ValueChanged<String>? onSelection;
+  final FocusNode? selectionFocus;
   @override
   Widget build(BuildContext context) {
     final links = <({int start, int end, String label, VoidCallback open})>[];
@@ -47,7 +51,6 @@ class DocumentText extends StatelessWidget {
         ));
       }
     }
-    if (links.isEmpty) return SelectableText(data, style: prose);
     links.sort((a, b) => a.start.compareTo(b.start));
     final spans = <InlineSpan>[];
     var start = 0;
@@ -56,15 +59,36 @@ class DocumentText extends StatelessWidget {
       spans.add(TextSpan(text: data.substring(start, link.start)));
       spans.add(
         WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: TextButton(onPressed: link.open, child: Text(link.label)),
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: TextButton(
+            onPressed: link.open,
+            style: TextButton.styleFrom(
+              minimumSize: Size.zero,
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: context.desk.prose,
+              foregroundColor: context.desk.actionColor,
+            ),
+            child: Text(
+              link.label,
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+              ),
+            ),
+          ),
         ),
       );
       start = link.end;
     }
     spans.add(TextSpan(text: data.substring(start)));
     return SelectionArea(
-      child: Text.rich(TextSpan(style: prose, children: spans)),
+      focusNode: selectionFocus,
+      onSelectionChanged: onSelection == null
+          ? null
+          : (value) => onSelection!(value?.plainText ?? ''),
+      child: Text.rich(TextSpan(style: context.desk.prose, children: spans)),
     );
   }
 }

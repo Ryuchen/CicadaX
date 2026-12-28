@@ -2,12 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'backend/curriculum.dart';
+import 'backend/desktop_workspace.dart';
 import 'backend/model_api.dart';
 import 'backend/obsidian_vault.dart';
 import 'backend/vault_native.dart';
 import 'backend/vault_workspace.dart';
 import 'browser/document_navigation.dart';
+import 'browser/topic_history.dart';
 import 'settings_page.dart';
+import 'appearance.dart';
+import 'desk_sidebar.dart';
 import 'language.dart';
 
 import 'dart:io';
@@ -16,25 +20,31 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
+import 'course_note.dart';
 import 'reader.dart';
+import 'journal_editor.dart';
 import 'document_text.dart';
+import 'knowledge_graph.dart';
 import 'knowledge_map.dart';
 import 'topic_research_page.dart';
 import 'research_library.dart';
 import 'study_controller.dart';
 import 'learning_map.dart';
 import 'tutor_pane.dart';
+import 'desk_controls.dart';
 import 'visuals.dart';
 import 'workbench_app.dart';
+import 'study_hub.dart';
 
 export 'workbench_app.dart';
 
-const platform = MethodChannel('cicadax/workspace');
+const platform = DesktopWorkspace.channel;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    final path = await platform.invokeMethod<String>('storage');
+    final path = await DesktopWorkspace.storage();
+    await restoreAppearance();
     if (await File('$path/language').readAsString() == 'en') {
       language.value = const Locale('en');
     }
@@ -52,11 +62,12 @@ class Workspace extends StatefulWidget {
   State<Workspace> createState() => _WorkspaceState();
 }
 
-enum DeskView { reader, knowledge, map, notebook }
+enum DeskView { reader, knowledge, map, notebook, history }
 
 enum _VaultAction { open, reload, sync }
 
 class _WorkspaceState extends State<Workspace> {
+  bool checkingExit = false;
   late Future<void> ready;
   bool settingsOpen = false, needsVault = false;
   final canvas = GlobalKey<KnowledgeMapState>();
@@ -70,7 +81,9 @@ class _WorkspaceState extends State<Workspace> {
   String track = '', mapQuery = '';
   String? mapNode;
   DeskView view = DeskView.knowledge;
+  DeskSection? section;
   bool tutorVisible = true;
+  bool? sidebarCompact;
   Passage? tutorFocus;
   int composer = 0;
   bool get notebook => view == DeskView.notebook;
@@ -81,7 +94,25 @@ class _WorkspaceState extends State<Workspace> {
     super.initState();
     ready = load();
     platform.setMethodCallHandler((call) async {
-      if (call.method == 'openSettings') {
+      if (call.method == 'shouldQuit') return shouldQuit();
+      if (call.method == 'edit') {
+        final focus = FocusManager.instance.primaryFocus?.context;
+        final field = focus?.findAncestorWidgetOfExactType<EditableText>();
+        if (focus == null || field == null) return null;
+        const cause = SelectionChangedCause.keyboard;
+        final intent = switch (call.arguments) {
+          'selectAll:' => const SelectAllTextIntent(cause),
+          'copy:' => CopySelectionTextIntent.copy,
+          'cut:' => const CopySelectionTextIntent.cut(cause),
+          'paste:' || 'pasteAsPlainText:' => const PasteTextIntent(cause),
+          'undo:' => const UndoTextIntent(cause),
+          'redo:' => const RedoTextIntent(cause),
+          'delete:' when !field.controller.selection.isCollapsed =>
+            const DeleteCharacterIntent(forward: false),
+          _ => null,
+        };
+        if (intent != null) Actions.maybeInvoke(focus, intent);
+      } else if (call.method == 'openSettings') {
         if (_controller == null) {
           try {
             await ready;
@@ -91,20 +122,17 @@ class _WorkspaceState extends State<Workspace> {
         }
         if (mounted && _controller != null) await openSettings();
       }
+      return null;
     });
   }
 
   Future<void> load({bool choose = false, bool sync = false}) async {
-    final path = await platform.invokeMethod<String>('storage');
-    if (path == null) throw StateError('Application storage is unavailable');
-    final root = await platform.invokeMethod<String>(
-      choose ? 'chooseVault' : 'vaultPath',
-      choose
-          ? <String, String>{
-              'message': tr.vaultChooseFolderHint,
-              'prompt': tr.vaultChooseFolder,
-            }
-          : null,
+    final path = await DesktopWorkspace.storage();
+    final root = await DesktopWorkspace.vault(
+      path,
+      choose: choose,
+      message: tr.vaultChooseFolderHint,
+      prompt: tr.vaultChooseFolder,
     );
     needsVault = root == null;
     if (root == null) {
@@ -115,7 +143,10 @@ class _WorkspaceState extends State<Workspace> {
     final existing = _vault;
     final initial = existing == null || existing.files.root.path != root;
     final workspace = initial
-        ? VaultWorkspace(VaultFiles(Directory(root)), legacyApp: local)
+        ? VaultWorkspace(
+            VaultFiles(Directory(root)),
+            legacyApp: Platform.isMacOS ? local : null,
+          )
         : existing;
     await workspace.initialize();
     if (sync) await workspace.syncSources();
@@ -146,8 +177,14 @@ class _WorkspaceState extends State<Workspace> {
     if (initial) {
       _controller?.dispose();
       _controller = StudyController(nextStore, tutor);
+      section = nextStore.launchToday ? DeskSection.today : null;
+      view = DeskView.knowledge;
+      mapNode = null;
+      mapQuery = '';
+      tutorFocus = null;
     } else {
       session.storageError = null;
+      session.activeInquiry = nextStore.position?.question;
     }
     _vault = workspace;
     store = nextStore;
@@ -198,6 +235,11 @@ class _WorkspaceState extends State<Workspace> {
           .showSnackBar(SnackBar(content: Text(tr.pleaseWait)));
       return;
     }
+    if (choose &&
+        _controller?.tutorDrafts.isNotEmpty == true &&
+        !await discardEdits(context)) {
+      return;
+    }
     if (_controller?.storageError != null && !await preserveDraft()) return;
     if (mounted) setState(() => ready = load(choose: choose, sync: sync));
   }
@@ -205,11 +247,9 @@ class _WorkspaceState extends State<Workspace> {
   Future<bool> preserveDraft() async {
     final save = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => DeskDialog(
         title: Text(tr.vaultDraftTitle),
-        content: Text(
-          tr.vaultNativeRecoveryHint,
-        ),
+        content: Text(tr.vaultNativeRecoveryHint),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -226,7 +266,7 @@ class _WorkspaceState extends State<Workspace> {
     try {
       final time = DateTime.now().microsecondsSinceEpoch;
       await vault.files.writeText(
-        '.cicadax/recovery/macos-$time.json',
+        '.cicadax/recovery/${Platform.operatingSystem}-$time.json',
         jsonEncode(store.snapshot()),
       );
       return true;
@@ -247,11 +287,7 @@ class _WorkspaceState extends State<Workspace> {
         if (mounted) showVaultNotice(tr.vaultMissingNote);
         return;
       }
-      final opened = await platform.invokeMethod<bool>(
-        'openObsidian',
-        uri?.toString(),
-      );
-      if (opened == true) return;
+      if (await DesktopWorkspace.openNote(uri)) return;
     } on Exception {
       // A revoked bookmark can make the vault unavailable.
     }
@@ -267,22 +303,25 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void openConcept(String concept) => setState(() {
+    section = null;
     mapQuery = concept;
     mapNode = null;
     view = DeskView.knowledge;
   });
 
   void showCanvasTopic(String direction, String concept) => setState(() {
+    section = null;
     mapQuery = '';
     mapNode = 'track/$direction/$concept';
     view = DeskView.knowledge;
   });
 
-  Future<void> openCanvasTurn(Lesson target, int id) async {
-    await session.select(target.id, id);
+  Future<void> openCanvasTurn(KnowledgeNode node) async {
+    final target = node.lesson!;
+    await session.select(target.id, node.turn!);
     if (!mounted) return;
-    if (target.isResearch) {
-      await openKnowledge(target);
+    if (target.isResearch || node.focus != null) {
+      await openKnowledge(target, node.focus);
       return;
     }
     select(lessons.indexWhere((l) => l.id == target.id));
@@ -295,7 +334,7 @@ class _WorkspaceState extends State<Workspace> {
     String? week,
   ]) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      deskRoute(
         builder: (ctx) => TopicResearchPage(
           track: direction,
           topic: concept,
@@ -335,8 +374,43 @@ class _WorkspaceState extends State<Workspace> {
     session.engine.knowledge.rebuild();
     await persist();
     if (!mounted) return;
-    await openResearchDiscussion(context, session, study, evidence: focus);
+    await openResearchDiscussion(
+      context,
+      session,
+      study,
+      evidence: focus,
+      openResearch: () => navigateSection(DeskSection.research),
+    );
     if (mounted) setState(() {});
+  }
+
+  Future<bool> shouldQuit() async {
+    final active = _controller;
+    if (active == null) return true;
+    if (checkingExit) return false;
+    checkingExit = true;
+    try {
+      await active.store.settled;
+      if (!mounted || active != _controller) return false;
+      if (active.storageError != null && !await preserveDraft()) {
+        return false;
+      }
+      if (!mounted || active != _controller) return false;
+      final answering = active.workingLesson != null;
+      if (answering ||
+          active.drafts.isNotEmpty ||
+          active.tutorDrafts.isNotEmpty) {
+        final discard = await discardEdits(
+          context,
+          title: answering ? tr.quitAnswer : tr.quitDrafts,
+          action: tr.quitDiscard,
+        );
+        if (!discard) return false;
+      }
+      return true;
+    } finally {
+      checkingExit = false;
+    }
   }
 
   @override
@@ -356,13 +430,17 @@ class _WorkspaceState extends State<Workspace> {
         context: context,
         builder: (ctx) => Dialog(
           child: SizedBox(
-            width: 420,
+            width: 440,
             height: 600,
             child: Column(
               children: [
                 Align(
                   alignment: Alignment.centerRight,
-                  child: CloseButton(onPressed: () => Navigator.pop(ctx)),
+                  child: deskIconButton(
+                    tooltip: tr.close,
+                    icon: const CloseButtonIcon(),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
                 ),
                 Expanded(
                   child: TutorPane(
@@ -370,6 +448,10 @@ class _WorkspaceState extends State<Workspace> {
                     onSettings: openSettings,
                     lesson: lesson,
                     controller: session,
+                    openResearch: () {
+                      Navigator.pop(ctx);
+                      navigateSection(DeskSection.research);
+                    },
                     openMap: () {
                       Navigator.pop(ctx);
                       setState(() => view = DeskView.map);
@@ -388,7 +470,7 @@ class _WorkspaceState extends State<Workspace> {
     final id = lesson.id;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => DeskDialog(
         title: Text(tr.clearPrompt),
         content: Text(tr.clearDetail),
         actions: [
@@ -405,7 +487,8 @@ class _WorkspaceState extends State<Workspace> {
     );
     if (ok != true || !mounted || session.workingLesson == id) return;
     setState(() {
-      store.graphs.remove(id);
+      session.graph(id).clear();
+      session.tutorDrafts.removeWhere((key, _) => key.lesson == id);
       store.handoffs.removeWhere((_, request) => request.lesson == id);
     });
     await persist();
@@ -436,37 +519,25 @@ class _WorkspaceState extends State<Workspace> {
   void select(int i) {
     if (i < 0 || i >= lessons.length) return;
     setState(() {
+      section = null;
       index = i;
       tutorFocus = null;
       track = lesson.track;
       view = DeskView.reader;
-      store.lastLesson = lesson.id;
+      session.readLesson(lesson.id);
     });
     unawaited(persist());
   }
 
-  Future<void> note() async {
-    final id = lesson.id;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => _NoteEditor(initial: store.notes[id] ?? ''),
-    );
-    if (value == null || !mounted) return;
-    setState(() {
-      if (value.trim().isEmpty) {
-        store.notes.remove(id);
-      } else {
-        store.notes[id] = value.trim();
-      }
-    });
-    await persist();
-  }
+  Future<void> note([String? target]) =>
+      editCourseNote(context, session, target ?? lesson.id);
 
   Future<void> research() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      deskRoute(
         builder: (_) => ResearchLibrary(
           session,
+          openResearch: () => navigateSection(DeskSection.research),
           weeklySource: NativeVaultWeeks(vault),
           readExcerpt: (evidence) => vault.excerpt(
             week: evidence.report.week,
@@ -481,7 +552,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> openSettings() async {
-    if (settingsOpen) return;
+    if (settingsOpen || session.drafts.isNotEmpty) return;
     if (session.workingLesson != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(tr.pleaseWait)));
@@ -489,12 +560,9 @@ class _WorkspaceState extends State<Workspace> {
     }
     settingsOpen = true;
     try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) =>
-              SettingsPage(engine: session.engine, directory: store.directory),
-        ),
-      );
+      await Navigator.of(
+        context,
+      ).push<void>(deskRoute(builder: (_) => SettingsPage(session: session)));
     } finally {
       settingsOpen = false;
       if (mounted) {
@@ -504,161 +572,209 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Widget rail(double width) {
+  void navigateSection(DeskSection page) {
+    setState(() {
+      view = DeskView.knowledge;
+      mapQuery = '';
+      mapNode = null;
+      section = page;
+    });
+  }
+
+  void hubLocate(String id) {
+    final map = canvas.currentState;
+    if (id.isNotEmpty && (map == null || !map.graph.nodes.containsKey(id))) {
+      showVaultNotice(tr.hubOriginalRemoved);
+      return;
+    }
+    setState(() => section = null);
+    if (id.isNotEmpty) map!.locate(id, inspectTarget: true);
+  }
+
+  void hubTurn(String id, int number) {
+    final target = session.lessonFor(id);
+    final turn = store.graphs[id]?.turns[number];
+    if (target == null || turn == null) {
+      showVaultNotice(tr.claimRemoved);
+    } else if (lessons.contains(target)) {
+      select(lessons.indexOf(target));
+      inspectTurn(number);
+    } else {
+      unawaited(session.select(id, number));
+      showStudyTutor(
+        context,
+        session: session,
+        lesson: target,
+        focus: turn.evidence ?? turn.reply.passages.firstOrNull,
+        title: target.title,
+        node: turn.nodeId,
+        openMap: showHistory,
+        openResearch: () => navigateSection(DeskSection.research),
+        settings: openSettings,
+      );
+    }
+  }
+
+  void showHistory() => setState(() {
+    section = null;
+    view = DeskView.history;
+  });
+
+  void startChat() {
+    final general = session.lessonFor('wiki|workspace')!;
+    session.graph(general.id).cursor = null;
+    showStudyTutor(
+      context,
+      session: session,
+      lesson: general,
+      focus: null,
+      node: null,
+      title: tr.agentChat,
+      openMap: showHistory,
+      openResearch: () => navigateSection(DeskSection.research),
+      settings: openSettings,
+    );
+  }
+
+  Widget historyView() => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 816),
+      child: TopicHistory(
+        controller: session,
+        lookup: session.lessonFor,
+        activeLesson: store.lastLesson ?? '',
+        notebook: false,
+        onNotebook: (show) {
+          if (show) setState(() => view = DeskView.notebook);
+        },
+        onNew: startChat,
+        onResume: (l, t) => hubTurn(l.id, t.id),
+        onLocate: (l, t) {
+          final p = t.evidence ?? t.reply.passages.firstOrNull;
+          if (p != null) {
+            showEvidencePassage(context, p);
+          } else {
+            hubTurn(l.id, t.id);
+          }
+        },
+        onNote: note,
+      ),
+    ),
+  );
+
+  Widget rail(bool compact) {
     final completed = lessons
         .where((l) => store.completed.contains(l.id))
         .length;
-    final tracks = lessons.map((l) => l.track).toSet();
-    return Container(
-      width: width,
-      color: brandInk,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(17, 21, 8, 21),
-            child: Row(
-              children: [
-                const WingMark(),
-                const SizedBox(width: 9),
-                Text(
-                  tr.appName,
-                  style: const TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w600,
-                    color: brandRice,
-                    letterSpacing: -0.8,
+    return DeskSidebar(
+      compact: compact,
+      onToggle: () => setState(() => sidebarCompact = !compact),
+      onSettings: session.workingLesson != null ? null : openSettings,
+      footer: compact || lessons.isEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr.progress(completed, lessons.length),
+                    style: context.desk.caption,
                   ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              children: [
-                _RailAction(
-                  icon: Icons.hub_outlined,
-                  label: tr.knowledgeMap,
-                  active: view == DeskView.knowledge,
-                  onTap: () => openConcept(''),
-                ),
-                if (lessons.isNotEmpty)
-                  _RailAction(
-                    icon: Icons.menu_book_outlined,
-                    label: tr.courseReader,
-                    active: view == DeskView.reader,
-                    onTap: () => setState(() => view = DeskView.reader),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    value: completed / lessons.length,
+                    minHeight: 3,
+                    color: context.desk.readingColor,
                   ),
-                if (lessons.isNotEmpty)
-                  _RailAction(
-                    icon: Icons.account_tree_outlined,
-                    label: tr.learningMap,
-                    active: view == DeskView.map,
-                    onTap: () => setState(() => view = DeskView.map),
-                  ),
-                _RailAction(
-                  icon: Icons.edit_note,
-                  label: tr.notebook,
-                  active: notebook,
-                  onTap: () => setState(() => view = DeskView.notebook),
-                ),
-                if (view != DeskView.knowledge) ...[
-                  const Divider(color: mutedOnRice, height: 29),
-                  Padding(
-                    padding: EdgeInsets.only(left: 9, bottom: 7),
-                    child: Text(
-                      tr.syllabus,
-                      style: TextStyle(
-                        color: mutedOnPine,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  for (final t in tracks) ...[
-                    _RailAction(
-                      icon: track == t
-                          ? Icons.expand_more
-                          : Icons.chevron_right,
-                      label: t,
-                      active: false,
-                      onTap: () => setState(() => track = track == t ? '' : t),
-                    ),
-                    if (track == t)
-                      for (final (i, l) in lessons.indexed.where(
-                        (entry) => entry.$2.track == t,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: _RailAction(
-                            icon: store.completed.contains(l.id)
-                                ? Icons.check_circle_outline
-                                : Icons.circle_outlined,
-                            small: true,
-                            label: l.title,
-                            active: index == i && view == DeskView.reader,
-                            onTap: () => select(i),
-                          ),
-                        ),
-                  ],
                 ],
-              ],
+              ),
             ),
+      children: [
+        ...hubLinks(section, session, navigateSection),
+        DeskGroup(tr.hubShortcuts),
+        DeskLink(
+          icon: Icons.hub_outlined,
+          label: tr.canvasTitle,
+          active: section == null && view == DeskView.knowledge,
+          onTap: () => openConcept(''),
+        ),
+        if (lessons.isNotEmpty)
+          DeskLink(
+            icon: Icons.menu_book_outlined,
+            label: tr.courseReader,
+            active: view == DeskView.reader,
+            onTap: () => setState(() {
+              section = null;
+              view = DeskView.reader;
+            }),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr.progress(completed, lessons.length),
-                  style: const TextStyle(color: mutedOnPine, fontSize: 12),
-                ),
-                const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  value: lessons.isEmpty ? 0 : completed / lessons.length,
-                  minHeight: 3,
-                  color: brandCeladon,
-                  backgroundColor: mutedOnRice,
-                ),
-
-                TextButton.icon(
-                  icon: const Icon(
-                    Icons.settings_outlined,
-                    color: mutedOnPine,
-                    size: 17,
-                  ),
-                  onPressed: session.workingLesson != null
-                      ? null
-                      : openSettings,
-                  label: Text(
-                    tr.settings,
-                    style: const TextStyle(color: mutedOnPine),
-                  ),
-                ),
-                InkWell(
-                  onTap: research,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            tr.weeklyResearch,
-                            style: TextStyle(color: brandRice, fontSize: 13),
-                          ),
-                        ),
-                        Icon(Icons.chevron_right, color: mutedOnPine, size: 14),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+        DeskLink(
+          icon: Icons.newspaper_outlined,
+          label: tr.weeklyResearch,
+          onTap: research,
+        ),
+        DeskGroup(tr.personalGroup),
+        DeskLink(
+          icon: Icons.history,
+          label: tr.coachHistory,
+          active: view == DeskView.history,
+          onTap: showHistory,
+        ),
+        DeskLink(
+          icon: Icons.forum_outlined,
+          label: tr.agentChat,
+          onTap: startChat,
+        ),
+        if (lessons.isNotEmpty)
+          DeskLink(
+            icon: Icons.account_tree_outlined,
+            label: tr.learningMap,
+            active: view == DeskView.map,
+            onTap: () => setState(() {
+              section = null;
+              view = DeskView.map;
+            }),
+          ),
+        DeskLink(
+          icon: Icons.edit_note,
+          label: tr.notebook,
+          active: notebook,
+          onTap: () => setState(() {
+            section = null;
+            view = DeskView.notebook;
+          }),
+        ),
+        if (!compact &&
+            view != DeskView.knowledge &&
+            view != DeskView.history &&
+            lessons.isNotEmpty) ...[
+          DeskGroup(tr.syllabus),
+          for (final t in lessons.map((l) => l.track).toSet()) ...[
+            DeskLink(
+              icon: track == t ? Icons.expand_more : Icons.chevron_right,
+              label: t,
+              onTap: () => setState(() => track = track == t ? '' : t),
             ),
-          ),
+            if (track == t)
+              for (final (i, l) in lessons.indexed.where(
+                (entry) => entry.$2.track == t,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: DeskLink(
+                    icon: store.completed.contains(l.id)
+                        ? Icons.check_circle_outline
+                        : Icons.circle_outlined,
+                    small: true,
+                    label: l.title,
+                    active: index == i && view == DeskView.reader,
+                    onTap: () => select(i),
+                  ),
+                ),
+          ],
         ],
-      ),
+      ],
     );
   }
 
@@ -677,14 +793,18 @@ class _WorkspaceState extends State<Workspace> {
     return ListView(
       padding: const EdgeInsets.all(32),
       children: [
-        Text(tr.notebook, style: heading(38)),
-        const SizedBox(height: 12),
         if (entries.isEmpty && pins.isEmpty) ...[
-          Text(tr.emptyNotebook, style: prose),
-          const SizedBox(height: 15),
+          Icon(Icons.edit_note, size: 28, color: context.desk.muted),
+          const SizedBox(height: 12),
+          Text(
+            tr.emptyNotebook,
+            style: context.desk.help,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
           Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
+            alignment: Alignment.center,
+            child: OutlinedButton(
               onPressed: lessons.isEmpty
                   ? null
                   : () => setState(() => view = DeskView.reader),
@@ -694,13 +814,13 @@ class _WorkspaceState extends State<Workspace> {
         ],
         for (final (l, t) in pins) ...[
           const Divider(height: 28),
-          Text(l.title, style: const TextStyle(color: muted)),
-          Text(t.question, style: heading(22)),
+          Text(l.title, style: context.desk.help),
+          Text(t.question, style: context.desk.sectionTitle),
           const SizedBox(height: 8),
           if (t.reply.agent case final author?)
             Text(
               [author, if (t.reply.imported) tr.importedReply].join(' · '),
-              style: const TextStyle(color: muted),
+              style: context.desk.help,
             ),
           DocumentText(
             t.reply.text,
@@ -718,6 +838,7 @@ class _WorkspaceState extends State<Workspace> {
                       context,
                       session,
                       store.researchStudies[l.id]!,
+                      openResearch: () => navigateSection(DeskSection.research),
                     );
                     return;
                   }
@@ -736,15 +857,17 @@ class _WorkspaceState extends State<Workspace> {
         ],
         for (final l in entries) ...[
           const Divider(height: 28),
-          Text(l.title, style: heading(22)),
+          Text(l.title, style: context.desk.sectionTitle),
           const SizedBox(height: 8),
-          SelectableText(store.notes[l.id]!, style: prose),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => select(lessons.indexOf(l)),
-              child: Text(tr.openLesson),
-            ),
+          SelectableText(store.notes[l.id]!, style: context.desk.prose),
+          Wrap(
+            children: [
+              TextButton(onPressed: () => note(l.id), child: Text(tr.editNote)),
+              TextButton(
+                onPressed: () => select(lessons.indexOf(l)),
+                child: Text(tr.openLesson),
+              ),
+            ],
           ),
         ],
       ],
@@ -764,29 +887,65 @@ class _WorkspaceState extends State<Workspace> {
         }
         if (snap.hasError) {
           return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  needsVault
-                      ? tr.vaultChooseTitle
-                      : tr.courseUnavailable,
-                ),
-                if (snap.error case final VaultConflict conflict)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SelectableText(
-                      conflict.message,
-                      textAlign: TextAlign.center,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: SizedBox(
+                width: 420,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Image.asset(
+                          'assets/brand/cicada-badge.png',
+                          width: 26,
+                          height: 26,
+                        ),
+                        const SizedBox(width: 8),
+                        Text('CicadaX', style: context.desk.sectionTitle),
+                        const Spacer(),
+                        const AppearanceSwitch(),
+                      ],
                     ),
-                  ),
-                if (!needsVault)
-                  TextButton(onPressed: reloadVault, child: Text(tr.retry)),
-                FilledButton(
-                  onPressed: () => reloadVault(choose: true),
-                  child: Text(tr.vaultChooseFolder),
+                    const Divider(height: 40),
+                    Text(
+                      needsVault ? tr.vaultChooseTitle : tr.courseUnavailable,
+                      style: context.desk.pageTitle,
+                    ),
+                    const SizedBox(height: 8),
+                    if (needsVault)
+                      Text(tr.vaultChooseFolderHint, style: context.desk.help),
+                    if (snap.error case StudyFileIssue(file: final file?))
+                      SelectableText(
+                        '${tr.journalFile} $file',
+                        style: context.desk.help,
+                      )
+                    else if (snap.error case final VaultConflict conflict)
+                      SelectableText(
+                        conflict.message,
+                        style: context.desk.help.copyWith(
+                          color: context.desk.errorInk,
+                        ),
+                      ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (!needsVault)
+                          TextButton(
+                            onPressed: reloadVault,
+                            child: Text(tr.retry),
+                          ),
+                        FilledButton.icon(
+                          onPressed: () => reloadVault(choose: true),
+                          icon: const Icon(Icons.folder_open_outlined),
+                          label: Text(tr.vaultChooseFolder),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           );
         }
@@ -800,49 +959,44 @@ class _WorkspaceState extends State<Workspace> {
               final showTutor = wide && tutorVisible && lessonView;
               return Row(
                 children: [
-                  rail(box.maxWidth >= 1200 ? 219 : 184),
+                  rail(sidebarCompact ?? box.maxWidth < 920),
                   Expanded(
                     child: Column(
                       children: [
                         Container(
-                          height: 53,
-                          padding: const EdgeInsets.symmetric(horizontal: 19),
-                          decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: line)),
+                          height: 60,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: context.desk.line),
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(
-                                Icons.dashboard_outlined,
-                                size: 16,
-                                color: muted,
-                              ),
-                              const SizedBox(width: 9),
                               Expanded(
                                 child: Text(
-                                  notebook
-                                      ? tr.notebookPath
-                                      : view == DeskView.knowledge
-                                      ? tr.knowledgeMap
-                                      : view == DeskView.map
-                                      ? tr.mapPath
-                                      : tr.readerPath,
+                                  section?.label ??
+                                      switch (view) {
+                                        DeskView.knowledge => tr.canvasTitle,
+                                        DeskView.history => tr.coachHistory,
+                                        DeskView.notebook => tr.notebook,
+                                        DeskView.map => tr.learningMap,
+                                        DeskView.reader => tr.courseReader,
+                                      },
+                                  style: context.desk.pageTitle,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 13,
-                                  ),
                                 ),
                               ),
-                              IconButton(
+                              deskIconButton(
                                 tooltip:
-                                    view == DeskView.knowledge ||
+                                    section == null &&
+                                            view == DeskView.knowledge ||
                                         view == DeskView.reader
                                     ? tr.vaultOpenNote
                                     : tr.vaultOpen,
                                 icon: const Icon(Icons.open_in_new_outlined),
                                 onPressed: () => openObsidian(
-                                  view == DeskView.knowledge
+                                  section == null && view == DeskView.knowledge
                                       ? canvas.currentState?.selected
                                       : view == DeskView.reader
                                       ? 'lesson/${lesson.id}'
@@ -851,7 +1005,7 @@ class _WorkspaceState extends State<Workspace> {
                               ),
                               PopupMenuButton<_VaultAction>(
                                 tooltip: tr.vaultMenu,
-                                icon: const Icon(Icons.refresh),
+                                icon: const Icon(Icons.folder_open_outlined),
                                 onSelected: (action) => switch (action) {
                                   _VaultAction.open => openObsidian(),
                                   _VaultAction.reload => reloadVault(),
@@ -859,14 +1013,17 @@ class _WorkspaceState extends State<Workspace> {
                                 },
                                 itemBuilder: (_) => [
                                   PopupMenuItem(
+                                    height: 32,
                                     value: _VaultAction.open,
                                     child: Text(tr.vaultOpen),
                                   ),
                                   PopupMenuItem(
+                                    height: 32,
                                     value: _VaultAction.reload,
                                     child: Text(tr.vaultReload),
                                   ),
                                   PopupMenuItem(
+                                    height: 32,
                                     value: _VaultAction.sync,
                                     child: Text(tr.vaultSync),
                                   ),
@@ -903,22 +1060,72 @@ class _WorkspaceState extends State<Workspace> {
                               Expanded(
                                 child: notebook
                                     ? notebookView()
+                                    : view == DeskView.history
+                                    ? historyView()
                                     : view == DeskView.knowledge
-                                    ? KnowledgeMap(
-                                        key: canvas,
-                                        initialNode: mapNode,
-                                        store: store,
-                                        save: persist,
-                                        openTurn: openCanvasTurn,
-                                        initialQuery: mapQuery,
-                                        index: session.engine.knowledge,
-                                        open: openKnowledge,
-                                        busy: session.workingLesson != null,
-                                        openTopic: openTopic,
-                                        weeklySource: NativeVaultWeeks(vault),
-                                        documentSource: NativeVaultDocs(vault),
-                                        studyLibrary: vault.notes,
-                                        openInObsidian: openObsidian,
+                                    ? Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          ExcludeFocus(
+                                            excluding: section != null,
+                                            child: Offstage(
+                                              offstage: section != null,
+                                              child: KnowledgeMap(
+                                                key: canvas,
+                                                active: section == null,
+                                                onSourcesChanged: () {
+                                                  if (mounted &&
+                                                      section != null) {
+                                                    setState(() {});
+                                                  }
+                                                },
+                                                initialNode: mapNode,
+                                                store: store,
+                                                save: persist,
+                                                openTurn: openCanvasTurn,
+                                                recordClaim: (n) => recordNode(
+                                                  context,
+                                                  session,
+                                                  n,
+                                                  openSaved: () =>
+                                                      navigateSection(
+                                                        DeskSection.research,
+                                                      ),
+                                                ),
+                                                initialQuery: mapQuery,
+                                                index: session.engine.knowledge,
+                                                open: openKnowledge,
+                                                busy:
+                                                    session.workingLesson !=
+                                                    null,
+                                                openTopic: openTopic,
+                                                weeklySource: NativeVaultWeeks(
+                                                  vault,
+                                                ),
+                                                documentSource: NativeVaultDocs(
+                                                  vault,
+                                                ),
+                                                studyLibrary: vault.notes,
+                                                openInObsidian: openObsidian,
+                                              ),
+                                            ),
+                                          ),
+                                          if (section
+                                              case final selectedSection?)
+                                            StudyHub(
+                                              key: ObjectKey(session),
+                                              section: selectedSection,
+                                              session: session,
+                                              canvas: canvas,
+                                              navigate: navigateSection,
+                                              openLesson: (l) =>
+                                                  select(lessons.indexOf(l)),
+                                              locate: hubLocate,
+                                              openTurn: hubTurn,
+                                              openVault: openObsidian,
+                                              weekly: research,
+                                            ),
+                                        ],
                                       )
                                     : view == DeskView.map
                                     ? LearningMap(
@@ -933,6 +1140,10 @@ class _WorkspaceState extends State<Workspace> {
                                             : clearThreads,
                                       )
                                     : Reader(
+                                        session: session,
+                                        returnToInquiry: () => navigateSection(
+                                          DeskSection.research,
+                                        ),
                                         key: ValueKey(lesson.id),
                                         lesson: lesson,
                                         index: index,
@@ -962,15 +1173,23 @@ class _WorkspaceState extends State<Workspace> {
                                       ),
                               ),
                               if (showTutor) ...[
-                                const VerticalDivider(width: 1, color: line),
+                                VerticalDivider(
+                                  width: 1,
+                                  color: context.desk.line,
+                                ),
                                 SizedBox(
-                                  width: box.maxWidth >= 1200 ? 316 : 275,
+                                  width: (box.maxWidth - 800).clamp(
+                                    300.0,
+                                    440.0,
+                                  ),
                                   child: TutorPane(
                                     key: ValueKey((lesson.id, composer)),
                                     evidence: tutorFocus,
                                     onSettings: openSettings,
                                     lesson: lesson,
                                     controller: session,
+                                    openResearch: () =>
+                                        navigateSection(DeskSection.research),
                                     openMap: () =>
                                         setState(() => view = DeskView.map),
                                   ),
@@ -989,98 +1208,5 @@ class _WorkspaceState extends State<Workspace> {
         );
       },
     ),
-  );
-}
-
-class _RailAction extends StatelessWidget {
-  const _RailAction({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-    this.small = false,
-  });
-  final IconData icon;
-  final String label;
-  final bool active, small;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 2),
-    child: Material(
-      color: active ? selectedOnPine : Colors.transparent,
-      borderRadius: BorderRadius.circular(7),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(7),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 9,
-            vertical: small ? 8 : 10,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: small ? 12 : 17,
-                color: active ? brandWisteria : mutedOnPine,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? brandWisteria : brandRice,
-                    fontSize: small ? 12 : 13,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _NoteEditor extends StatefulWidget {
-  const _NoteEditor({required this.initial});
-  final String initial;
-  @override
-  State<_NoteEditor> createState() => _NoteEditorState();
-}
-
-class _NoteEditorState extends State<_NoteEditor> {
-  late final input = TextEditingController(text: widget.initial);
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr.lessonNote),
-    content: SizedBox(
-      width: 440,
-      child: TextField(
-        controller: input,
-        autofocus: true,
-        maxLines: 6,
-        maxLength: 4000,
-        decoration: InputDecoration(hintText: tr.noteHint),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr.cancel),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, input.text),
-        child: Text(tr.saveNote),
-      ),
-    ],
   );
 }

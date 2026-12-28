@@ -3,6 +3,7 @@ import 'language.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 
 import 'backend/workbench.dart';
 import 'visuals.dart';
@@ -64,9 +65,7 @@ class _LearningMapState extends State<LearningMap> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr.learningMap, style: heading(28)),
-              const SizedBox(height: 5),
-              Text(widget.lesson.title, style: const TextStyle(color: muted)),
+              Text(widget.lesson.title, style: context.desk.itemTitle),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -88,7 +87,7 @@ class _LearningMapState extends State<LearningMap> {
                             }),
                     ),
                   if (graph.turns.isNotEmpty)
-                    IconButton(
+                    deskIconButton(
                       tooltip: tr.restoreLayout,
                       icon: const Icon(Icons.center_focus_strong, size: 17),
                       onPressed: () {
@@ -100,7 +99,7 @@ class _LearningMapState extends State<LearningMap> {
                       },
                     ),
                   if (graph.turns.isNotEmpty)
-                    IconButton(
+                    deskIconButton(
                       tooltip: tr.clearLesson,
                       icon: const Icon(Icons.delete_outline, size: 17),
                       onPressed: widget.clear,
@@ -110,13 +109,13 @@ class _LearningMapState extends State<LearningMap> {
             ],
           ),
         ),
-        const Divider(height: 1, color: line),
+        Divider(height: 1, color: context.desk.line),
         Expanded(
           child: nodes.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(tr.emptyMap, style: prose),
+                    child: Text(tr.emptyMap, style: context.desk.prose),
                   ),
                 )
               : LayoutBuilder(
@@ -143,7 +142,12 @@ class _LearningMapState extends State<LearningMap> {
                             children: [
                               Positioned.fill(
                                 child: CustomPaint(
-                                  painter: _Connections(locations, nodes),
+                                  painter: _Connections(
+                                    locations,
+                                    nodes,
+                                    lineage,
+                                    context.desk,
+                                  ),
                                 ),
                               ),
                               for (final t in nodes)
@@ -154,21 +158,24 @@ class _LearningMapState extends State<LearningMap> {
                                   height: 82,
                                   child: Material(
                                     color: t.id == graph.cursor
-                                        ? selectedSurface
-                                        : frost,
+                                        ? context.desk.selectedSurface
+                                        : context.desk.frost,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       side: BorderSide(
-                                        color: t.id == graph.cursor
-                                            ? actionColor
-                                            : line,
+                                        color: lineage.contains(t.id)
+                                            ? context.desk.actionColor
+                                            : context.desk.line,
                                       ),
                                     ),
                                     child: InkWell(
                                       onTap: () => widget.open(t.id),
                                       borderRadius: BorderRadius.circular(8),
                                       child: Padding(
-                                        padding: const EdgeInsets.all(10),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
@@ -184,21 +191,23 @@ class _LearningMapState extends State<LearningMap> {
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: muted,
-                                                    ),
+                                                    style: context.desk.caption,
                                                   ),
                                                 ),
                                                 GestureDetector(
                                                   behavior:
                                                       HitTestBehavior.opaque,
                                                   onPanUpdate: (d) {
+                                                    final saved =
+                                                        graph.positions[t.id];
+                                                    final last = saved == null
+                                                        ? locations[t.id]!
+                                                        : Offset(
+                                                            saved.$1,
+                                                            saved.$2,
+                                                          );
                                                     final local =
-                                                        locations[t.id]! +
-                                                        d.delta /
-                                                            camera.value
-                                                                .getMaxScaleOnAxis();
+                                                        last + d.delta;
                                                     setState(
                                                       () =>
                                                           graph.positions[t
@@ -226,7 +235,8 @@ class _LearningMapState extends State<LearningMap> {
                                                       child: Icon(
                                                         Icons.drag_indicator,
                                                         size: 16,
-                                                        color: muted,
+                                                        color:
+                                                            context.desk.muted,
                                                       ),
                                                     ),
                                                   ),
@@ -236,19 +246,22 @@ class _LearningMapState extends State<LearningMap> {
                                                     Icons.bookmark,
                                                     size: 13,
                                                     color: t.id == graph.cursor
-                                                        ? actionColor
-                                                        : readingColor,
+                                                        ? context
+                                                              .desk
+                                                              .actionColor
+                                                        : context
+                                                              .desk
+                                                              .readingColor,
                                                   ),
                                               ],
                                             ),
-                                            const SizedBox(height: 5),
-                                            Text(
-                                              t.question,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: ink,
-                                                fontWeight: FontWeight.w600,
+                                            const SizedBox(height: 4),
+                                            Flexible(
+                                              child: Text(
+                                                t.question,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: context.desk.itemTitle,
                                               ),
                                             ),
                                           ],
@@ -271,15 +284,33 @@ class _LearningMapState extends State<LearningMap> {
 }
 
 class _Connections extends CustomPainter {
-  _Connections(this.positions, this.nodes);
+  _Connections(this.positions, this.nodes, this.lineage, this.colors);
+  final DeskColors colors;
+  final Set<int> lineage;
   final Map<int, Offset> positions;
   final List<StudyTurn> nodes;
   @override
   void paint(Canvas canvas, Size size) {
+    final dot = Paint()..color = colors.gridDot.withValues(alpha: .62);
+    final visible = canvas.getLocalClipBounds().intersect(Offset.zero & size);
+    for (
+      double x = (visible.left / 22).floor() * 22.0;
+      x < visible.right;
+      x += 22
+    ) {
+      for (
+        double y = (visible.top / 22).floor() * 22.0;
+        y < visible.bottom;
+        y += 22
+      ) {
+        canvas.drawCircle(Offset(x, y), .8, dot);
+      }
+    }
     final p = Paint()
-      ..color = graphLine
+      ..color = colors.graphLine
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.25;
     for (final node in nodes) {
       final a = positions[node.parent], b = positions[node.id]!;
       if (a == null) continue;
@@ -287,15 +318,41 @@ class _Connections extends CustomPainter {
           y = a.dy + 41,
           end = b.dy + 41,
           mid = (x + b.dx) / 2;
-      canvas.drawPath(
-        Path()
-          ..moveTo(x, y)
-          ..cubicTo(mid, y, mid, end, b.dx, end),
-        p,
-      );
+      final active = lineage.contains(node.id);
+      p
+        ..color = active ? colors.actionColor : colors.graphLine
+        ..strokeWidth = active ? 2 : 1.25;
+      final curve = Path()
+        ..moveTo(x, y)
+        ..cubicTo(mid, y, mid, end, b.dx, end);
+      if (active) {
+        canvas.drawPath(
+          curve,
+          Paint()
+            ..color = colors.actionColor.withValues(alpha: .13)
+            ..strokeWidth = 8
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      canvas.drawPath(curve, p);
+      final port = Paint()..color = p.color;
+      for (final point in [Offset(x, y), Offset(b.dx, end)]) {
+        canvas.drawCircle(point, 4, port);
+        canvas.drawCircle(point, 2, Paint()..color = colors.paper);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_Connections old) => true;
+  bool shouldRepaint(_Connections old) =>
+      colors != old.colors ||
+      !mapEquals(positions, old.positions) ||
+      !setEquals(lineage, old.lineage) ||
+      nodes.length != old.nodes.length ||
+      nodes.indexed.any(
+        (pair) =>
+            pair.$2.parent != old.nodes[pair.$1].parent ||
+            pair.$2.id != old.nodes[pair.$1].id,
+      );
 }

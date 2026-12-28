@@ -37,8 +37,10 @@ class KnowledgeNode {
     this.topic,
     this.week,
     this.turn,
+    this.sourceIndex,
     this.author,
     this.caseEvidence,
+    this.documentSha,
     this.clip,
   });
   factory KnowledgeNode.web(EvidenceStudy study, WebClip clip) {
@@ -60,8 +62,20 @@ class KnowledgeNode {
   final (String, String)? topic;
   final Lesson? lesson;
   final Passage? focus;
-  final int? turn;
+  final int? turn, sourceIndex;
+  String? get citationCaption => switch ((turn, sourceIndex)) {
+    (final id?, final index?) => [
+      '[S${index + 1}]',
+      tr.claimSnapshot,
+      tr.turn(id),
+      ?focus?.origin,
+    ].join(' · '),
+    _ => null,
+  };
   final String? author;
+  final String? documentSha;
+  String? get evidenceId =>
+      documentSha == null ? lesson?.id : 'wiki|docs|$documentSha|$id';
   final CaseEvidence? caseEvidence;
   final WebClip? clip;
   final children = <String>{};
@@ -197,6 +211,7 @@ class KnowledgeGraph {
           NodeKind.lesson,
           url: doc.url,
           body: doc.text,
+          documentSha: doc.sha,
         ),
       );
       for (final s in doc.sections) {
@@ -432,6 +447,7 @@ class KnowledgeGraph {
           NodeKind.lesson,
           url: doc.url,
           body: doc.text,
+          documentSha: doc.sha,
         ),
       );
       _managedNotes['Library/$path'] = id;
@@ -508,7 +524,9 @@ class KnowledgeGraph {
     for (final turn in store.graphs[l.id]?.turns.values ?? <StudyTurn>[]) {
       final id = '$parent/turn/${turn.id}';
       put(
-        turn.parent == null ? parent : '$parent/turn/${turn.parent}',
+        nodes.containsKey('$parent/turn/${turn.parent}')
+            ? '$parent/turn/${turn.parent}'
+            : parent,
         KnowledgeNode(
           id,
           turn.question,
@@ -540,9 +558,11 @@ class KnowledgeGraph {
             '$id/source/$i',
             p.title,
             NodeKind.passage,
+            turn: turn.id,
+            sourceIndex: i,
             body: p.text,
             url: p.url,
-            focus: p,
+            focus: turn.selectedExcerpt(p) ?? p,
             lesson: l,
           ),
         );
@@ -785,7 +805,16 @@ class KnowledgeGraph {
         return n.id;
       }
     }
-    return null;
+    return nodes.values
+        .where(
+          (n) =>
+              n.lesson?.id == lesson.id &&
+              n.focus?.title == p.title &&
+              n.focus?.url == p.url &&
+              n.focus?.text.contains(p.text) == true,
+        )
+        .singleOrNull
+        ?.id;
   }
 
   List<String> path(String target) {

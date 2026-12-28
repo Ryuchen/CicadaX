@@ -180,7 +180,9 @@ class VaultNotes implements SearchableStudyLibrary {
       await for (final entry in Directory(
         base,
       ).list(recursive: true, followLinks: false)) {
-        final relative = entry.path.substring(base.length + 1);
+        final relative = entry.path
+            .substring(base.length + 1)
+            .replaceAll(Platform.pathSeparator, '/');
         if (entry is! File ||
             !_safeMarkdownPath(relative) ||
             await entry.resolveSymbolicLinks() != entry.path) {

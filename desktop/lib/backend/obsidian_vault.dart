@@ -4,11 +4,16 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
-class VaultConflict implements Exception {
+import 'study_vault.dart';
+
+class VaultConflict implements Exception, StudyFileIssue {
   const VaultConflict([
     this.message = 'The vault changed. Reload before saving.',
+    this.file,
   ]);
   final String message;
+  @override
+  final String? file;
   @override
   String toString() => message;
 }
@@ -90,6 +95,20 @@ class VaultFiles {
 
   List<String> _parts(String relative) {
     final parts = relative.split('/');
+    if (Platform.isWindows &&
+        parts.any(
+          (part) =>
+              part.contains(':') ||
+              part.endsWith('.') ||
+              part.endsWith(' ') ||
+              {'.obsidian', '.git'}.contains(part.toLowerCase()) ||
+              RegExp(
+                r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)',
+                caseSensitive: false,
+              ).hasMatch(part),
+        )) {
+      throw const FormatException('Invalid Windows vault path');
+    }
     if (relative.contains(RegExp(r'[\\\x00-\x1f]')) ||
         parts.any((p) => p.isEmpty || p == '.' || p == '..') ||
         parts.any((p) => p == '.obsidian' || p == '.git') ||
@@ -107,7 +126,7 @@ class VaultFiles {
       throw const FileSystemException('The vault folder is unavailable');
     }
     for (var i = 0; i < parts.length; i++) {
-      current = '$current/${parts[i]}';
+      current = '$current${Platform.pathSeparator}${parts[i]}';
       final type = await FileSystemEntity.type(current, followLinks: false);
       if (type == FileSystemEntityType.link) {
         throw const FileSystemException(
@@ -132,12 +151,20 @@ class VaultFiles {
     return file.readAsString();
   }
 
-  Future<void> writeText(String relative, String text) async {
+  Future<void> writeText(
+    String relative,
+    String text, {
+    ({String? text})? expected,
+  }) async {
     final file = File(await _target(relative, parents: true));
     final tmp = await file.parent.createTemp('.cicadax-write-');
     try {
       final staged = File('${tmp.path}/note');
       await staged.writeAsString(text, flush: true);
+      // External editors do not hold our lock. Recheck after flushing the staging file.
+      if (expected != null && await readText(relative) != expected.text) {
+        throw VaultConflict('Learner note changed: $relative', relative);
+      }
       await staged.rename(file.path);
     } finally {
       if (await tmp.exists()) await tmp.delete(recursive: true);
@@ -168,13 +195,16 @@ class VaultFiles {
     return found..sort();
   }
 
-  Future<void> trash(String relative) async {
+  Future<void> trash(String relative, {String? expected}) async {
     final file = File(await _target(relative));
     if (!await file.exists()) return;
     final dest = await _target(
       '.trash/CicadaX-${DateTime.now().microsecondsSinceEpoch}/$relative',
       parents: true,
     );
+    if (expected != null && await readText(relative) != expected) {
+      throw VaultConflict('Learner note changed: $relative', relative);
+    }
     await file.rename(dest);
   }
 

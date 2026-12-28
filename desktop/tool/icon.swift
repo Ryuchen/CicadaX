@@ -20,7 +20,7 @@ func svg(_ path: String) -> NSImage {
 let mark = svg("brand/mark.svg")
 let badge = svg("web/favicon.svg")
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
-let celadon = CGColor(srgbRed: 168 / 255, green: 223 / 255, blue: 195 / 255, alpha: 1)
+let app = svg("../docs/brand/cicadax-mark.svg")
 
 func render(_ size: Int, draw: (CGContext, CGRect) -> Void) -> CGImage {
     let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
@@ -46,38 +46,39 @@ func save(_ images: [CGImage], as format: UTType, to file: URL) throws {
     guard CGImageDestinationFinalize(output) else { fatalError("Cannot write \(file.path)") }
 }
 
-for size in [16, 32, 64, 128, 256, 512, 1024] {
-    let icon = render(size) { context, bounds in
-        let inset = (bounds.width * 0.075).rounded()
-        let tile = bounds.insetBy(dx: inset, dy: inset)
-        if size <= 32 {
-            badge.draw(in: tile)
-        } else {
-            let radius = tile.width * 7 / 32
-            context.setFillColor(celadon)
-            context.addPath(CGPath(roundedRect: tile, cornerWidth: radius, cornerHeight: radius,
-                                   transform: nil))
-            context.fillPath()
-            mark.draw(in: tile)
+// ICO permits embedded PNG frames. A zero width/height byte denotes 256 px.
+func ico(_ sizes: [Int]) -> Data {
+    var header = Data([0, 0, 1, 0, UInt8(sizes.count), 0])
+    var payload = Data()
+    for size in sizes {
+        let image = render(size) { _, bounds in (size < 32 ? badge : app).draw(in: bounds) }
+        let frame = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(frame, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        precondition(CGImageDestinationFinalize(destination))
+        let side = UInt8(truncatingIfNeeded: size)
+        header.append(contentsOf: [side, side, 0, 0, 1, 0, 32, 0])
+        for value in [frame.length, 6 + 16 * sizes.count + payload.count] {
+            withUnsafeBytes(of: UInt32(value).littleEndian) { header.append(contentsOf: $0) }
         }
+        payload.append(frame as Data)
     }
+    return header + payload
+}
+
+for size in [16, 32, 64, 128, 256, 512, 1024] {
+    let icon = render(size) { _, bounds in (size < 32 ? badge : app).draw(in: bounds) }
     try save([icon], as: .png, to: catalog.appendingPathComponent("app_icon_\(size).png"))
 }
 
 if args.isEmpty {
-    let brand = desktop.appendingPathComponent("brand", isDirectory: true)
-    for name in ["mark", "lockup-zh", "lockup-en"] {
-        let source = try String(contentsOf: brand.appendingPathComponent("\(name).svg"), encoding: .utf8)
-        let ink = "fill=\"#13251F\""
-        guard source.contains(ink) else { fatalError("Missing ink fill in \(name).svg") }
-        let reversed = source.replacingOccurrences(of: ink, with: "fill=\"#A8DFC3\"")
-        try reversed.write(to: brand.appendingPathComponent("\(name)-on-dark.svg"),
-                           atomically: true, encoding: .utf8)
-    }
-    for (name, image, size) in [("cicada-mark", mark, 256), ("cicada-badge", badge, 112)] {
+    for (name, image, size) in [("cicada-mark", mark, 256), ("cicada-badge", badge, 112),
+                                ("cicada-app", app, 256)] {
         let bitmap = render(size) { _, bounds in image.draw(in: bounds) }
         try save([bitmap], as: .png, to: desktop.appendingPathComponent("assets/brand/\(name).png"))
     }
+    try ico([16, 24, 32, 48, 64, 128, 256]).write(
+        to: desktop.appendingPathComponent("windows/runner/resources/app_icon.ico"), options: .atomic)
     let frames = [16, 32, 48].map { size in render(size) { _, bounds in badge.draw(in: bounds) } }
     try save(frames, as: .ico, to: desktop.appendingPathComponent("web/favicon.ico"))
 }

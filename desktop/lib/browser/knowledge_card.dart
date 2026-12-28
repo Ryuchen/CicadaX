@@ -46,13 +46,13 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
   }
 
   Widget field(String label, String value) => Padding(
-    padding: const EdgeInsets.only(top: 14),
+    padding: const EdgeInsets.only(top: 16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: muted, fontSize: 12)),
-        const SizedBox(height: 3),
-        SelectableText(value, style: const TextStyle(color: ink)),
+        Text(label, style: context.desk.label),
+        const SizedBox(height: 8),
+        SelectableText(value, style: context.desk.value),
       ],
     ),
   );
@@ -63,13 +63,12 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
       if (record.source == RecordSource.localMarkdown)
         DocumentText('## ${record.node.label}', baseUrl: record.url)
       else
-        SelectableText(record.node.label, style: readingHeading(22)),
+        SelectableText(record.node.label, style: context.desk.sectionTitle),
       const SizedBox(height: 8),
       Text(
         '${tr.cardOrigin(record.source.name)} · ${tr.cardKind(record.node.kind.name)}',
-        style: const TextStyle(
-          color: readingColor,
-          fontWeight: FontWeight.w600,
+        style: context.desk.itemTitle.copyWith(
+          color: context.desk.readingColor,
         ),
       ),
       if (record.url case final url?)
@@ -100,11 +99,11 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
       if (record.topic case final topic?) field(tr.cardTopic, topic.$2),
       field(tr.cardPath, record.lineage.map((n) => n.label).join(' › ')),
       const SizedBox(height: 18),
-      const Divider(height: 1, color: line),
+      Divider(height: 1, color: context.desk.line),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        title: Text(tr.sourceIdentifiers, style: const TextStyle(color: muted)),
+        title: Text(tr.sourceIdentifiers, style: context.desk.itemTitle),
         children: [
           if (record.revision case final sha?)
             field(
@@ -122,7 +121,7 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
 
   Widget empty(String text) => Padding(
     padding: const EdgeInsets.all(18),
-    child: Text(text, style: const TextStyle(color: muted)),
+    child: Text(text, style: context.desk.help),
   );
 
   Widget related() {
@@ -137,7 +136,11 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
         return ListTile(
           title: Text(item.title),
           subtitle: Text(tr.cardRelation(item.relation.name)),
-          trailing: const Icon(Icons.my_location, size: 16, color: actionColor),
+          trailing: Icon(
+            Icons.my_location,
+            size: 16,
+            color: context.desk.actionColor,
+          ),
           onTap: () => widget.onLocate(item.id),
         );
       },
@@ -155,8 +158,8 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
         final e = items[i];
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: paper,
-            border: Border.all(color: line),
+            color: context.desk.paper,
+            border: Border.all(color: context.desk.line),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Padding(
@@ -166,14 +169,13 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
               children: [
                 Text(
                   e.passage.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: readingColor,
+                  style: context.desk.itemTitle.copyWith(
+                    color: context.desk.readingColor,
                   ),
                 ),
                 const SizedBox(height: 8),
                 if (e.node.isWebEvidence)
-                  SelectableText(e.passage.text, style: prose)
+                  SelectableText(e.passage.text, style: context.desk.prose)
                 else
                   DocumentText(e.passage.text, baseUrl: e.passage.url),
                 const Divider(height: 20),
@@ -206,13 +208,41 @@ class _KnowledgeCardState extends State<KnowledgeCard> {
     length: 3,
     child: Column(
       children: [
-        TabBar(
-          labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-          tabs: [
-            Tab(text: tr.cardSource),
-            Tab(text: tr.cardRelated),
-            Tab(text: tr.cardEvidence),
-          ],
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: context.desk.frost,
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: TabBar(
+            indicator: BoxDecoration(
+              color: context.desk.tab,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            indicatorSize: TabBarIndicatorSize.tab,
+            dividerHeight: 0,
+            labelColor: context.desk.ink,
+            unselectedLabelColor: context.desk.secondary,
+            labelStyle: context.desk.label,
+            unselectedLabelStyle: context.desk.label,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+            tabs: [
+              for (final text in [
+                tr.cardSource,
+                tr.cardRelated,
+                tr.cardEvidence,
+              ])
+                Tab(
+                  height: 26,
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ),
         ),
         Expanded(
           child: TabBarView(

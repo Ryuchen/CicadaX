@@ -18,6 +18,7 @@ TextSpan searchHighlight(
         style: TextStyle(
           color: accent,
           backgroundColor: accent.withValues(alpha: .12),
+          fontFamily: 'MiSans-Semibold',
           fontWeight: FontWeight.w600,
         ),
       ),

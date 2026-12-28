@@ -8,6 +8,7 @@ import '../tutor_pane.dart' show showEvidencePassage;
 import '../document_text.dart';
 import '../knowledge_graph.dart';
 import '../language.dart';
+import '../desk_controls.dart';
 import '../visuals.dart';
 
 class StudyCoach extends StatefulWidget {
@@ -202,23 +203,19 @@ class _StudyCoachState extends State<StudyCoach> {
     _ => tr.coachEvidencePrompt,
   };
 
-  static const _text = TextStyle(color: ink, fontSize: 13, height: 1.5);
-  static const _caption = TextStyle(color: muted, fontSize: 12, height: 1.35);
-  static const _label = TextStyle(
-    color: readingColor,
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-    height: 1.35,
-  );
+  TextStyle get _text => context.desk.prose;
+  TextStyle get _caption => context.desk.help;
+  TextStyle get _label =>
+      context.desk.label.copyWith(color: context.desk.readingColor);
 
   Widget surface(
     Widget child, {
     EdgeInsets padding = const EdgeInsets.all(12),
   }) => Material(
-    color: frost,
+    color: context.desk.frost,
     shape: RoundedRectangleBorder(
-      side: const BorderSide(color: line),
-      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: context.desk.line),
+      borderRadius: BorderRadius.circular(8),
     ),
     clipBehavior: Clip.antiAlias,
     child: Padding(padding: padding, child: child),
@@ -269,7 +266,7 @@ class _StudyCoachState extends State<StudyCoach> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: readingHeading(13)),
+            Text(title, style: context.desk.label),
             const SizedBox(height: 4),
             original,
             ?paging,
@@ -285,13 +282,17 @@ class _StudyCoachState extends State<StudyCoach> {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         shape: const Border(),
         collapsedShape: const Border(),
-        leading: const Icon(Icons.format_quote, size: 17, color: readingColor),
-        title: Text(tr.coachKeyEvidence, style: readingHeading(13)),
+        leading: Icon(
+          Icons.format_quote,
+          size: 17,
+          color: context.desk.readingColor,
+        ),
+        title: Text(tr.coachKeyEvidence, style: context.desk.label),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ?paging,
           if (title != tr.coachKeyEvidence) ...[
-            Text(title, style: readingHeading(13)),
+            Text(title, style: context.desk.label),
             const SizedBox(height: 4),
           ],
           Align(alignment: AlignmentDirectional.centerStart, child: original),
@@ -321,9 +322,13 @@ class _StudyCoachState extends State<StudyCoach> {
         child: OutlinedButton(
           style: OutlinedButton.styleFrom(
             alignment: AlignmentDirectional.centerStart,
-            backgroundColor: selected ? selectedSurface : Colors.transparent,
-            foregroundColor: ink,
-            side: BorderSide(color: selected ? actionColor : line),
+            backgroundColor: selected
+                ? context.desk.selectedSurface
+                : Colors.transparent,
+            foregroundColor: context.desk.ink,
+            side: BorderSide(
+              color: selected ? context.desk.actionColor : context.desk.line,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(11),
@@ -337,7 +342,7 @@ class _StudyCoachState extends State<StudyCoach> {
             children: [
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? actionColor : muted,
+                color: selected ? context.desk.actionColor : context.desk.muted,
                 size: 17,
               ),
               const SizedBox(width: 8),
@@ -351,20 +356,18 @@ class _StudyCoachState extends State<StudyCoach> {
 
   Widget exerciseField(TextEditingController controller, String title) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: TextField(
-          controller: controller,
-          minLines: 2,
-          maxLines: 4,
-          maxLength: 1200,
-          style: _text,
-          decoration: InputDecoration(
-            labelText: title,
-            alignLabelWithHint: true,
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            counterText: '',
+        padding: const EdgeInsets.only(bottom: 16),
+        child: DeskField(
+          title,
+          child: TextField(
+            controller: controller,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: 1200,
+            style: _text,
+            decoration: const InputDecoration(counterText: ''),
+            onChanged: (_) => change(() => checked = false),
           ),
-          onChanged: (_) => change(() => checked = false),
         ),
       );
 
@@ -376,7 +379,7 @@ class _StudyCoachState extends State<StudyCoach> {
     return [
       Text(tr.coachCaseQuestion, style: _label),
       const SizedBox(height: 4),
-      Text(course?.question ?? readPrompt, style: readingHeading(15)),
+      Text(course?.question ?? readPrompt, style: context.desk.itemTitle),
       const SizedBox(height: 12),
       if (course != null) ...[
         if (course.scenario.isNotEmpty) ...[
@@ -522,7 +525,7 @@ class _StudyCoachState extends State<StudyCoach> {
               const SizedBox(height: 4),
               SelectableText(claim.text, style: _text),
               const SizedBox(height: 8),
-              const Divider(height: 1, color: line),
+              Divider(height: 1, color: context.desk.line),
               const SizedBox(height: 8),
               Text(tr.coachMyQuote, style: _caption),
               const SizedBox(height: 4),
@@ -554,10 +557,10 @@ class _StudyCoachState extends State<StudyCoach> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             dense: true,
             title: Text(tr.coachCourse, style: _caption),
-            subtitle: Text(title, style: readingHeading(13)),
-            trailing: const Icon(
+            subtitle: Text(title, style: context.desk.label),
+            trailing: Icon(
               Icons.arrow_forward,
-              color: actionColor,
+              color: context.desk.actionColor,
               size: 16,
             ),
             onTap: widget.onNext,
@@ -577,7 +580,7 @@ class _StudyCoachState extends State<StudyCoach> {
       children: [
         for (final (index, name) in names.indexed) ...[
           if (index > 0)
-            const Icon(Icons.chevron_right, size: 12, color: muted),
+            Icon(Icons.chevron_right, size: 12, color: context.desk.muted),
           Semantics(
             selected: index == step.index,
             child: Text(name, style: index == step.index ? _label : _caption),
@@ -626,7 +629,7 @@ class _StudyCoachState extends State<StudyCoach> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 3),
-                  Text(widget.title, style: readingHeading(19)),
+                  Text(widget.title, style: context.desk.pageTitle),
                   const SizedBox(height: 9),
                   steps(),
                   const SizedBox(height: 12),
@@ -646,9 +649,9 @@ class _StudyCoachState extends State<StudyCoach> {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 7),
-                decoration: const BoxDecoration(
-                  color: paper,
-                  border: Border(top: BorderSide(color: line)),
+                decoration: BoxDecoration(
+                  color: context.desk.paper,
+                  border: Border(top: BorderSide(color: context.desk.line)),
                 ),
                 child: pinnedAction,
               ),

@@ -236,12 +236,17 @@ class KnowledgeIndex {
     final seen = <String>{};
     void add(Passage p) {
       if (result.length >= 2 || !seen.add(p.text)) return;
+      final origin =
+          p.origin ??
+          (lesson.id.startsWith('wiki|inquiry|')
+              ? tr.claimEvidence
+              : lesson.title);
       result.add(
         Passage(
           String.fromCharCodes(p.title.runes.take(200)),
           String.fromCharCodes(p.text.runes.take(2000)),
           p.url,
-          String.fromCharCodes((p.origin ?? lesson.title).runes.take(200)),
+          String.fromCharCodes(origin.runes.take(200)),
         ),
       );
     }
@@ -274,6 +279,7 @@ class KnowledgeIndex {
     }
     final query = focus == null ? question : '$question ${focus.title}';
     for (final hit in search(query, current: lesson.id)) {
+      if (selectedOnly && hit.lesson.id != lesson.id) continue;
       add(hit.passage);
       if (result.length == 2) break;
     }
@@ -286,6 +292,15 @@ class KnowledgeIndex {
         !_caseId.hasMatch(question) &&
         followUp.hasMatch(question)) {
       for (final p in history.last.reply.passages) {
+        if (selectedOnly &&
+            !lesson.sections.any(
+              (s) =>
+                  s.title == p.title &&
+                  s.url == p.url &&
+                  s.text.contains(p.text),
+            )) {
+          continue;
+        }
         add(p);
       }
     }
