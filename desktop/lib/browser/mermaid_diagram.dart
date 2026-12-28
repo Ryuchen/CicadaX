@@ -32,7 +32,7 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
     final invalid = failed || widget.source.length > 50000;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: line),
+        border: Border.all(color: context.desk.line),
         borderRadius: BorderRadius.circular(12),
       ),
       child: ClipRRect(
@@ -42,7 +42,7 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
           children: [
             if (!invalid && !showSource)
               ColoredBox(
-                color: diagramSurface,
+                color: context.desk.diagramSurface,
                 child: LayoutBuilder(
                   builder: (_, box) => SizedBox(
                     height: (box.maxWidth / ratio).clamp(90, 740).toDouble(),
@@ -76,9 +76,9 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
               _DiagramSource(source: widget.source, failed: invalid),
             if (!invalid)
               DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: frost,
-                  border: Border(top: BorderSide(color: line)),
+                decoration: BoxDecoration(
+                  color: context.desk.frost,
+                  border: Border(top: BorderSide(color: context.desk.line)),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -121,7 +121,7 @@ class _DiagramSource extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: frost,
+    color: context.desk.frost,
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -132,15 +132,7 @@ class _DiagramSource extends StatelessWidget {
             DeskNotice(tr.diagramUnavailable, tone: NoticeTone.error),
             const SizedBox(height: 12),
           ],
-          SelectableText(
-            source,
-            style: const TextStyle(
-              color: ink,
-              fontFamily: 'monospace',
-              fontSize: 13,
-              height: 1.55,
-            ),
-          ),
+          SelectableText(source, style: context.desk.code),
         ],
       ),
     ),
@@ -176,7 +168,7 @@ class _DiagramFrameState extends State<_DiagramFrame> {
   Timer? timeout;
   StreamSubscription<web.MessageEvent>? messages;
 
-  void attach(Object element) {
+  void attach(Object element, bool dark) {
     final frame = element as web.HTMLIFrameElement;
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -217,7 +209,7 @@ class _DiagramFrameState extends State<_DiagramFrame> {
       if (mounted) widget.onResult(null);
     });
     frame.src =
-        "${Uri.base.resolve('diagram.html')}#${Uri.encodeComponent(widget.source)}";
+        "${Uri.base.resolve('diagram.html?theme=${dark ? 'dark' : 'light'}')}#${Uri.encodeComponent(widget.source)}";
   }
 
   @override
@@ -230,8 +222,9 @@ class _DiagramFrameState extends State<_DiagramFrame> {
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: HtmlElementView.fromTagName(
+      key: ValueKey(context.desk.isDark),
       tagName: 'iframe',
-      onElementCreated: attach,
+      onElementCreated: (element) => attach(element, context.desk.isDark),
     ),
   );
 }
@@ -282,8 +275,8 @@ class _DiagramViewerState extends State<_DiagramViewer> {
 
   Widget zoomTools() => DecoratedBox(
     decoration: BoxDecoration(
-      color: frost,
-      border: Border.all(color: line),
+      color: context.desk.frost,
+      border: Border.all(color: context.desk.line),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Row(
@@ -293,17 +286,16 @@ class _DiagramViewerState extends State<_DiagramViewer> {
           onPressed: () => zoom(.8),
           icon: const Icon(Icons.remove),
         ),
-        SizedBox(
-          width: 44,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48),
           child: ValueListenableBuilder(
             valueListenable: camera,
             builder: (_, matrix, _) => Text(
               '${(matrix.getMaxScaleOnAxis() * 100).round()}%',
+              softWrap: false,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: muted,
-                fontSize: 12,
-                fontFeatures: [FontFeature.tabularFigures()],
+              style: context.desk.caption.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -319,27 +311,23 @@ class _DiagramViewerState extends State<_DiagramViewer> {
 
   @override
   Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: diagramSurface,
+    backgroundColor: context.desk.diagramSurface,
     child: SafeArea(
       child: Column(
         children: [
           Material(
-            color: paper,
+            color: context.desk.paper,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
               child: IconTheme(
-                data: const IconThemeData(color: ink, size: 19),
+                data: IconThemeData(color: context.desk.ink, size: 19),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Mermaid',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: context.desk.itemTitle,
                       ),
                     ),
                     if (!failed) ...[
@@ -362,7 +350,7 @@ class _DiagramViewerState extends State<_DiagramViewer> {
               ),
             ),
           ),
-          const Divider(height: 1, color: line),
+          Divider(height: 1, color: context.desk.line),
           Expanded(
             child: failed
                 ? SingleChildScrollView(

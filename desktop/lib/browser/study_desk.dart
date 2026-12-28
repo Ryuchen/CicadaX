@@ -14,8 +14,6 @@ class StudyDesk extends StatelessWidget {
     required this.clips,
     required this.locate,
     required this.research,
-    required this.vaultName,
-    required this.vaultMenu,
   });
   final List<Lesson> courses;
   final Set<String> completed;
@@ -23,8 +21,6 @@ class StudyDesk extends StatelessWidget {
   final List<({String id, String title, String host})> clips;
   final ValueChanged<String> locate;
   final VoidCallback research;
-  final String vaultName;
-  final Widget vaultMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -38,56 +34,40 @@ class StudyDesk extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
       children: [
-        ListTile(
-          dense: true,
-          contentPadding: const EdgeInsets.only(left: 2),
-          leading: const Icon(
-            Icons.folder_special_outlined,
-            color: readingColor,
-          ),
-          title: Text(vaultName, style: readingHeading(14)),
-          trailing: vaultMenu,
-        ),
-        const SizedBox(height: 8),
         if (next != null)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: frost,
-              border: Border.all(color: line),
-              borderRadius: BorderRadius.circular(18),
+              color: context.desk.frost,
+              border: Border.all(color: context.desk.line),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.menu_book_outlined,
                       size: 16,
-                      color: readingColor,
+                      color: context.desk.readingColor,
                     ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         tr.deskCourse,
-                        style: const TextStyle(
-                          color: readingColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        style: context.desk.label.copyWith(
+                          color: context.desk.readingColor,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(next.title, style: readingHeading(24)),
-                const SizedBox(height: 3),
-                Text(
-                  next.track,
-                  style: const TextStyle(color: muted, fontSize: 13),
-                ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 8),
+                Text(next.title, style: context.desk.pageTitle),
+                const SizedBox(height: 4),
+                Text(next.track, style: context.desk.help),
+                const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
@@ -96,14 +76,14 @@ class StudyDesk extends StatelessWidget {
                         children: [
                           Text(
                             tr.progress(done, courses.length),
-                            style: const TextStyle(color: muted, fontSize: 12),
+                            style: context.desk.caption,
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           LinearProgressIndicator(
                             value: done / courses.length,
                             minHeight: 3,
-                            color: readingColor,
-                            backgroundColor: line,
+                            color: context.desk.readingColor,
+                            backgroundColor: context.desk.line,
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ],
@@ -119,13 +99,13 @@ class StudyDesk extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           children: [
-            Text(tr.deskSources, style: readingHeading(17)),
+            Text(tr.deskSources, style: context.desk.sectionTitle),
             TextButton.icon(
               onPressed: research,
               icon: const Icon(Icons.travel_explore, size: 16),
@@ -133,25 +113,25 @@ class StudyDesk extends StatelessWidget {
             ),
           ],
         ),
-        if (clips.isEmpty)
-          Text(
-            tr.deskNoSources,
-            style: const TextStyle(color: muted, fontSize: 13, height: 1.55),
-          ),
+        if (clips.isEmpty) Text(tr.deskNoSources, style: context.desk.help),
         for (final n in clips)
           ListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            leading: const Icon(Icons.language, color: readingColor, size: 20),
+            leading: Icon(
+              Icons.language,
+              color: context.desk.readingColor,
+              size: 20,
+            ),
             minLeadingWidth: 22,
             title: Text(n.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(n.host),
             trailing: const Icon(Icons.my_location, size: 17),
             onTap: () => locate(n.id),
           ),
-        const Divider(height: 28, color: line),
-        Text(tr.deskCollections, style: readingHeading(17)),
-        const SizedBox(height: 10),
+        Divider(height: 28, color: context.desk.line),
+        Text(tr.deskCollections, style: context.desk.sectionTitle),
+        const SizedBox(height: 8),
         LayoutBuilder(
           builder: (_, bounds) {
             final width = bounds.maxWidth >= 326
@@ -169,23 +149,28 @@ class StudyDesk extends StatelessWidget {
                       track == 'AI for Security'
                           ? Icons.manage_search_outlined
                           : Icons.shield_outlined,
-                      readingColor,
+                      context.desk.readingColor,
                     ),
                   (
                     'weeks',
                     tr.weeklyResearch,
                     Icons.date_range_outlined,
-                    readingColor,
+                    context.desk.readingColor,
                   ),
-                  ('docs', tr.canvasLibrary, Icons.folder_open_outlined, muted),
+                  (
+                    'docs',
+                    tr.canvasLibrary,
+                    Icons.folder_open_outlined,
+                    context.desk.muted,
+                  ),
                 ])
                   SizedBox(
                     width: width,
                     child: Material(
-                      color: frost,
+                      color: context.desk.frost,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        side: const BorderSide(color: line),
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(color: context.desk.line),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
@@ -208,23 +193,15 @@ class StudyDesk extends StatelessWidget {
                                     ),
                                     child: Icon(icon, size: 20, color: tone),
                                   ),
-                                  const Icon(
+                                  Icon(
                                     Icons.chevron_right,
                                     size: 16,
-                                    color: muted,
+                                    color: context.desk.muted,
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 10),
-                              Text(
-                                name,
-                                style: const TextStyle(
-                                  color: ink,
-                                  fontSize: 14,
-                                  height: 1.3,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                              const SizedBox(height: 8),
+                              Text(name, style: context.desk.itemTitle),
                             ],
                           ),
                         ),

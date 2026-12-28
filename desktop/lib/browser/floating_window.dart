@@ -43,11 +43,13 @@ class FloatingWindow extends StatefulWidget {
     required this.close,
     required this.child,
     this.headerAction,
+    this.maxWidth = double.infinity,
     required this.layout,
     required this.persist,
   });
   final String title;
   final Size size, viewport;
+  final double maxWidth;
   final WindowSide side;
   final VoidCallback raise, close, persist;
   final WindowLayout layout;
@@ -60,7 +62,7 @@ class FloatingWindow extends StatefulWidget {
 class _FloatingWindowState extends State<FloatingWindow> {
   Offset pointer = Offset.zero;
   Rect start = Rect.zero;
-  static const header = 48.0;
+  static const header = 52.0;
   void change(VoidCallback update) {
     setState(update);
     widget.persist();
@@ -69,7 +71,7 @@ class _FloatingWindowState extends State<FloatingWindow> {
   @override
   Widget build(BuildContext context) {
     final layout = widget.layout, v = widget.viewport;
-    final maxW = math.max(1.0, v.width - 16),
+    final maxW = math.max(1.0, math.min(widget.maxWidth, v.width - 16)),
         maxH = math.max(header, v.height - 16);
     final minW = math.min(254.0, maxW), minH = math.min(285.0, maxH);
     final wanted = layout.size ?? widget.size;
@@ -78,6 +80,7 @@ class _FloatingWindowState extends State<FloatingWindow> {
       wanted.height.clamp(minH, maxH),
     );
     final h = layout.folded ? header : size.height;
+    final foldLabel = layout.folded ? tr.unfoldWindow : tr.foldWindow;
     Offset clamp(Offset p) => Offset(
       p.dx.clamp(8, math.max(8, v.width - size.width - 8)),
       p.dy.clamp(8, math.max(8, v.height - h - 8)),
@@ -90,9 +93,9 @@ class _FloatingWindowState extends State<FloatingWindow> {
           WindowSide.right => v.width - size.width - 12,
         },
         switch (side) {
-          WindowSide.left => 142,
+          WindowSide.left => 12,
           WindowSide.center => v.height - size.height - 12,
-          WindowSide.right => v.width < 860 ? 135 : 14,
+          WindowSide.right => 12,
         },
       ),
     );
@@ -145,7 +148,10 @@ class _FloatingWindowState extends State<FloatingWindow> {
                 minW,
                 math.max(
                   minW,
-                  left ? start.right - 8 : v.width - 8 - start.left,
+                  math.min(
+                    maxW,
+                    left ? start.right - 8 : v.width - 8 - start.left,
+                  ),
                 ),
               );
               final h = (start.height + (top ? -delta.dy : delta.dy)).clamp(
@@ -166,10 +172,10 @@ class _FloatingWindowState extends State<FloatingWindow> {
             child: visible
                 ? Tooltip(
                     message: tr.resizeWindow,
-                    child: const Icon(
+                    child: Icon(
                       Icons.signal_cellular_alt,
                       size: 19,
-                      color: muted,
+                      color: context.desk.muted,
                     ),
                   )
                 : null,
@@ -192,9 +198,9 @@ class _FloatingWindowState extends State<FloatingWindow> {
       },
     };
     final tint = switch (widget.side) {
-      WindowSide.left => muted,
-      WindowSide.right => readingColor,
-      WindowSide.center => actionColor,
+      WindowSide.left => context.desk.muted,
+      WindowSide.right => context.desk.readingColor,
+      WindowSide.center => context.desk.actionColor,
     };
     return Positioned(
       left: pos.dx,
@@ -204,11 +210,11 @@ class _FloatingWindowState extends State<FloatingWindow> {
       child: Listener(
         onPointerDown: (_) => widget.raise(),
         child: Material(
-          shape: deskFrame,
-          color: paper,
+          shape: context.desk.deskFrame,
+          color: context.desk.panel,
           clipBehavior: Clip.antiAlias,
-          elevation: 9,
-          shadowColor: const Color(0xb8000000),
+          elevation: 4,
+          shadowColor: const Color(0x38000000),
           surfaceTintColor: Colors.transparent,
           child: Stack(
             children: [
@@ -217,7 +223,11 @@ class _FloatingWindowState extends State<FloatingWindow> {
                 left: 2,
                 right: 2,
                 height: size.height - header - 2,
-                child: Offstage(offstage: layout.folded, child: widget.child),
+                child: Visibility(
+                  visible: !layout.folded,
+                  maintainState: true,
+                  child: widget.child,
+                ),
               ),
               Positioned(
                 top: 1,
@@ -225,9 +235,11 @@ class _FloatingWindowState extends State<FloatingWindow> {
                 right: 2,
                 height: header - 2,
                 child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: paper,
-                    border: Border(bottom: BorderSide(color: line)),
+                  decoration: BoxDecoration(
+                    color: context.desk.panel,
+                    border: Border(
+                      bottom: BorderSide(color: context.desk.line),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -248,6 +260,7 @@ class _FloatingWindowState extends State<FloatingWindow> {
                             itemBuilder: (_) => [
                               for (final s in WindowSide.values)
                                 PopupMenuItem(
+                                  height: 32,
                                   value: s,
                                   child: Text(switch (s) {
                                     WindowSide.left => tr.dockLeft,
@@ -271,16 +284,12 @@ class _FloatingWindowState extends State<FloatingWindow> {
                               alignment: Alignment.centerLeft,
                               child: Tooltip(
                                 message: widget.title,
+                                excludeFromSemantics: true,
                                 child: Text(
                                   widget.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'MiSans',
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w600,
-                                    color: ink,
-                                  ),
+                                  style: context.desk.sectionTitle,
                                 ),
                               ),
                             ),
@@ -288,14 +297,16 @@ class _FloatingWindowState extends State<FloatingWindow> {
                         ),
                       ),
                       ?widget.headerAction,
-                      IconButton(
-                        tooltip: layout.folded
-                            ? tr.unfoldWindow
-                            : tr.foldWindow,
-                        onPressed: fold,
-                        icon: Icon(
-                          layout.folded ? Icons.expand_more : Icons.remove,
-                          size: 18,
+                      Tooltip(
+                        message: foldLabel,
+                        excludeFromSemantics: true,
+                        child: IconButton(
+                          onPressed: fold,
+                          icon: Icon(
+                            layout.folded ? Icons.expand_more : Icons.remove,
+                            semanticLabel: foldLabel,
+                            size: 18,
+                          ),
                         ),
                       ),
                       IconButton(

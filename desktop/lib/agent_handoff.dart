@@ -3,29 +3,53 @@ import 'package:material_ui/material_ui.dart';
 
 import 'backend/workbench.dart';
 import 'language.dart';
+import 'journal_editor.dart' show StudyEditor, discardEdits;
 import 'study_controller.dart';
+import 'desk_controls.dart';
 import 'visuals.dart';
 
 Future<StudyTurn?> showAgentRequest(
   BuildContext context,
   StudyController session,
   AgentRequest packet, {
-  Lesson? lesson,
+  ValueChanged<AgentRequest>? onSend,
 }) => showDialog<StudyTurn>(
   context: context,
-  builder: (_) => _AgentRequestDialog(session, packet, lesson),
+  builder: (_) => _AgentRequestDialog(session, packet, onSend),
 );
 
 class _AgentRequestDialog extends StatefulWidget {
-  const _AgentRequestDialog(this.session, this.packet, this.lesson);
+  const _AgentRequestDialog(this.session, this.packet, this.onSend);
   final StudyController session;
   final AgentRequest packet;
-  final Lesson? lesson;
+  final ValueChanged<AgentRequest>? onSend;
   @override
   State<_AgentRequestDialog> createState() => _AgentRequestDialogState();
 }
 
-class _AgentRequestDialogState extends State<_AgentRequestDialog> {
+class _AgentRequestDialogState extends StudyEditor<_AgentRequestDialog> {
+  @override
+  StudyController get session => widget.session;
+  @override
+  bool get hasEdits =>
+      saved &&
+      imported == null &&
+      (agent.text != session.store.externalAgentName ||
+          response.text.isNotEmpty);
+  final agentFocus = FocusNode(), responseFocus = FocusNode();
+  bool validate = false;
+  String? get nameError =>
+      agent.text.trim().isEmpty ? tr.externalNameRequired : null;
+  String? get replyError {
+    if (response.text.trim().isEmpty) return tr.externalReplyRequired;
+    if (validSourceLabels(response.text, selected.length)) return null;
+    return selected.isEmpty ? tr.externalNoSources : tr.externalBadCitation;
+  }
+
+  void changed(String _) {
+    if (validate || notice != null) setState(() => notice = null);
+  }
+
   late final selected = {...widget.packet.sources};
   late bool withHistory = widget.packet.history.isNotEmpty;
   late bool saved = widget.session.store.handoffs.containsKey(widget.packet.id);
@@ -33,6 +57,7 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
     text: widget.session.store.externalAgentName,
   );
   final response = TextEditingController();
+  @override
   bool busy = false;
   String? notice;
   StudyTurn? imported;
@@ -54,24 +79,24 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
     } catch (_) {
       message = tr.copyFailed;
     }
-    await widget.session.keepHandoff(packet);
+    if (!saved) await session.keepHandoff(packet);
     if (mounted) {
       setState(() {
         busy = false;
-        saved = widget.session.storageError == null;
-        notice = widget.session.storageError ?? message;
+        notice = saved ? message : session.storageError ?? message;
+        saved = saved || session.storageError == null;
       });
     }
   }
 
   Future<void> bringBack() async {
     final packet = request;
-    if (agent.text.trim().isEmpty || response.text.trim().isEmpty) {
-      setState(() => notice = tr.externalReplyRequired);
-      return;
-    }
-    if (!validSourceLabels(response.text, packet.sources.length)) {
-      setState(() => notice = tr.externalBadCitation);
+    if (nameError != null || replyError != null) {
+      setState(() {
+        notice = null;
+        validate = true;
+      });
+      (nameError != null ? agentFocus : responseFocus).requestFocus();
       return;
     }
     setState(() => busy = true);
@@ -85,10 +110,10 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
       await widget.session.saveChecked();
     }
     if (!mounted) return;
-    if (widget.session.storageError != null) {
+    if (imported == null || widget.session.storageError != null) {
       setState(() {
         busy = false;
-        notice = widget.session.storageError;
+        notice = widget.session.storageError ?? tr.agentParentLost;
       });
       return;
     }
@@ -97,6 +122,8 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
 
   @override
   void dispose() {
+    agentFocus.dispose();
+    responseFocus.dispose();
     agent.dispose();
     response.dispose();
     super.dispose();
@@ -104,137 +131,194 @@ class _AgentRequestDialogState extends State<_AgentRequestDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final packet = widget.packet;
-    final canSend = !busy;
-    return AlertDialog(
-      scrollable: true,
-      title: Text(saved ? tr.returnAgentReply : tr.reviewAgentRequest),
-      content: SizedBox(
-        width: 490,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(packet.title, style: heading(18)),
-            SelectionArea(child: Text(packet.question)),
-            for (final p in packet.sources)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(p.title),
-                subtitle: Text(
-                  p.text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                value: selected.contains(p),
-                onChanged: saved || busy
-                    ? null
-                    : (v) => setState(() {
-                        if (v == true) {
-                          selected.add(p);
-                        } else {
-                          selected.remove(p);
-                        }
-                      }),
+    final outgoing = request;
+    final packet = saved ? outgoing : widget.packet;
+    String sourceTitle(Passage p) {
+      final index = outgoing.sources.indexOf(p);
+      return index < 0 ? p.title : '[S${index + 1}] ${p.title}';
+    }
+
+    final history = tr.agentHistory(
+      packet.history.map((t) => '#${t.id}').join(' → '),
+    );
+    final missing = widget.session.missingParent(packet);
+    final canSend = !busy && !missing;
+    return guardEdits<StudyTurn>(
+      child: DeskDialog(
+        width: 580,
+        title: Text(saved ? tr.returnAgentReply : tr.reviewAgentRequest),
+        content: SizedBox(
+          width: 490,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr.agentQuestion, style: context.desk.label),
+              const SizedBox(height: 4),
+              SelectionArea(
+                child: Text(packet.question, style: context.desk.prose),
               ),
-            if (selected.isEmpty) Text(tr.noAttachedEvidence),
-            if (packet.history.isNotEmpty)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(
-                  tr.agentHistory(
-                    packet.history.map((t) => '#${t.id}').join(' → '),
+              if (packet.title.isNotEmpty &&
+                  packet.title != packet.question) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${tr.agentTopic} · ${packet.title}',
+                  style: context.desk.help,
+                ),
+              ],
+              if (missing)
+                Text(
+                  tr.agentParentLost,
+                  style: context.desk.help.copyWith(
+                    color: context.desk.errorInk,
                   ),
                 ),
-                value: withHistory,
-                onChanged: saved || busy
-                    ? null
-                    : (v) => setState(() => withHistory = v == true),
+              for (final p in packet.sources)
+                if (saved)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(sourceTitle(p), style: context.desk.itemTitle),
+                    subtitle: Text(
+                      p.text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.desk.help,
+                    ),
+                  )
+                else
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(sourceTitle(p)),
+                    subtitle: Text(
+                      p.text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    value: selected.contains(p),
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() {
+                            if (v == true) {
+                              selected.add(p);
+                            } else {
+                              selected.remove(p);
+                            }
+                          }),
+                  ),
+              if (selected.isEmpty) Text(tr.noAttachedEvidence),
+              if (packet.history.isNotEmpty)
+                if (saved)
+                  Text(history, style: context.desk.help)
+                else
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(history),
+                    value: withHistory,
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() => withHistory = v == true),
+                  ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(tr.outgoingMaterial),
+                children: [SelectionArea(child: Text(outgoing.material))],
               ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text(tr.outgoingMaterial),
-              children: [SelectionArea(child: Text(request.material))],
-            ),
-            if (saved) ...[
-              TextField(
-                controller: agent,
-                readOnly: imported != null,
-                maxLength: 96,
-                decoration: InputDecoration(labelText: tr.externalAgentName),
-              ),
-              TextField(
-                controller: response,
-                readOnly: imported != null,
-                minLines: 3,
-                maxLines: 7,
-                decoration: InputDecoration(
-                  labelText: tr.externalAgentReply,
-                  helperText: tr.externalCitationHint,
-                  helperMaxLines: 3,
+              if (saved) ...[
+                DeskField(
+                  tr.externalAgentName,
+                  error: validate ? nameError : null,
+                  child: TextField(
+                    controller: agent,
+                    focusNode: agentFocus,
+                    onChanged: changed,
+                    readOnly: busy || imported != null,
+                    maxLength: 96,
+                  ),
                 ),
-              ),
-            ] else
-              Text(tr.handoffGuide),
-            if (notice != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(notice!),
-              ),
-          ],
+                const SizedBox(height: 12),
+                DeskField(
+                  tr.externalAgentReply,
+                  help: selected.isEmpty ? null : tr.externalCitationHint,
+                  error: validate && nameError == null ? replyError : null,
+                  child: TextField(
+                    controller: response,
+                    focusNode: responseFocus,
+                    onChanged: changed,
+                    style: context.desk.prose,
+                    readOnly: busy || imported != null,
+                    minLines: 3,
+                    maxLines: 7,
+                  ),
+                ),
+              ] else
+                Text(tr.handoffGuide),
+              if (notice != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(notice!),
+                ),
+            ],
+          ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: Text(tr.close),
-        ),
-        if (saved && imported == null)
+        actions: [
           TextButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    setState(() => busy = true);
-                    await widget.session.discardHandoff(packet.id);
-                    if (!context.mounted) return;
-                    if (widget.session.storageError == null) {
+            onPressed: busy ? null : () => Navigator.maybePop(context),
+            child: Text(tr.close),
+          ),
+          if (saved && imported == null)
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (!await discardEdits(
+                            context,
+                            title: tr.discardHandoffQuestion,
+                            action: tr.discardHandoff,
+                          ) ||
+                          !mounted) {
+                        return;
+                      }
+                      setState(() => busy = true);
+                      try {
+                        await session.discardHandoff(packet.id);
+                        if (context.mounted) Navigator.pop(context);
+                      } catch (error) {
+                        if (!mounted) return;
+                        setState(() {
+                          busy = false;
+                          notice =
+                              session.describeStorageError?.call(error) ??
+                              tr.storageFailed;
+                        });
+                      }
+                    },
+              child: Text(tr.discardHandoff),
+            ),
+          if (imported == null)
+            OutlinedButton(
+              onPressed: canSend ? copy : null,
+              child: Text(tr.copyAgentMaterial),
+            ),
+          if (saved)
+            FilledButton(
+              onPressed: canSend ? bringBack : null,
+              child: Text(tr.returnAgentReply),
+            )
+          else if (widget.onSend case final send?)
+            FilledButton(
+              onPressed: canSend && widget.session.workingLesson == null
+                  ? () {
                       Navigator.pop(context);
-                    } else {
-                      setState(() {
-                        busy = false;
-                        notice = widget.session.storageError;
-                      });
+                      send(outgoing);
                     }
-                  },
-            child: Text(tr.discardHandoff),
-          ),
-        if (imported == null)
-          OutlinedButton(
-            onPressed: canSend ? copy : null,
-            child: Text(tr.copyAgentMaterial),
-          ),
-        if (saved)
-          FilledButton(
-            onPressed: busy ? null : bringBack,
-            child: Text(tr.returnAgentReply),
-          )
-        else if (widget.lesson != null)
-          FilledButton(
-            onPressed: canSend && widget.session.workingLesson == null
-                ? () async {
-                    setState(() => busy = true);
-                    final reply = await widget.session.answer(
-                      widget.lesson!,
-                      request,
-                    );
-                    if (context.mounted) Navigator.pop(context, reply);
-                  }
-                : null,
-            child: Text(tr.sendToAgent(widget.session.engine.providerLabel)),
-          ),
-      ],
+                  : null,
+              child: Text(tr.sendToAgent(widget.session.engine.providerLabel)),
+            ),
+        ],
+      ),
     );
   }
 }

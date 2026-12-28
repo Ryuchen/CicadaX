@@ -4,6 +4,7 @@ import '../backend/workbench.dart';
 import '../language.dart';
 import '../agent_handoff.dart';
 import '../study_controller.dart';
+import '../desk_controls.dart';
 import '../visuals.dart';
 
 class TopicHistory extends StatelessWidget {
@@ -28,7 +29,12 @@ class TopicHistory extends StatelessWidget {
   final void Function(Lesson, StudyTurn) onResume, onLocate;
   final ValueChanged<String> onNote;
 
-  Widget turnRow(Lesson lesson, StudyGraph graph, StudyTurn turn) {
+  Widget turnRow(
+    BuildContext context,
+    Lesson lesson,
+    StudyGraph graph,
+    StudyTurn turn,
+  ) {
     final active = lesson.id == activeLesson && graph.cursor == turn.id;
     final evidence = turn.evidence ?? turn.reply.passages.firstOrNull;
     return Padding(
@@ -38,26 +44,23 @@ class TopicHistory extends StatelessWidget {
         children: [
           Text(
             [
-              turn.parent == null
-                  ? '#${turn.id}'
-                  : '#${turn.parent} → #${turn.id}',
+              turn.branchLabel,
               ?turn.reply.agent,
               if (turn.reply.imported) tr.importedReply,
               if (active) tr.historyActive,
             ].join(' · '),
-            style: TextStyle(fontSize: 12, color: active ? actionColor : muted),
+            style: context.desk.caption.copyWith(
+              color: active ? context.desk.actionColor : context.desk.muted,
+            ),
           ),
-          SelectableText(
-            turn.question,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
+          deskCopyableText(turn.question, style: context.desk.itemTitle),
           Text(turn.reply.text, maxLines: 2, overflow: TextOverflow.ellipsis),
           if (evidence != null)
             Text(
               evidence.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: muted),
+              style: context.desk.help,
             ),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -91,20 +94,16 @@ class TopicHistory extends StatelessWidget {
     );
   }
 
-  Iterable<Widget> topics(Lesson lesson, StudyGraph graph) sync* {
-    // IDs and parents are local to the lesson. Parents always precede children.
-    final roots = <int, int>{}, threads = <int, List<StudyTurn>>{};
-    for (final turn in graph.turns.values) {
-      final root = turn.parent == null ? turn.id : roots[turn.parent]!;
-      roots[turn.id] = root;
-      (threads[root] ??= []).add(turn);
-    }
-    final ordered = threads.values.toList()
-      ..sort((a, b) => b.last.id.compareTo(a.last.id));
-    for (final thread in ordered) {
+  Iterable<Widget> topics(
+    BuildContext context,
+    Lesson lesson,
+    StudyGraph graph,
+  ) sync* {
+    for (final thread in graph.threads) {
       final root = thread.first;
       final active =
-          activeLesson == lesson.id && roots[graph.cursor] == root.id;
+          activeLesson == lesson.id &&
+          thread.any((turn) => turn.id == graph.cursor);
       yield ExpansionTile(
         key: PageStorageKey((lesson.id, root.id)),
         initiallyExpanded: active,
@@ -121,7 +120,7 @@ class TopicHistory extends StatelessWidget {
             if (active) tr.historyActive,
           ].join(' · '),
         ),
-        children: [for (final t in thread) turnRow(lesson, graph, t)],
+        children: [for (final t in thread) turnRow(context, lesson, graph, t)],
       );
     }
   }
@@ -142,8 +141,8 @@ class TopicHistory extends StatelessWidget {
                 .toList()
                 .reversed
                 .where((t) => t.pinned)
-                .map((t) => turnRow(lesson, graph, t))
-          : topics(lesson, graph);
+                .map((t) => turnRow(context, lesson, graph, t))
+          : topics(context, lesson, graph);
       final items = rows.toList();
       if (items.isEmpty) continue;
       entries.add(
@@ -151,9 +150,8 @@ class TopicHistory extends StatelessWidget {
           padding: const EdgeInsets.only(top: 12, bottom: 4),
           child: Text(
             lesson.title,
-            style: const TextStyle(
-              color: readingColor,
-              fontWeight: FontWeight.w600,
+            style: context.desk.itemTitle.copyWith(
+              color: context.desk.readingColor,
             ),
           ),
         ),
@@ -169,19 +167,10 @@ class TopicHistory extends StatelessWidget {
           label: Text(tr.historyBlank),
         ),
         const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final (value, label) in [
-              (false, tr.historyAll),
-              (true, tr.notebook),
-            ])
-              ChoiceChip(
-                label: Text(label),
-                selected: value == notebook,
-                onSelected: (_) => onNotebook(value),
-              ),
-          ],
+        DeskTabs<bool>(
+          value: notebook,
+          labels: {false: tr.historyAll, true: tr.notebook},
+          onChanged: onNotebook,
         ),
         if (!notebook && entries.isEmpty)
           Padding(
@@ -195,7 +184,7 @@ class TopicHistory extends StatelessWidget {
           ),
         if (notebook && notes.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(tr.historyNotes, style: heading(16)),
+          Text(tr.historyNotes, style: context.desk.sectionTitle),
           for (final note in notes)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -211,10 +200,10 @@ class TopicHistory extends StatelessWidget {
         ],
         if (notebook && entries.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(tr.historyPins, style: heading(16)),
+          Text(tr.historyPins, style: context.desk.sectionTitle),
         ],
         if (!notebook && store.handoffs.isNotEmpty) ...[
-          Text(tr.pendingAgentRequests, style: heading(16)),
+          Text(tr.pendingAgentRequests, style: context.desk.sectionTitle),
           for (final r in store.handoffs.values.toList().reversed)
             ListTile(
               contentPadding: EdgeInsets.zero,

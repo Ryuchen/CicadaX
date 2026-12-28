@@ -47,7 +47,7 @@ class WeeklyReport {
   Json get skills => data['skills'];
   List<Json> get cases => (data['cases'] as List).cast<Json>();
 
-  void indexPapers(KnowledgeIndex index) {
+  void indexPapers(KnowledgeIndex index, {bool rebuild = true}) {
     final revision = '$week|$stamp';
     final current = index.archives[week];
     final generated = DateTime.parse(stamp);
@@ -91,7 +91,7 @@ class WeeklyReport {
     }
 
     index.archives[week] = (stamp: generated, papers: studies, cases: casesFor);
-    index.rebuild();
+    if (rebuild) index.rebuild();
   }
 
   List<CaseEvidence> evidence(Json row) {

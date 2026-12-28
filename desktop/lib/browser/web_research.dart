@@ -2,14 +2,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backend/web_clip.dart';
 import '../backend/search_excerpt.dart';
+import '../journal_editor.dart' show discardEdits;
 import '../language.dart';
 import '../search_highlight.dart';
+import '../desk_controls.dart';
 import '../visuals.dart';
+
+typedef ManualExcerpt = ({String title, String url, String excerpt});
 
 class WebResearchPane extends StatefulWidget {
   const WebResearchPane({
     super.key,
     required this.anchorTitle,
+    required this.draft,
+    required this.onDraft,
     required this.initialQuery,
     required this.search,
     required this.isSaved,
@@ -19,10 +25,12 @@ class WebResearchPane extends StatefulWidget {
   });
 
   final String anchorTitle, initialQuery;
+  final ManualExcerpt? draft;
+  final ValueChanged<ManualExcerpt?> onDraft;
   final Future<Map<String, dynamic>> Function(String query) search;
   final bool Function(String url) isSaved;
   final ValueChanged<String> openUrl;
-  final void Function({
+  final Future<void> Function({
     required String title,
     required String url,
     required String excerpt,
@@ -48,20 +56,51 @@ class _WebResearchPaneState extends State<WebResearchPane> {
   late final _query = TextEditingController(
     text: _limitedQuery(widget.initialQuery),
   );
-  final _title = TextEditingController();
-  final _url = TextEditingController();
-  final _excerpt = TextEditingController();
+  late final _title = TextEditingController(text: widget.draft?.title);
+  late final _url = TextEditingController(text: widget.draft?.url);
+  late final _excerpt = TextEditingController(text: widget.draft?.excerpt);
   final _form = GlobalKey<FormState>();
+  final _titleFocus = FocusNode(),
+      _urlFocus = FocusNode(),
+      _excerptFocus = FocusNode();
+  FocusNode? _invalid;
   final _resultHeading = GlobalKey();
   _SearchState _status = _SearchState.idle;
   String _submitted = '', _kind = 'web';
-  bool _manualOpen = false;
+  late bool _manualOpen = widget.draft != null;
+  bool _saving = false;
+  bool get _hasDraft =>
+      _title.text.isNotEmpty ||
+      _url.text.isNotEmpty ||
+      _excerpt.text.isNotEmpty;
+
+  void _remember(String _) {
+    widget.onDraft(
+      _hasDraft
+          ? (title: _title.text, url: _url.text, excerpt: _excerpt.text)
+          : null,
+    );
+    setState(() {});
+  }
+
+  Future<void> _discard() async {
+    if (!await discardEdits(context) || !mounted) return;
+    _title.clear();
+    _url.clear();
+    _excerpt.clear();
+    widget.onDraft(null);
+    setState(() => _manualOpen = false);
+  }
+
   final _expandedExcerpts = <String>{};
   List<({String title, Uri url, String excerpt})> _results = [];
 
   @override
   void dispose() {
     _query.dispose();
+    _titleFocus.dispose();
+    _urlFocus.dispose();
+    _excerptFocus.dispose();
     _title.dispose();
     _url.dispose();
     _excerpt.dispose();
@@ -126,16 +165,31 @@ class _WebResearchPaneState extends State<WebResearchPane> {
     });
   }
 
-  void _saveManual(bool ask) {
-    if (_form.currentState?.validate() != true) return;
-    widget.capture(
-      title: _title.text.trim(),
-      url: researchSourceUri(_url.text)!.toString(),
-      excerpt: _excerpt.text.trim(),
-      query: '',
-      kind: 'manual',
-      ask: ask,
-    );
+  String _reject(FocusNode field, String message) {
+    _invalid ??= field;
+    return message;
+  }
+
+  Future<void> _saveManual(bool ask) async {
+    if (_saving) return;
+    _invalid = null;
+    if (_form.currentState?.validate() != true) {
+      _invalid?.requestFocus();
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.capture(
+        title: _title.text.trim(),
+        url: researchSourceUri(_url.text)!.toString(),
+        excerpt: _excerpt.text.trim(),
+        query: '',
+        kind: 'manual',
+        ask: ask,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Widget _searchBar() {
@@ -143,24 +197,22 @@ class _WebResearchPaneState extends State<WebResearchPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextField(
-          controller: _query,
-          maxLength: _queryLimit,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _submit(),
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: tr.webResearchQuery,
-            counterText: '',
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.search, size: 20),
+        DeskField(
+          tr.webResearchQuery,
+          child: TextField(
+            controller: _query,
+            maxLength: _queryLimit,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              counterText: '',
+              prefixIcon: Icon(Icons.search, size: 16),
+            ),
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          tr.webResearchPrivacy,
-          style: const TextStyle(fontSize: 12, color: muted, height: 1.4),
-        ),
+        Text(tr.webResearchPrivacy, style: context.desk.help),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -198,13 +250,17 @@ class _WebResearchPaneState extends State<WebResearchPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 28, color: line),
+        Divider(height: 28, color: context.desk.line),
         if (liveMessage != null)
           Semantics(
             liveRegion: true,
             child: Text(
               liveMessage,
-              style: const TextStyle(color: muted, height: 1.5),
+              style: context.desk.help.copyWith(
+                color: _status == _SearchState.unavailable
+                    ? context.desk.errorInk
+                    : context.desk.muted,
+              ),
             ),
           ),
         if (_status == _SearchState.loading) ...[
@@ -215,10 +271,10 @@ class _WebResearchPaneState extends State<WebResearchPane> {
           Text(
             tr.searchResultsShown(_results.length),
             key: _resultHeading,
-            style: readingHeading(16),
+            style: context.desk.sectionTitle,
           ),
           const SizedBox(height: 4),
-          Text(_submitted, style: const TextStyle(fontSize: 12, color: muted)),
+          Text(_submitted, style: context.desk.help),
           for (final item in _results) _result(item),
         ],
       ],
@@ -245,9 +301,9 @@ class _WebResearchPaneState extends State<WebResearchPane> {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.fromLTRB(13, 9, 13, 10),
       decoration: BoxDecoration(
-        color: frost,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: line),
+        color: context.desk.frost,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.desk.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,13 +313,13 @@ class _WebResearchPaneState extends State<WebResearchPane> {
               Icon(
                 saved ? Icons.bookmark : Icons.language_outlined,
                 size: 15,
-                color: readingColor,
+                color: context.desk.readingColor,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   item.url.host,
-                  style: const TextStyle(fontSize: 12, color: muted),
+                  style: context.desk.help,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -276,35 +332,25 @@ class _WebResearchPaneState extends State<WebResearchPane> {
               ),
             ],
           ),
-          SelectableText(item.title, style: readingHeading(17)),
-          const SizedBox(height: 9),
+          SelectableText(item.title, style: context.desk.sectionTitle),
+          const SizedBox(height: 8),
           if (item.excerpt.isEmpty)
-            Text(
-              tr.webResearchNoExcerpt,
-              style: const TextStyle(fontSize: 13, color: muted),
-            )
+            Text(tr.webResearchNoExcerpt, style: context.desk.help)
           else ...[
             Text(
               tr.clipEvidenceKind(_kind),
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: readingColor,
+              style: context.desk.label.copyWith(
+                color: context.desk.readingColor,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             LayoutBuilder(
               builder: (context, box) {
                 final excerpt = searchHighlight(
                   item.excerpt,
                   terms,
-                  readingColor,
-                  const TextStyle(
-                    color: ink,
-                    fontSize: 14,
-                    height: 1.5,
-                    fontFamily: 'MiSans',
-                  ),
+                  context.desk.readingColor,
+                  context.desk.prose,
                 );
                 final measure = TextPainter(
                   text: excerpt,
@@ -347,7 +393,7 @@ class _WebResearchPaneState extends State<WebResearchPane> {
               },
             ),
           ],
-          const Divider(height: 18),
+          const Divider(height: 16),
           Wrap(
             spacing: 4,
             runSpacing: 4,
@@ -372,85 +418,124 @@ class _WebResearchPaneState extends State<WebResearchPane> {
     );
   }
 
-  Widget _manual() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const SizedBox(height: 6),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextButton.icon(
-          onPressed: () => setState(() => _manualOpen = !_manualOpen),
-          icon: Icon(_manualOpen ? Icons.expand_less : Icons.add, size: 18),
-          label: Text(tr.webResearchManual),
-        ),
-      ),
-      if (_manualOpen)
-        Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _title,
-                maxLength: 300,
-                decoration: InputDecoration(
-                  labelText: tr.webResearchTitle,
-                  border: const OutlineInputBorder(),
-                  counterText: '',
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? tr.webResearchRequired
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _url,
-                keyboardType: TextInputType.url,
-                maxLength: 2048,
-                decoration: InputDecoration(
-                  labelText: tr.webResearchUrl,
-                  border: const OutlineInputBorder(),
-                  counterText: '',
-                ),
-                validator: (value) => researchSourceUri(value ?? '') == null
-                    ? tr.webResearchInvalidUrl
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _excerpt,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 6000,
-                decoration: InputDecoration(
-                  labelText: tr.webResearchExcerpt,
-                  alignLabelWithHint: true,
-                  border: const OutlineInputBorder(),
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? tr.webResearchRequired
-                    : null,
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  FilledButton.tonal(
-                    onPressed: () => _saveManual(false),
-                    child: Text(tr.webResearchSave),
-                  ),
-                  TextButton(
-                    onPressed: () => _saveManual(true),
-                    child: Text(tr.webResearchSaveAndAsk),
-                  ),
-                ],
-              ),
-            ],
+  Widget _manual() {
+    final update =
+        _manualOpen && _url.text.isNotEmpty && widget.isSaved(_url.text.trim());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _manualOpen = !_manualOpen),
+            icon: Icon(_manualOpen ? Icons.expand_less : Icons.add, size: 18),
+            label: Text(tr.webResearchManual),
           ),
         ),
-    ],
-  );
+        if (_manualOpen)
+          Form(
+            key: _form,
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 8),
+                DeskField(
+                  tr.webResearchTitle,
+                  child: TextFormField(
+                    focusNode: _titleFocus,
+                    autofocus: true,
+                    controller: _title,
+                    onChanged: _remember,
+                    maxLength: 300,
+                    decoration: const InputDecoration(counterText: ''),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? _reject(_titleFocus, tr.webResearchRequired)
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DeskField(
+                  tr.webResearchUrl,
+                  child: TextFormField(
+                    focusNode: _urlFocus,
+                    controller: _url,
+                    onChanged: _remember,
+                    keyboardType: TextInputType.url,
+                    maxLength: 2048,
+                    decoration: const InputDecoration(counterText: ''),
+                    validator: (value) => researchSourceUri(value ?? '') == null
+                        ? _reject(_urlFocus, tr.webResearchInvalidUrl)
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DeskField(
+                  tr.webResearchExcerpt,
+                  child: TextFormField(
+                    focusNode: _excerptFocus,
+                    controller: _excerpt,
+                    onChanged: _remember,
+                    style: context.desk.prose,
+                    minLines: 3,
+                    maxLines: 6,
+                    maxLength: 6000,
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? _reject(_excerptFocus, tr.webResearchRequired)
+                        : null,
+                  ),
+                ),
+                if (_hasDraft)
+                  Wrap(
+                    spacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        _saving ? tr.journalSaving : tr.journalDraft,
+                        style: context.desk.help,
+                      ),
+                      TextButton(
+                        onPressed: _saving ? null : _discard,
+                        child: Text(tr.journalDiscardAction),
+                      ),
+                    ],
+                  ),
+                if (update)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      tr.webResearchUpdateHint,
+                      style: context.desk.help,
+                    ),
+                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: _saving ? null : () => _saveManual(false),
+                      child: Text(
+                        update ? tr.webResearchUpdate : tr.webResearchSave,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _saving ? null : () => _saveManual(true),
+                      child: Text(
+                        update
+                            ? tr.webResearchUpdateAsk
+                            : tr.webResearchSaveAndAsk,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -465,13 +550,10 @@ class _WebResearchPaneState extends State<WebResearchPane> {
         ),
       ),
       const SizedBox(height: 6),
-      Text(
-        tr.webResearchAnchor,
-        style: const TextStyle(fontSize: 12, color: muted),
-      ),
+      Text(tr.webResearchAnchor, style: context.desk.help),
       const SizedBox(height: 4),
-      Text(widget.anchorTitle, style: readingHeading(22)),
-      const SizedBox(height: 18),
+      Text(widget.anchorTitle, style: context.desk.sectionTitle),
+      const SizedBox(height: 16),
       _searchBar(),
       _manual(),
       _resultsPanel(),

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>回车键与输入法自检</title>
+<p id="result">未执行</p>
+<textarea hidden></textarea><input hidden>
+<script src="../web/ime.js"></script>
+<script>
+  const result = document.querySelector('#result');
+  const multi = document.querySelector('textarea');
+  const single = document.querySelector('input');
+  let reached;
+  window.addEventListener('keydown', () => { reached = true; }, true);
+  const cases = [
+    [multi, { code: 'Enter', isComposing: true }, false],
+    [multi, { code: 'NumpadEnter', keyCode: 229 }, false],
+    [multi, { key: 'Enter', shiftKey: true }, false],
+    [multi, { code: 'Enter' }, true],
+    [multi, { code: 'NumpadEnter' }, true],
+    [multi, { code: 'Tab', isComposing: true }, true],
+    [single, { code: 'Enter', isComposing: true }, false],
+    [single, { code: 'Enter', shiftKey: true }, true],
+    [document.body, { code: 'Enter', isComposing: true }, true],
+  ];
+  for (const [target, keys, expected] of cases) {
+    reached = false;
+    const event = new KeyboardEvent('keydown', { ...keys, bubbles: true, cancelable: true });
+    if (!target.dispatchEvent(event) || reached !== expected) {
+      result.textContent = '未通过 ' + JSON.stringify(keys);
+      throw new Error(result.textContent);
+    }
+  }
+  result.textContent = cases.length + ' 项合成键盘事件通过';
+</script>
+</html>

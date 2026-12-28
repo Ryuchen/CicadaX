@@ -9,6 +9,9 @@ const _linksProperty = 'cicadax_links';
 const _versionProperty = 'cicadax_version';
 
 const _folders = {
+  'question': 'Questions',
+  'claim': 'Claims',
+  'attempt': 'Attempts',
   'note': 'Notes',
   'turn': 'Conversations',
   'evidence': 'Evidence',
@@ -97,6 +100,32 @@ class _Document {
     }
 
     switch (kind) {
+      case 'question':
+        add(['title'], 'Research question');
+        add(['goal'], 'Learning goal');
+        add(['criterion'], 'How I will check the goal');
+        add(['gap'], 'Missing evidence');
+      case 'claim':
+        add(['text'], 'My judgment');
+        add(['scope'], 'Applies when');
+        add(['reason'], 'Revision note');
+        final sources = data['sources'] as List;
+        for (final (i, source) in sources.indexed) {
+          passage([
+            'sources',
+            i,
+            'passage',
+          ], 'Source ${i + 1} · ${source['use']}');
+          add(['sources', i, 'reason'], 'How this bears on the judgment');
+        }
+      case 'attempt':
+        add(['prompt'], 'Scenario');
+        add(['hint'], 'Hint used');
+        add(['first'], 'First answer');
+        add(['followUp'], 'After review');
+        for (final (i, _) in (data['rubric'] as List).indexed) {
+          add(['rubric', i], 'Check ${i + 1}');
+        }
       case 'turn':
         add(['question'], 'Question');
         add(['answer'], 'Answer');
@@ -139,6 +168,29 @@ class _Document {
 
   List<String> _links(Map<String, _Document> docs) {
     final result = <String>[];
+    if (kind == 'claim' || kind == 'attempt') {
+      final question = data['question'];
+      if (question is String) {
+        final parent = docs[_identity('question', question)];
+        if (parent != null) result.add(_wiki(parent.path, 'Research question'));
+      }
+      if (data['attempt'] case final String id) {
+        final attempt = docs[_identity('attempt', id)];
+        if (attempt != null) result.add(_wiki(attempt.path, 'Practice review'));
+      }
+      final discussion = data['discussion'];
+      if (discussion is String && data['turn'] is int) {
+        final turn = docs[_identity('turn', '${data['turn']}', discussion)];
+        if (turn != null) result.add(_wiki(turn.path, 'Original discussion'));
+      }
+      final previous = data['previous'];
+      if (previous is String) {
+        final revision = docs[_identity('claim', previous)];
+        if (revision != null) {
+          result.add(_wiki(revision.path, 'Previous revision'));
+        }
+      }
+    }
     if (_parentLink(docs) case final path?) {
       result.add(_wiki(path, 'Parent turn'));
     }
@@ -157,13 +209,17 @@ class _Document {
     return result;
   }
 
-  bool linksMatch(Map<String, _Document> docs, _Document old) =>
-      _same(_links(docs), old.source?.properties[_linksProperty] ?? const []);
+  bool linksMatch(Map<String, _Document> docs, _Document old) => sameJson(
+    _links(docs),
+    old.source?.properties[_linksProperty] ?? const [],
+  );
 
   String encode(Map<String, _Document> docs, _Document? old) {
     final metadata = _record(jsonDecode(jsonEncode(data)));
     final content = fields();
-    if (kind == 'evidence') {
+    if (_journalKinds.containsKey(kind)) {
+      metadata.remove('id');
+    } else if (kind == 'evidence') {
       final study = _record(metadata['study']);
       study.remove('title');
       study.remove('id');
@@ -215,6 +271,11 @@ class _Document {
     ];
 
     var body = old?.source?.body ?? '';
+    final oldHeadings = <String, String>{
+      if (old != null)
+        for (final field in old.fields())
+          old._fieldKey(field): _fieldHeading(field),
+    };
     for (final field in content) {
       final key = _fieldKey(field);
       final start = _fieldStart(key);
@@ -231,7 +292,20 @@ class _Document {
         final space = body.isEmpty ? '' : '\n\n';
         body += '$space${_fieldHeading(field)}$block';
       } else {
-        body = body.replaceRange(existing.$1, existing.$4, block);
+        final heading = oldHeadings[key];
+        final startAt = existing.$1 - (heading?.length ?? 0);
+        if (kind == 'claim' &&
+            heading != null &&
+            startAt >= 0 &&
+            body.startsWith(heading, startAt)) {
+          body = body.replaceRange(
+            startAt,
+            existing.$4,
+            '${_fieldHeading(field)}$block',
+          );
+        } else {
+          body = body.replaceRange(existing.$1, existing.$4, block);
+        }
       }
     }
     if (old != null) {
@@ -338,7 +412,9 @@ class _Document {
         }
         _put(metadata, location, note.body.substring(bounds.$2, bounds.$3));
       }
-      if (type == 'turn') {
+      if (_journalKinds.containsKey(type)) {
+        metadata['id'] = id;
+      } else if (type == 'turn') {
         metadata['id'] = int.parse(id);
       } else if (type == 'evidence') {
         _record(metadata['study']).addAll({'id': id, 'title': title});
@@ -356,12 +432,18 @@ class _Document {
 }
 
 const _topProperties = <String, Set<String>>{
+  'question': {'updated', 'archived', 'lesson', 'goalTask', 'goalDue'},
+  'claim': {'created', 'withdrawn', 'question', 'claim', 'previous'},
+  'attempt': {'created', 'hinted', 'question', 'lesson', 'scenario', 'due'},
   'turn': {'parent', 'node', 'pinned', 'agent', 'generated', 'imported'},
   'practice': {'version', 'step', 'checked', 'choice', 'page', 'adviceId'},
   'handoff': {'lesson', 'title', 'parent', 'node'},
 };
 
 String _title(String kind, String id, _Record data) => switch (kind) {
+  'question' => data['title'] as String,
+  'claim' => _filename(data['text'] as String),
+  'attempt' => _filename(data['prompt'] as String),
   'turn' || 'handoff' => data['question'] as String,
   'evidence' => _record(data['study'])['title'] as String,
   'progress' => 'Course progress',
@@ -414,6 +496,9 @@ void _put(_Record value, List<Object> path, Object? replacement) {
 }
 
 _Document? _nodeDocument(Map<String, _Document> docs, String node) {
+  final journal = RegExp(r'^(question|claim|attempt)/([a-zA-Z0-9_-]+)$')
+      .firstMatch(node);
+  if (journal != null) return docs[_identity(journal[1]!, journal[2]!)];
   final practice = docs[_identity('practice', node)];
   final turn = RegExp(r'^((?:lesson|study)/.+?)/turn/([0-9]+)(?:/|$)')
       .firstMatch(node);

@@ -1,70 +1,164 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
-const brandInk = Color(0xff13251f), brandCeladon = Color(0xffa8dfc3);
-const brandRice = Color(0xfff4f0e8), brandWisteria = Color(0xffb7a4ff);
+const brandInk = Color(0xff103b33);
+const brandCeladon = Color(0xffabebce);
 
-// The Web canvas is pine ink. The native reader uses the rice-paper face.
-const canvasSurface = kIsWeb ? brandInk : brandRice;
-const paper = kIsWeb ? Color(0xff1c3028) : brandRice;
-const frost = kIsWeb ? Color(0xff263c32) : Color(0xffe6ece2);
-const raisedSurface = kIsWeb ? Color(0xff31483d) : Color(0xffdce5d8);
-const diagramSurface = Color(0xff0f2019);
-const ink = kIsWeb ? brandRice : brandInk;
-const mutedOnPine = Color(0xffbacabd), mutedOnRice = Color(0xff4b6052);
-const muted = kIsWeb ? mutedOnPine : mutedOnRice;
-const line = kIsWeb ? Color(0xff394f43) : Color(0xffc7d2c4);
-const gridDot = kIsWeb ? Color(0xff304639) : Color(0xffced7cb);
-const graphLine = kIsWeb ? Color(0xff597364) : Color(0xff728273);
-const controlOutline = kIsWeb ? Color(0xff7e9989) : Color(0xff728273);
+Widget deskIconButton({
+  required String tooltip,
+  required Widget icon,
+  required VoidCallback? onPressed,
+  ButtonStyle? style,
+  bool? isSelected,
+  BoxConstraints? constraints,
+  EdgeInsetsGeometry? padding,
+  bool filled = false,
+}) {
+  final button = filled ? IconButton.filled : IconButton.new;
+  return button(
+    tooltip: tooltip,
+    icon: icon,
+    onPressed: onPressed,
+    style: style,
+    isSelected: isSelected,
+    constraints: constraints,
+    padding: padding,
+  );
+}
 
-// Pastel accents take a deeper tone when used as text on a light surface.
-const wisteriaOnRice = Color(0xff5d4986);
-const actionColor = kIsWeb ? brandWisteria : wisteriaOnRice;
-const readingColor = kIsWeb ? brandCeladon : Color(0xff3d654d);
-const selectedOnPine = Color(0xff383743);
-const selectedSurface = kIsWeb ? selectedOnPine : Color(0xffe8e1f1);
-const evidenceSurface = kIsWeb ? Color(0xff284535) : Color(0xffdaebdd);
-const errorInk = kIsWeb ? Color(0xfff1ab9f) : Color(0xff893e34);
-const errorSurface = kIsWeb ? Color(0xff442c29) : Color(0xfffae4dc);
+extension DeskContext on BuildContext {
+  DeskColors get desk => Theme.brightnessOf(this) == Brightness.dark
+      ? DeskColors.dark
+      : DeskColors.light;
+}
 
-const workbenchColors = ColorScheme(
-  brightness: kIsWeb ? Brightness.dark : Brightness.light,
-  primary: actionColor,
-  onPrimary: kIsWeb ? brandInk : brandRice,
-  primaryContainer: selectedSurface,
-  onPrimaryContainer: actionColor,
-  secondary: readingColor,
-  onSecondary: kIsWeb ? brandInk : brandRice,
-  secondaryContainer: selectedSurface,
-  onSecondaryContainer: actionColor,
-  tertiary: readingColor,
-  onTertiary: kIsWeb ? brandInk : brandRice,
-  tertiaryContainer: evidenceSurface,
-  onTertiaryContainer: readingColor,
-  error: errorInk,
-  onError: kIsWeb ? brandInk : brandRice,
-  errorContainer: errorSurface,
-  onErrorContainer: errorInk,
-  surface: paper,
-  onSurface: ink,
-  onSurfaceVariant: muted,
-  surfaceContainerLowest: canvasSurface,
-  surfaceContainerLow: paper,
-  surfaceContainer: frost,
-  surfaceContainerHigh: raisedSurface,
-  surfaceContainerHighest: raisedSurface,
-  outline: controlOutline,
-  outlineVariant: line,
-  inverseSurface: ink,
-  onInverseSurface: canvasSurface,
-  inversePrimary: kIsWeb ? wisteriaOnRice : brandWisteria,
-  surfaceTint: Colors.transparent,
-);
-const deskFrame = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(20)),
-  side: BorderSide(color: line),
-);
+class DeskColors {
+  const DeskColors._(this.isDark);
+  static const light = DeskColors._(false);
+  static const dark = DeskColors._(true);
+  final bool isDark;
+
+  Color get hover => isDark ? const Color(0xff2c2d34) : const Color(0xffeeeff2);
+  Color get focus => isDark ? const Color(0xffa7acff) : const Color(0xff5054bd);
+  Color get fieldLine =>
+      isDark ? const Color(0xff868996) : const Color(0xff808490);
+  Color get disabledText =>
+      isDark ? const Color(0xffb0b2be) : const Color(0xff5b606d);
+  Color get disabledBg =>
+      isDark ? const Color(0xff303137) : const Color(0xffedeef2);
+  Color get primaryHover =>
+      isDark ? const Color(0xff6064cd) : const Color(0xff454aae);
+  Color get primaryDown =>
+      isDark ? const Color(0xff4b50ba) : const Color(0xff393e9c);
+  Color get infoInk =>
+      isDark ? const Color(0xff98c5ff) : const Color(0xff24559f);
+  Color get infoSurface =>
+      isDark ? const Color(0xff1e324e) : const Color(0xffecf4ff);
+  Color get successInk =>
+      isDark ? const Color(0xff7ed9b5) : const Color(0xff12694e);
+  Color get successSurface =>
+      isDark ? const Color(0xff17362d) : const Color(0xffeaf7f0);
+  Color get sidebar =>
+      isDark ? const Color(0xff121316) : const Color(0xfff8f9fb);
+  Color get paper => isDark ? const Color(0xff18191c) : Colors.white;
+  Color get panel => isDark ? const Color(0xff25262b) : Colors.white;
+  Color get canvasSurface =>
+      isDark ? const Color(0xff18191c) : const Color(0xfff8f9fb);
+  Color get frost => isDark ? const Color(0xff222328) : const Color(0xfff5f6f8);
+  Color get raisedSurface =>
+      isDark ? const Color(0xff303137) : const Color(0xffe7e8ee);
+  Color get tab => isDark ? const Color(0xff36373e) : Colors.white;
+  Color get ink => isDark ? const Color(0xffe9e9ed) : const Color(0xff202128);
+  Color get secondary =>
+      isDark ? const Color(0xffc7c8d0) : const Color(0xff474b55);
+  Color get muted => isDark ? const Color(0xffa0a2ae) : const Color(0xff646874);
+  Color get line => isDark ? const Color(0xff303137) : const Color(0xffe5e7eb);
+  Color get controlOutline =>
+      isDark ? const Color(0xff41434b) : const Color(0xffd4d7de);
+  Color get graphLine =>
+      isDark ? const Color(0xff878c99) : const Color(0xff7c8190);
+  Color get gridDot =>
+      isDark ? const Color(0xff33343a) : const Color(0xffd9dce3);
+  Color get primary =>
+      isDark ? const Color(0xff5e62cc) : const Color(0xff5054bd);
+  Color get actionColor =>
+      isDark ? const Color(0xffb7baff) : const Color(0xff494db1);
+  Color get selectedSurface =>
+      isDark ? const Color(0xff303457) : const Color(0xffecedff);
+  Color get readingColor =>
+      isDark ? const Color(0xff92dabe) : const Color(0xff19644f);
+  Color get evidenceSurface =>
+      isDark ? const Color(0xff1e332e) : const Color(0xffeff8f4);
+  Color get errorInk =>
+      isDark ? const Color(0xffff99a3) : const Color(0xffa9253b);
+  Color get errorSurface =>
+      isDark ? const Color(0xff43272c) : const Color(0xfffff0f2);
+  Color get diagramSurface =>
+      isDark ? const Color(0xff222328) : const Color(0xfff5f6f8);
+
+  RoundedRectangleBorder get deskFrame => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(10),
+    side: BorderSide(color: line),
+  );
+
+  TextStyle _type(double size, double height, FontWeight weight, Color color) =>
+      TextStyle(
+        fontFamily: switch (weight) {
+          FontWeight.w600 => 'MiSans-Semibold',
+          FontWeight.w500 => 'MiSans-Medium',
+          _ => 'MiSans',
+        },
+        fontSize: size,
+        height: height / size,
+        fontWeight: weight,
+        color: color,
+      );
+  TextStyle get pageTitle => _type(18, 26, FontWeight.w600, ink);
+  TextStyle get sectionTitle => _type(16, 24, FontWeight.w600, ink);
+  TextStyle get itemTitle => _type(14, 22, FontWeight.w500, ink);
+  TextStyle get prose => _type(14, 22, FontWeight.w400, ink);
+  TextStyle get label => _type(13, 20, FontWeight.w500, secondary);
+  TextStyle get value => _type(13, 20, FontWeight.w400, ink);
+  TextStyle get code => value.copyWith(
+    fontFamily: 'monospace',
+    fontFamilyFallback: const ['MiSans'],
+  );
+  TextStyle get help => _type(13, 20, FontWeight.w400, muted);
+  TextStyle get caption => _type(12, 18, FontWeight.w400, muted);
+
+  ColorScheme get scheme => ColorScheme(
+    brightness: isDark ? Brightness.dark : Brightness.light,
+    primary: primary,
+    onPrimary: Colors.white,
+    primaryContainer: selectedSurface,
+    onPrimaryContainer: actionColor,
+    secondary: readingColor,
+    onSecondary: paper,
+    secondaryContainer: raisedSurface,
+    onSecondaryContainer: ink,
+    tertiary: readingColor,
+    onTertiary: paper,
+    tertiaryContainer: evidenceSurface,
+    onTertiaryContainer: readingColor,
+    error: errorInk,
+    onError: paper,
+    errorContainer: errorSurface,
+    onErrorContainer: errorInk,
+    surface: paper,
+    onSurface: ink,
+    onSurfaceVariant: secondary,
+    surfaceContainerLowest: canvasSurface,
+    surfaceContainerLow: paper,
+    surfaceContainer: frost,
+    surfaceContainerHigh: panel,
+    surfaceContainerHighest: raisedSurface,
+    outline: controlOutline,
+    outlineVariant: line,
+    inverseSurface: ink,
+    onInverseSurface: paper,
+    inversePrimary: (isDark ? light : dark).actionColor,
+    surfaceTint: Colors.transparent,
+  );
+}
 
 class WingMark extends StatelessWidget {
   const WingMark({super.key, this.size = 32, this.color = brandCeladon});
@@ -87,17 +181,21 @@ class FlowFigure extends StatelessWidget {
   final List<String> labels;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 17),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     decoration: BoxDecoration(
-      color: diagramSurface,
-      borderRadius: BorderRadius.circular(10),
+      color: context.desk.diagramSurface,
+      borderRadius: BorderRadius.circular(8),
     ),
     child: Row(
       children: [
         for (final (i, label) in labels.indexed) ...[
           if (i > 0)
-            const ExcludeSemantics(
-              child: Icon(Icons.chevron_right, size: 17, color: mutedOnPine),
+            ExcludeSemantics(
+              child: Icon(
+                Icons.chevron_right,
+                size: 17,
+                color: context.desk.muted,
+              ),
             ),
           Expanded(
             child: Column(
@@ -109,18 +207,14 @@ class FlowFigure extends StatelessWidget {
                     Icons.tune,
                     Icons.fact_check_outlined,
                   ][i],
-                  size: 22,
-                  color: brandCeladon,
+                  size: 18,
+                  color: context.desk.readingColor,
                 ),
                 const SizedBox(height: 6),
                 Text(
                   label,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: brandRice,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: context.desk.label,
                 ),
               ],
             ),
@@ -144,13 +238,21 @@ class DeskNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, foreground, background) = switch (tone) {
-      NoticeTone.information => (Icons.info_outline, muted, frost),
+      NoticeTone.information => (
+        Icons.info_outline,
+        context.desk.infoInk,
+        context.desk.infoSurface,
+      ),
       NoticeTone.success => (
         Icons.check_circle_outline,
-        readingColor,
-        evidenceSurface,
+        context.desk.successInk,
+        context.desk.successSurface,
       ),
-      NoticeTone.error => (Icons.error_outline, errorInk, errorSurface),
+      NoticeTone.error => (
+        Icons.error_outline,
+        context.desk.errorInk,
+        context.desk.errorSurface,
+      ),
     };
     return Semantics(
       liveRegion: true,
@@ -160,20 +262,15 @@ class DeskNotice extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: foreground),
-              const SizedBox(width: 9),
+              Icon(icon, size: 16, color: foreground),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   message,
-                  style: TextStyle(
-                    color: foreground,
-                    height: 1.4,
-                    fontSize: 13,
-                  ),
+                  style: context.desk.help.copyWith(color: foreground),
                 ),
               ),
             ],
@@ -183,16 +280,3 @@ class DeskNotice extends StatelessWidget {
     );
   }
 }
-
-TextStyle heading(double size) => TextStyle(
-  fontFamily: 'MiSans',
-  fontSize: size,
-  color: ink,
-  height: 1.13,
-  letterSpacing: -0.7,
-);
-TextStyle readingHeading(double size) =>
-    heading(size)
-        .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0, height: 1.32);
-
-const prose = TextStyle(fontSize: 16, height: 1.58, color: ink);
