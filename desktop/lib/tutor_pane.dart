@@ -381,10 +381,7 @@ class _TutorPaneState extends State<TutorPane> {
               padding: const EdgeInsets.fromLTRB(19, 20, 15, 16),
               child: Row(
                 children: [
-                  const WingMark(
-                    size: 26,
-                    color: kIsWeb ? brandCeladon : brandInk,
-                  ),
+                  const WingMark(size: 26),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(

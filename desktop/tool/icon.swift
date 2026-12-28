@@ -1,83 +1,79 @@
-import AppKit
+import Foundation
+import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-// Run with an output directory to export just the macOS icon set.
-let desktop = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let args = CommandLine.arguments.dropFirst()
 guard args.count <= 1 else { fatalError("Usage: swift icon.swift [iconset-directory]") }
 let catalog = args.first.map { URL(fileURLWithPath: $0, isDirectory: true) }
-    ?? desktop.appendingPathComponent("macos/Runner/Assets.xcassets/AppIcon.appiconset")
-
-func svg(_ path: String) -> NSImage {
-    guard let image = NSImage(contentsOf: desktop.appendingPathComponent(path)) else {
-        fatalError("Cannot load \(path)")
-    }
-    image.cacheMode = .never
-    return image
+    ?? root.appendingPathComponent("macos/Runner/Assets.xcassets/AppIcon.appiconset")
+let source = root.appendingPathComponent("brand/cicadax.png")
+guard let input = CGImageSourceCreateWithURL(source as CFURL, nil),
+      let image = CGImageSourceCreateImageAtIndex(input, 0, nil),
+      image.width == image.height, image.width >= 1024 else {
+    fatalError("Expected a square PNG of at least 1024 px at \(source.path)")
 }
 
-let mark = svg("brand/mark.svg")
-let badge = svg("web/favicon.svg")
-let space = CGColorSpace(name: CGColorSpace.sRGB)!
-let celadon = CGColor(srgbRed: 168 / 255, green: 223 / 255, blue: 195 / 255, alpha: 1)
-
-func render(_ size: Int, draw: (CGContext, CGRect) -> Void) -> CGImage {
-    let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
-                            bytesPerRow: 0, space: space,
-                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    NSGraphicsContext.saveGraphicsState()
-    let graphics = NSGraphicsContext(cgContext: context, flipped: false)
-    NSGraphicsContext.current = graphics
-    graphics.imageInterpolation = .high
-    draw(context, CGRect(x: 0, y: 0, width: size, height: size))
-    NSGraphicsContext.restoreGraphicsState()
-    return context.makeImage()!
+func png(_ size: Int, inset: CGFloat = 0) -> Data {
+    let bitmap = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                           bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    bitmap.interpolationQuality = .high
+    let bounds = CGRect(x: 0, y: 0, width: size, height: size)
+    let padding = (bounds.width * inset).rounded()
+    bitmap.draw(image, in: bounds.insetBy(dx: padding, dy: padding))
+    let data = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, bitmap.makeImage()!, nil)
+    precondition(CGImageDestinationFinalize(destination))
+    return data as Data
 }
 
-func save(_ images: [CGImage], as format: UTType, to file: URL) throws {
-    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
-                                            withIntermediateDirectories: true)
-    guard let output = CGImageDestinationCreateWithURL(file as CFURL, format.identifier as CFString,
-                                                       images.count, nil) else {
-        fatalError("Cannot create \(file.path)")
-    }
-    for image in images { CGImageDestinationAddImage(output, image, nil) }
-    guard CGImageDestinationFinalize(output) else { fatalError("Cannot write \(file.path)") }
-}
-
-for size in [16, 32, 64, 128, 256, 512, 1024] {
-    let icon = render(size) { context, bounds in
-        let inset = (bounds.width * 0.075).rounded()
-        let tile = bounds.insetBy(dx: inset, dy: inset)
-        if size <= 32 {
-            badge.draw(in: tile)
-        } else {
-            let radius = tile.width * 7 / 32
-            context.setFillColor(celadon)
-            context.addPath(CGPath(roundedRect: tile, cornerWidth: radius, cornerHeight: radius,
-                                   transform: nil))
-            context.fillPath()
-            mark.draw(in: tile)
+// ICO permits embedded PNG frames. A zero width/height byte denotes 256 px.
+func ico(_ sizes: [Int]) -> Data {
+    var header = Data([0, 0, 1, 0, UInt8(sizes.count), 0])
+    var payload = Data()
+    for size in sizes {
+        let frame = png(size)
+        let side = UInt8(truncatingIfNeeded: size)
+        header.append(contentsOf: [side, side, 0, 0, 1, 0, 32, 0])
+        for value in [frame.count, 6 + 16 * sizes.count + payload.count] {
+            withUnsafeBytes(of: UInt32(value).littleEndian) { header.append(contentsOf: $0) }
         }
+        payload.append(frame)
     }
-    try save([icon], as: .png, to: catalog.appendingPathComponent("app_icon_\(size).png"))
+    return header + payload
 }
 
-if args.isEmpty {
-    let brand = desktop.appendingPathComponent("brand", isDirectory: true)
-    for name in ["mark", "lockup-zh", "lockup-en"] {
-        let source = try String(contentsOf: brand.appendingPathComponent("\(name).svg"), encoding: .utf8)
-        let ink = "fill=\"#13251F\""
-        guard source.contains(ink) else { fatalError("Missing ink fill in \(name).svg") }
-        let reversed = source.replacingOccurrences(of: ink, with: "fill=\"#A8DFC3\"")
-        try reversed.write(to: brand.appendingPathComponent("\(name)-on-dark.svg"),
-                           atomically: true, encoding: .utf8)
-    }
-    for (name, image, size) in [("cicada-mark", mark, 256), ("cicada-badge", badge, 112)] {
-        let bitmap = render(size) { _, bounds in image.draw(in: bounds) }
-        try save([bitmap], as: .png, to: desktop.appendingPathComponent("assets/brand/\(name).png"))
-    }
-    let frames = [16, 32, 48].map { size in render(size) { _, bounds in badge.draw(in: bounds) } }
-    try save(frames, as: .ico, to: desktop.appendingPathComponent("web/favicon.ico"))
+try FileManager.default.createDirectory(at: catalog, withIntermediateDirectories: true)
+for size in [16, 32, 64, 128, 256, 512, 1024] {
+    try png(size, inset: 0.06).write(to: catalog.appendingPathComponent("app_icon_\(size).png"))
+}
+if !args.isEmpty { exit(0) }
+
+func write(_ data: Data, _ path: String) throws {
+    try data.write(to: root.appendingPathComponent(path), options: .atomic)
+}
+
+try write(ico([16, 24, 32, 48, 64, 128, 256]), "windows/runner/resources/app_icon.ico")
+
+// Embed the badge so GitHub and browsers can display the wordmark in isolation.
+func refreshBadge(_ path: String, size: Int = 160) throws {
+    let url = root.appendingPathComponent(path)
+    let svg = try String(contentsOf: url, encoding: .utf8)
+    let prefix = "data:image/png;base64,"
+    guard let start = svg.range(of: prefix)?.upperBound,
+          let end = svg[start...].firstIndex(of: "\"") else { fatalError("Missing badge in \(path)") }
+    let updated = svg.replacingCharacters(in: start..<end, with: png(size).base64EncodedString())
+    try updated.write(to: url, atomically: true, encoding: .utf8)
+}
+try write(png(192), "assets/brand/cicada-mark.png")
+try write(ico([16, 32, 48]), "web/favicon.ico")
+try refreshBadge("web/favicon.svg", size: 96)
+for name in ["lockup-zh", "lockup-en", "lockup-en-on-dark", "lockup-zh-on-dark"] {
+    try refreshBadge("brand/\(name).svg")
+}
+for variant in ["light", "dark", "mark"] {
+    try refreshBadge("../docs/brand/cicadax-\(variant).svg")
 }

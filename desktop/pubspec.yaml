@@ -41,6 +41,5 @@ flutter:
           weight: 700
   assets:
     - assets/brand/cicada-mark.png
-    - assets/brand/cicada-badge.png
     - assets/fonts/MiSans-LICENSE.pdf
     - assets/fonts/MiSans-NOTICE.txt

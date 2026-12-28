@@ -67,16 +67,13 @@ const deskFrame = RoundedRectangleBorder(
 );
 
 class WingMark extends StatelessWidget {
-  const WingMark({super.key, this.size = 32, this.color = brandCeladon});
+  const WingMark({super.key, this.size = 32});
   final double size;
-  final Color color;
   @override
   Widget build(BuildContext context) => Image.asset(
     'assets/brand/cicada-mark.png',
     width: size,
     height: size,
-    color: color,
-    colorBlendMode: BlendMode.srcIn,
     filterQuality: FilterQuality.medium,
     excludeFromSemantics: true,
   );
