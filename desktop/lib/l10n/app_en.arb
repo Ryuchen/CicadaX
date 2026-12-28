@@ -477,12 +477,11 @@
   "viewDiscussionSources": "View current sources",
   "discussionSources": "Current saved sources",
   "returnTutor": "Return to evidence tutor",
-  "storageFailed": "Changes are in memory. Retry saving to this Mac.",
+  "storageFailed": "Changes are in memory. Retry saving to this device.",
   "inferenceFailed": "Inference stopped. Review the supplied passages or ask again.",
   "lookupFallback": "Review the matching passages below.",
   "courseUnavailable": "Cannot load the curriculum or local study record. Check your connection and storage, then retry.",
   "retry": "Retry",
-  "cachedCourse": "Cached curriculum",
   "questions": "Questions",
   "methods": "Methods",
   "papers": "Papers",
@@ -502,14 +501,6 @@
         "type": "Object"
       },
       "total": {
-        "type": "Object"
-      }
-    }
-  },
-  "explainExample": "Explain “{title}” using the field example.",
-  "@explainExample": {
-    "placeholders": {
-      "title": {
         "type": "Object"
       }
     }
@@ -722,7 +713,7 @@
   "studyDirectoryError": "Could not read the local study folder.",
   "interfaceLanguage": "Interface language",
   "tutorProvider": "Tutor model",
-  "onDevice": "On this Mac",
+  "onDevice": "On this device",
   "modelApi": "Model API",
   "apiScope": "When you ask the tutor, the selected service receives your question, up to two earlier turns in this branch and up to two source passages. Quotes keep their original language.",
   "apiBase": "API base URL (Chat Completions compatible)",
@@ -758,7 +749,6 @@
   "xNotArchived": "No X collection record for this week.",
   "xUnavailable": "The weekly search could not retrieve posts from the X API.",
   "knowledgeMap": "Knowledge map",
-  "knowledgeIntro": "Choose a topic within a track for weekly research and X updates. Search passages from the curriculum, papers and case IDs in the indexed week, and saved evidence.",
   "searchKnowledge": "Search concepts, passages, papers or case IDs",
   "clearSearch": "Clear search",
   "browseWeeks": "Browse weeks and case IDs",
@@ -776,14 +766,6 @@
   "apiNetwork": "Could not reach the model API. Check the address, connection and TLS certificate.",
   "apiTimeout": "The model timed out. The provider may still be generating a reply. Check before retrying.",
   "keychainFailed": "Could not access macOS Keychain. Unlock or allow access, then retry.",
-  "apiActive": "API model · {model}",
-  "@apiActive": {
-    "placeholders": {
-      "model": {
-        "type": "Object"
-      }
-    }
-  },
   "@apiStatus": {
     "placeholders": {
       "code": {
@@ -821,18 +803,16 @@
   "dockLeft": "Dock left",
   "dockCenter": "Center",
   "dockRight": "Dock right",
-  "copilotHistory": "Copilot history",
   "agentChat": "Agent chat",
   "contentWindow": "Knowledge content",
-  "noTopics": "Your first question will appear here.",
   "webLoadFailed": "Local data service unavailable. Retry",
+  "desktopKey": "Model settings and keys last until you quit. Leave the key blank to reuse it for the same provider and URL.",
   "webKey": "The key is held in memory for this tab only.",
   "webApiScope": "The selected service receives the question, up to two prior turns and two evidence passages. Credentials last for this tab.",
   "foldWindow": "Collapse window",
   "unfoldWindow": "Expand window",
   "resizeWindow": "Drag to resize",
   "askAgent": "Ask Agent",
-  "locateNode": "Locate on canvas",
   "originalExcerpt": "Source excerpt",
   "archivedNode": "Source node unavailable. Showing saved evidence.",
   "fontCredit": "This app uses MiSans. © Xiaomi Inc.",

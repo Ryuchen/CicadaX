@@ -1903,7 +1903,8 @@ class _CanvasLines extends CustomPainter {
     final pen = Paint()
       ..color = colors.graphLine
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.25;
     void edge(Offset from, Offset to, {bool personal = false}) {
       final dir = from.dx <= to.dx ? 1 : -1;
       final a = origin + (from + Offset(dir * cardSize.width / 2, 0)) * zoom;
@@ -1915,6 +1916,10 @@ class _CanvasLines extends CustomPainter {
       final path = Path()
         ..moveTo(a.dx, a.dy)
         ..cubicTo(mid, a.dy, mid, b.dy, b.dx, b.dy);
+      final port = Paint()
+        ..color = personal ? colors.readingColor : colors.graphLine;
+      canvas.drawCircle(a, 2.4, port);
+      canvas.drawCircle(b, 2.4, port);
       if (!personal) {
         canvas.drawPath(path, pen);
         return;

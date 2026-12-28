@@ -1,6 +1,6 @@
 # Reader and lesson tutor
 
-[产品标志、颜色与排版](../DESIGN.md)适用于 macOS 和 Web。本文补充阅读、证据和学习交互。
+[产品标志、颜色与排版](../DESIGN.md)适用于 Web、macOS、Windows 和 Linux。本文补充阅读、证据和学习交互。
 
 **Bring Your Own Agent + Bring Your Own Key** is the workbench’s first design principle. When designing an Agent integration, show which Agent receives the question and which evidence accompanies it. Keep citations and saved learning branches accessible when the learner switches providers. [Product design principles](PRODUCT.md#产品设计第一原则)
 
@@ -16,12 +16,12 @@ Name the destination question in the preview. For a new question, include the li
 
 ## Shared workspace
 
-macOS and Web use the same Flutter controls. Use [DeskColors](lib/visuals.dart) for semantic colors and typography, [deskTheme](lib/desk_theme.dart) for Material defaults, and [desk controls](lib/desk_controls.dart) for fields, selections, tabs and dialogs. The layout follows InkDock and FireWatch, with compact Linear-style spacing and Radix Nova control geometry. The [cicada](brand/README.md), green hub and evidence links identify CicadaX. Indigo marks primary actions, focus and selection.
+Web, macOS, Windows and Linux use the same Flutter controls. Use [DeskColors](lib/visuals.dart) for semantic colors and typography, [deskTheme](lib/desk_theme.dart) for Material defaults, and [desk controls](lib/desk_controls.dart) for fields, selections, tabs and dialogs. The layout follows InkDock and FireWatch, with compact Linear-style spacing and Radix Nova control geometry. The [cicada](brand/README.md), green hub and evidence links identify CicadaX. Indigo marks primary actions, focus and selection.
 
 - The sidebar is 208 logical pixels wide, or 56 when collapsed. Only selection and keyboard focus change its background. The current page title and actions stay above the workspace.
 - MiSans Regular, Medium and Semibold use separate Flutter families. The font metadata differs from the UI weights, so grouping the files can map both 400 and 500 to Medium. Use the 18/26 page title, 16/24 section title, 14/22 body, 13/20 controls and 12/18 metadata styles. Preserve code and icon fonts. MiSans © Xiaomi Inc. See the [license](assets/fonts/MiSans-LICENSE.pdf).
 - Light, dark and system modes share the same navigation, search and draft state. In dark mode the sidebar, workspace and floating panels use #121316, #18191C and #25262B. Apply the same mode to diagrams and native window chrome.
-- The tutor uses one composer on macOS and Web. Keep questions right-aligned (up to 80% wide) and answers left-aligned with sources. Pin the 1–4 line input below the scroll area. Enter sends, Shift+Enter adds a line and IME confirmation stays in the editor. Keep unsent text in the current session when hiding the pane.
+- The tutor uses one composer on all four platforms. Keep questions right-aligned (up to 80% wide) and answers left-aligned with sources. Pin the 1–4 line input below the scroll area. Enter sends, Shift+Enter adds a line and IME confirmation stays in the editor. Keep unsent text in the current session when hiding the pane.
 - Put labels above fields. Keep the save action visible, report errors beside the invalid field and focus the first error. Select menus mark the current option on the right. Support arrow keys, Return and Escape.
 
 ## Research and practice
@@ -36,7 +36,7 @@ In Research, show a 308-wide list next to the inquiry when 1040 logical pixels a
 
 The canvas toolbar holds search, board selection, links and zoom controls. Search results appear over the canvas and reading windows. Use the existing coordinate system for saved cameras and moved cards. Smaller cards prioritize the title and connection count.
 
-On macOS the syllabus stays beside the reader. The tutor opens beside the lesson on wide windows and in a dialog on smaller ones. Questions remain on their original lanes in the learning map. Selecting a turn or a pinned answer opens the same discussion and saved sources.
+On desktop the syllabus stays beside the reader. The learning map highlights the selected answer and the path to its parents. Dragging a card saves canvas coordinates at any zoom level. The tutor opens beside the lesson on wide windows and in a dialog on smaller ones. Questions remain on their original lanes in the learning map. Selecting a turn or a pinned answer opens the same discussion and saved sources.
 
 On the Web, lessons opened from Today or Learning have a full reading view with a return action. The canvas keeps its docked reader. Floating windows retain their position, size and stacking order. Returning to the canvas folds the windows without closing their contents.
 
