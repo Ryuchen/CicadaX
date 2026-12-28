@@ -95,6 +95,7 @@ jobs:
           mkdir -p build/ci
           if [[ "${{ matrix.target }}" == linux ]]; then
             test -x build/linux/x64/release/bundle/cicadax
+            cmp assets/brand/cicada-app.png build/linux/x64/release/bundle/data/flutter_assets/assets/brand/cicada-app.png
             tar -C build/linux/x64/release -czf build/ci/CicadaX-linux-x64.tar.gz bundle
             tar -tzf build/ci/CicadaX-linux-x64.tar.gz >/dev/null
           else

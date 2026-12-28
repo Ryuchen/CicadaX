@@ -433,18 +433,31 @@ void main() {
       await r.response.close();
     });
     final base = 'http://127.0.0.1:${server.port}';
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(LocalTutor.channel, (call) async {
-      expect(call.method, 'keyForModelBase');
-      return call.arguments['base'] == '$base/a' &&
-              call.arguments['provider'] == 'custom'
-          ? 'example-only'
-          : null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(LocalTutor.channel, null),
-    );
+    if (Platform.isMacOS) {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(LocalTutor.channel, (call) async {
+        expect(call.method, 'keyForModelBase');
+        return call.arguments['base'] == '$base/a' &&
+                call.arguments['provider'] == 'custom'
+            ? 'example-only'
+            : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(LocalTutor.channel, null),
+      );
+    } else {
+      final settings = await ModelSettings.save(
+        provider: ApiProvider.custom,
+        enabled: true,
+        base: '$base/a',
+        model: 'local-fixture',
+        newKey: 'example-only',
+      );
+      addTearDown(() => ModelSettings.forget(ApiProvider.custom));
+      expect(settings.active.hasKey, isTrue);
+      expect((await ModelSettings.read()).active.base, '$base/a');
+    }
     final g = session.graph(lesson.id);
     const reply = TutorReply('Answer', [], false);
     g.append(null, 'Do not send old context', reply);

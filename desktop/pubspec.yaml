@@ -51,5 +51,7 @@ flutter:
   assets:
     - assets/brand/cicada-mark.png
     - assets/brand/cicada-badge.png
+    - path: assets/brand/cicada-app.png
+      platforms: [linux]
     - assets/fonts/MiSans-LICENSE.pdf
     - assets/fonts/MiSans-NOTICE.txt

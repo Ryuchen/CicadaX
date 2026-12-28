@@ -72,7 +72,8 @@ for size in [16, 32, 64, 128, 256, 512, 1024] {
 }
 
 if args.isEmpty {
-    for (name, image, size) in [("cicada-mark", mark, 256), ("cicada-badge", badge, 112)] {
+    for (name, image, size) in [("cicada-mark", mark, 256), ("cicada-badge", badge, 112),
+                                ("cicada-app", app, 256)] {
         let bitmap = render(size) { _, bounds in image.draw(in: bounds) }
         try save([bitmap], as: .png, to: desktop.appendingPathComponent("assets/brand/\(name).png"))
     }
